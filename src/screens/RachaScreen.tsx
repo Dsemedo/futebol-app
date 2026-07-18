@@ -70,7 +70,7 @@ export function RachaScreen({
         )}
       </header>
 
-      {pelada.lastMessage && canEdit ? (
+      {pelada.lastMessage ? (
         <div className="toast" role="status">
           {pelada.lastMessage}
         </div>

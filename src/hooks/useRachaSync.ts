@@ -86,11 +86,29 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
   const canEditRef = useRef(false)
   const forceViewOnlyRef = useRef(false)
   const applyingRemote = useRef(false)
+  const ignoreLocalBumpRef = useRef(false)
+  const localGenRef = useRef(0)
+  const pushedGenRef = useRef(0)
+  const pushingRef = useRef(false)
   const snapshotRef = useRef(snapshot)
   const attachedCodeRef = useRef<string | null>(null)
+  const codeRef = useRef<string | null>(null)
   snapshotRef.current = snapshot
   revRef.current = rev
   canEditRef.current = canEdit
+  codeRef.current = code
+
+  const applyRemoteState = useCallback(
+    (state: PersistedPeladaState) => {
+      ignoreLocalBumpRef.current = true
+      applyingRemote.current = true
+      onRemoteState(state)
+      queueMicrotask(() => {
+        applyingRemote.current = false
+      })
+    },
+    [onRemoteState],
+  )
 
   const attachRacha = useCallback(
     (input: {
@@ -105,6 +123,8 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
       const upper = input.code.toUpperCase()
       forceViewOnlyRef.current = Boolean(input.forceViewOnly)
       attachedCodeRef.current = upper
+      localGenRef.current = 0
+      pushedGenRef.current = 0
       setCode(upper)
       if (input.title) setTitle(input.title)
       if (typeof input.rev === 'number') {
@@ -115,11 +135,7 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
       setCanEdit(input.canEdit)
       canEditRef.current = input.canEdit
       if (input.state) {
-        applyingRemote.current = true
-        onRemoteState(input.state)
-        queueMicrotask(() => {
-          applyingRemote.current = false
-        })
+        applyRemoteState(input.state)
       }
       const url = new URL(window.location.href)
       url.searchParams.set('racha', upper)
@@ -127,11 +143,13 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
       setStatus('live')
       setError(null)
     },
-    [onRemoteState],
+    [applyRemoteState],
   )
 
   const leaveRacha = useCallback(() => {
     attachedCodeRef.current = null
+    localGenRef.current = 0
+    pushedGenRef.current = 0
     setCode(null)
     setOwnerId(null)
     setCanEdit(false)
@@ -235,6 +253,67 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
     canEditRef.current = editable
   }, [loggedIn, code, ownerId])
 
+  // Track organizer edits so stale websocket/push replies can't undo empate/results.
+  useEffect(() => {
+    if (!code || !canEdit) return
+    if (ignoreLocalBumpRef.current) {
+      ignoreLocalBumpRef.current = false
+      pushedGenRef.current = localGenRef.current
+      return
+    }
+    localGenRef.current += 1
+  }, [snapshot, code, canEdit])
+
+  const flushPush = useCallback(async () => {
+    const activeCode = codeRef.current
+    if (!activeCode || !canEditRef.current || pushingRef.current) return
+    if (localGenRef.current === pushedGenRef.current) return
+
+    pushingRef.current = true
+    const gen = localGenRef.current
+    try {
+      let rev = revRef.current
+      for (let attempt = 0; attempt < 6; attempt += 1) {
+        try {
+          const data = await pushRachaState(activeCode, snapshotRef.current, rev)
+          revRef.current = data.racha.rev
+          setRev(data.racha.rev)
+          if (gen === localGenRef.current) {
+            pushedGenRef.current = gen
+          }
+          setError(null)
+          break
+        } catch (err) {
+          if (err instanceof ApiError && err.status === 409) {
+            const body = err.body as { racha?: { rev: number; state: PersistedPeladaState } }
+            if (body.racha) {
+              // Organizer keeps local match result and retries on the newer rev.
+              rev = body.racha.rev
+              revRef.current = rev
+              setRev(rev)
+              continue
+            }
+          }
+          if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+            setCanEdit(false)
+            canEditRef.current = false
+          }
+          setError(err instanceof Error ? err.message : 'Falha ao sincronizar')
+          break
+        }
+      }
+    } finally {
+      pushingRef.current = false
+      if (
+        canEditRef.current &&
+        codeRef.current === activeCode &&
+        localGenRef.current !== pushedGenRef.current
+      ) {
+        void flushPush()
+      }
+    }
+  }, [])
+
   // WebSocket live updates (viewers + editors)
   useEffect(() => {
     if (!code) return
@@ -262,23 +341,29 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
           }
           if (msg.type === 'state' && msg.state && typeof msg.rev === 'number') {
             if (msg.rev <= revRef.current) return
-            // Don't let an empty remote wipe a richer local session the owner just seeded.
+
+            // Pending local edit (empate/result): never let a stale broadcast wipe it.
+            if (canEditRef.current && localGenRef.current !== pushedGenRef.current) {
+              revRef.current = msg.rev
+              setRev(msg.rev)
+              void flushPush()
+              return
+            }
+
             if (
               canEditRef.current &&
               isRemoteEmpty(msg.state) &&
               playerCount(snapshotRef.current) > 0
             ) {
-              setRev(msg.rev)
               revRef.current = msg.rev
+              setRev(msg.rev)
+              void flushPush()
               return
             }
-            setRev(msg.rev)
+
             revRef.current = msg.rev
-            applyingRemote.current = true
-            onRemoteState(msg.state)
-            queueMicrotask(() => {
-              applyingRemote.current = false
-            })
+            setRev(msg.rev)
+            applyRemoteState(msg.state)
           }
         } catch {
           // ignore malformed
@@ -299,67 +384,16 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
       if (retry) window.clearTimeout(retry)
       socket?.close()
     }
-  }, [code, onRemoteState])
+  }, [code, applyRemoteState, flushPush])
 
   // Push local changes only when organizer can edit.
   useEffect(() => {
-    if (!code || !canEdit || applyingRemote.current) return
-    if (status !== 'live') return
-
+    if (!code || !canEdit || status !== 'live') return
     const handle = window.setTimeout(() => {
-      if (!canEditRef.current) return
-      const currentRev = revRef.current
-      void pushRachaState(code, snapshotRef.current, currentRev)
-        .then((data) => {
-          setRev(data.racha.rev)
-          revRef.current = data.racha.rev
-          setError(null)
-        })
-        .catch(async (err: unknown) => {
-          if (err instanceof ApiError && err.status === 409) {
-            const body = err.body as {
-              racha?: { rev: number; state: PersistedPeladaState }
-            }
-            if (body.racha) {
-              const remote = body.racha.state
-              if (
-                canEditRef.current &&
-                isRemoteEmpty(remote) &&
-                playerCount(snapshotRef.current) > 0
-              ) {
-                setRev(body.racha.rev)
-                revRef.current = body.racha.rev
-                // Retry push with local names on top of the newer rev.
-                void pushRachaState(code, snapshotRef.current, body.racha.rev)
-                  .then((data) => {
-                    setRev(data.racha.rev)
-                    revRef.current = data.racha.rev
-                  })
-                  .catch(() => {
-                    /* next snapshot tick retries */
-                  })
-                return
-              }
-              setRev(body.racha.rev)
-              revRef.current = body.racha.rev
-              applyingRemote.current = true
-              onRemoteState(body.racha.state)
-              queueMicrotask(() => {
-                applyingRemote.current = false
-              })
-              return
-            }
-          }
-          if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
-            setCanEdit(false)
-            canEditRef.current = false
-          }
-          setError(err instanceof Error ? err.message : 'Falha ao sincronizar')
-        })
-    }, 350)
-
+      void flushPush()
+    }, 200)
     return () => window.clearTimeout(handle)
-  }, [snapshot, code, status, canEdit, onRemoteState])
+  }, [snapshot, code, status, canEdit, flushPush])
 
   const createShared = useCallback(
     async (rachaTitle: string) => {

@@ -438,13 +438,18 @@ function reducer(state: State, action: Action): State {
       const playing = payload.phase === 'playing' && payload.match
       const players = payload.players ?? []
       const prevCount = state.players.length
-      let lastMessage: string | null = null
+      const matchChanged =
+        (state.match?.sideA.id ?? '') !== (payload.match?.sideA.id ?? '') ||
+        (state.match?.sideB.id ?? '') !== (payload.match?.sideB.id ?? '') ||
+        (state.match?.sideA.playerIds.join(',') ?? '') !==
+          (payload.match?.sideA.playerIds.join(',') ?? '') ||
+        (state.match?.sideB.playerIds.join(',') ?? '') !==
+          (payload.match?.sideB.playerIds.join(',') ?? '')
+      let lastMessage: string | null = state.lastMessage
       if (players.length > 0 && players.length !== prevCount) {
         lastMessage = `${players.length} jogador${players.length === 1 ? '' : 'es'} neste racha.`
-      } else if (players.length > 0) {
-        lastMessage = null
-      } else if (prevCount > 0) {
-        lastMessage = 'Racha sem jogadores ainda — adiciona a galera.'
+      } else if (matchChanged && playing) {
+        lastMessage = state.lastMessage
       }
       return {
         ...emptyState,
@@ -457,7 +462,11 @@ function reducer(state: State, action: Action): State {
         phase: payload.phase ?? 'setup',
         history: payload.history ?? [],
         entrySeq: payload.entrySeq ?? 0,
-        roundId: playing ? state.roundId || createId() : null,
+        roundId: playing
+          ? matchChanged
+            ? createId()
+            : state.roundId || createId()
+          : null,
         lastMessage,
       }
     }

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Match, Player, Team } from '../types'
 import { TeamBoard } from './TeamBoard'
 import { MatchTimer } from './MatchTimer'
@@ -34,6 +34,11 @@ export function MatchArena({
   onRedraw,
 }: Props) {
   const [pickingNext, setPickingNext] = useState(false)
+  const matchKey = `${match.sideA.id}:${match.sideA.playerIds.join(',')}|${match.sideB.id}:${match.sideB.playerIds.join(',')}`
+
+  useEffect(() => {
+    setPickingNext(false)
+  }, [matchKey])
 
   return (
     <section className="arena" aria-labelledby="arena-title">
