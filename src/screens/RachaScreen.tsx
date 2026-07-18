@@ -103,6 +103,7 @@ export function RachaScreen({
           loanPlayerIds={loanPlayerIds}
           onAdd={pelada.addPlayer}
           onRemove={pelada.removePlayer}
+          onReorder={pelada.reorderPlayers}
           onRemoveFieldPlayer={pelada.removeFieldPlayer}
           onEnterField={pelada.enterFieldSlot}
           onPlayersPerTeam={pelada.setPlayersPerTeam}
@@ -175,7 +176,7 @@ export function RachaScreen({
             queue={pelada.queue}
             players={pelada.players}
             phase={pelada.phase}
-            roundId={pelada.roundId}
+            clock={pelada.clock}
             matchDurationMinutes={pelada.matchDurationMinutes}
             readOnly={!canEdit}
             onDurationChange={pelada.setMatchDuration}
@@ -183,6 +184,10 @@ export function RachaScreen({
             onWinner={pelada.declareWinner}
             onDraw={pelada.declareDraw}
             onRedraw={pelada.drawTeams}
+            onClockPause={pelada.pauseClock}
+            onClockResume={pelada.resumeClock}
+            onClockReset={pelada.resetClock}
+            onClockAdjust={pelada.adjustClock}
             onTimerStatusChange={onTimerStatusChange}
           />
         ) : null}

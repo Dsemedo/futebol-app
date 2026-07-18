@@ -449,7 +449,13 @@ export type RoundResolution =
       departingPlacement: DepartingPlacement
       message: (nextName: string) => string
       emptyMessage: string
-      history: { winnerName: string; loserName: string; isDraw?: boolean }
+      history: {
+        winnerName: string
+        loserName: string
+        isDraw?: boolean
+        winnerPlayerIds: string[]
+        loserPlayerIds: string[]
+      }
     }
   | {
       kind: 'double-rotate'
@@ -457,7 +463,12 @@ export type RoundResolution =
       endDeparting: Team
       message: (nextA: string, nextB: string) => string
       emptyMessage: string
-      history: { winnerName: string; loserName: string; isDraw?: boolean }
+      history: {
+        winnerName: string
+        loserName: string
+        isDraw?: boolean
+        drawSides: { name: string; playerIds: string[] }[]
+      }
     }
 
 export function resolveWin(winner: Team, loser: Team): RoundResolution {
@@ -478,7 +489,12 @@ export function resolveWin(winner: Team, loser: Team): RoundResolution {
       staying: { ...loserAfter, consecutiveWins: 0 },
       departing: toQueue(winnerAfter),
       departingPlacement: 'front',
-      history: { winnerName: winner.name, loserName: loser.name },
+      history: {
+        winnerName: winner.name,
+        loserName: loser.name,
+        winnerPlayerIds: [...winner.playerIds],
+        loserPlayerIds: [...loser.playerIds],
+      },
       emptyMessage: `${winner.name} fez 3 seguidas e sairia pra ser o próximo, mas não há time na fila.`,
       message: (nextName) =>
         `${winner.name} ganhou a 3ª seguida e saiu — fica como próximo na fila. ${loser.name} ficou · ${nextName} subiu.`,
@@ -490,7 +506,12 @@ export function resolveWin(winner: Team, loser: Team): RoundResolution {
     staying: winnerAfter,
     departing: toQueue(loserAfter),
     departingPlacement: 'end',
-    history: { winnerName: winner.name, loserName: loser.name },
+    history: {
+      winnerName: winner.name,
+      loserName: loser.name,
+      winnerPlayerIds: [...winner.playerIds],
+      loserPlayerIds: [...loser.playerIds],
+    },
     emptyMessage: `${winner.name} venceu! Sem próximo na fila — adiciona jogadores ou sorteia de novo.`,
     message: (nextName) =>
       `${winner.name} ficou (${winnerAfter.consecutiveWins}ª seguida)! ${loser.name} saiu · ${nextName} subiu.`,
@@ -524,6 +545,10 @@ export function resolveDraw(
     winnerName: 'Empate',
     loserName: `${sideA.name} / ${sideB.name}`,
     isDraw: true as const,
+    drawSides: [
+      { name: sideA.name, playerIds: [...sideA.playerIds] },
+      { name: sideB.name, playerIds: [...sideB.playerIds] },
+    ],
   }
 
   return {

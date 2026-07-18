@@ -5,6 +5,7 @@ import type {
   FieldLoan,
   HistoryEntry,
   Match,
+  MatchClock,
   PeladaPhase,
   Player,
   Team,
@@ -40,7 +41,11 @@ type State = {
   phase: PeladaPhase
   history: HistoryEntry[]
   lastMessage: string | null
-  roundId: string | null
+  /**
+   * Wall-clock anchored match timer. While running it stores the end
+   * timestamp, so time keeps passing even with the tab closed.
+   */
+  clock: MatchClock | null
   entrySeq: number
   /** Prefer filling this side after a mid-game removal. */
   openFieldSide: 'A' | 'B' | null
@@ -50,6 +55,7 @@ type State = {
 type Action =
   | { type: 'ADD_PLAYER'; name: string }
   | { type: 'REMOVE_PLAYER'; id: string }
+  | { type: 'REORDER_PLAYERS'; fromIndex: number; toIndex: number }
   | { type: 'REMOVE_FIELD_PLAYER'; id: string; destination: FieldExitDestination }
   | { type: 'ENTER_FIELD_SLOT'; id: string; mode: FieldEnterMode }
   | { type: 'SET_PLAYERS_PER_TEAM'; value: number }
@@ -58,6 +64,10 @@ type Action =
   | { type: 'START_MATCH' }
   | { type: 'DECLARE_WINNER'; side: 'A' | 'B' }
   | { type: 'DECLARE_DRAW'; nextFirst: 'A' | 'B' }
+  | { type: 'PAUSE_CLOCK' }
+  | { type: 'RESUME_CLOCK' }
+  | { type: 'RESET_CLOCK' }
+  | { type: 'ADJUST_CLOCK'; deltaSeconds: number }
   | { type: 'RESET_MATCH' }
   | { type: 'FULL_RESET' }
   | { type: 'HYDRATE'; payload: import('../lib/storage').PersistedPeladaState }
@@ -72,10 +82,24 @@ const emptyState: State = {
   phase: 'setup',
   history: [],
   lastMessage: null,
-  roundId: null,
+  clock: null,
   entrySeq: 0,
   openFieldSide: null,
   loans: [],
+}
+
+function clockRemaining(clock: MatchClock | null): number {
+  if (!clock) return 0
+  if (clock.status === 'paused') return Math.max(0, clock.remainingSeconds)
+  return Math.max(0, Math.ceil((clock.endAt - Date.now()) / 1000))
+}
+
+function runningClock(seconds: number): MatchClock {
+  return { status: 'running', endAt: Date.now() + seconds * 1000 }
+}
+
+function pausedClock(seconds: number): MatchClock {
+  return { status: 'paused', remainingSeconds: Math.max(0, seconds) }
 }
 
 function createInitialState(): State {
@@ -96,8 +120,8 @@ function createInitialState(): State {
     match,
     queue,
     teams: match ? syncTeams(match, queue, teams, players) : teams,
-    // Fresh clock round after reload; names/teams/queue stay.
-    roundId: restoredPlaying ? createId() : null,
+    // Wall-clock anchored: reopening the tab later shows the elapsed time.
+    clock: restoredPlaying ? (saved.clock ?? null) : null,
     // Don't toast on the home screen — players show only inside a racha.
     lastMessage: null,
     openFieldSide: null,
@@ -140,22 +164,44 @@ function namedMatch(match: Match, players: Player[]): Match {
   }
 }
 
+function namesForIds(playerIds: string[], players: Player[]): string[] {
+  const byId = new Map(players.map((player) => [player.id, player.name]))
+  return playerIds
+    .map((id) => byId.get(id))
+    .filter((name): name is string => Boolean(name))
+}
+
 function pushHistory(
   state: State,
   history: RoundResolution['history'],
   nextName: string | null,
 ): HistoryEntry[] {
-  return [
-    {
-      id: createId(),
-      winnerName: history.winnerName,
-      loserName: history.loserName,
-      nextName,
-      isDraw: history.isDraw,
-      at: Date.now(),
-    },
-    ...state.history,
-  ].slice(0, 12)
+  const entry: HistoryEntry = {
+    id: createId(),
+    winnerName: history.winnerName,
+    loserName: history.loserName,
+    nextName,
+    isDraw: history.isDraw,
+    at: Date.now(),
+  }
+
+  if ('drawSides' in history && history.drawSides) {
+    entry.drawTeams = history.drawSides.map((side) => ({
+      name: side.name,
+      players: namesForIds(side.playerIds, state.players),
+    }))
+  } else if ('winnerPlayerIds' in history) {
+    entry.winnerTeam = {
+      name: history.winnerName,
+      players: namesForIds(history.winnerPlayerIds, state.players),
+    }
+    entry.loserTeam = {
+      name: history.loserName,
+      players: namesForIds(history.loserPlayerIds, state.players),
+    }
+  }
+
+  return [entry, ...state.history].slice(0, 12)
 }
 
 function applyDoubleRotate(
@@ -177,7 +223,7 @@ function applyDoubleRotate(
       ...state,
       queue: result.queue.map((team) => withCaptainName(team, state.players)),
       teams: syncTeams(state.match, result.queue, state.teams, state.players),
-      roundId: null,
+      clock: pausedClock(state.matchDurationMinutes * 60),
       history: pushHistory(state, resolution.history, null),
       lastMessage: resolution.emptyMessage,
     }
@@ -195,7 +241,8 @@ function applyDoubleRotate(
     queue,
     teams: syncTeams(match, queue, state.teams, state.players),
     entrySeq: entryBase + 1,
-    roundId: createId(),
+    // Next match waits paused until the organizer releases the clock.
+    clock: pausedClock(state.matchDurationMinutes * 60),
     history: pushHistory(state, resolution.history, `${sideA.name} / ${sideB.name}`),
     lastMessage: resolution.message(sideA.name, sideB.name),
   }
@@ -222,7 +269,7 @@ function applyRotation(state: State, resolution: RoundResolution): State {
       queue: [],
       teams: syncTeams(match, [], state.teams, state.players),
       entrySeq,
-      roundId: createId(),
+      clock: pausedClock(state.matchDurationMinutes * 60),
       history: pushHistory(state, resolution.history, incoming.name),
       lastMessage: resolution.message(incoming.name),
     }
@@ -257,7 +304,7 @@ function applyRotation(state: State, resolution: RoundResolution): State {
       ...state,
       match,
       teams: syncTeams(match, state.queue, state.teams, state.players),
-      roundId: null,
+      clock: pausedClock(state.matchDurationMinutes * 60),
       history: pushHistory(state, resolution.history, null),
       lastMessage: resolution.emptyMessage,
     }
@@ -277,7 +324,7 @@ function applyRotation(state: State, resolution: RoundResolution): State {
     queue,
     teams: syncTeams(match, queue, state.teams, state.players),
     entrySeq,
-    roundId: createId(),
+    clock: pausedClock(state.matchDurationMinutes * 60),
     history: pushHistory(state, resolution.history, incoming.name),
     lastMessage: resolution.message(incoming.name),
   }
@@ -340,7 +387,7 @@ function reducer(state: State, action: Action): State {
           match: null,
           queue: [],
           phase: 'setup',
-          roundId: null,
+          clock: null,
           entrySeq: 0,
           lastMessage: null,
         }
@@ -373,6 +420,30 @@ function reducer(state: State, action: Action): State {
         teams,
         lastMessage: 'Jogador removido da fila.',
       }
+    }
+
+    case 'REORDER_PLAYERS': {
+      // Arrival order only matters before the draw.
+      if (state.phase !== 'setup') {
+        return {
+          ...state,
+          lastMessage: 'A ordem da lista só pode ser alterada antes do sorteio.',
+        }
+      }
+      const { fromIndex, toIndex } = action
+      if (
+        fromIndex === toIndex ||
+        fromIndex < 0 ||
+        toIndex < 0 ||
+        fromIndex >= state.players.length ||
+        toIndex >= state.players.length
+      ) {
+        return state
+      }
+      const players = [...state.players]
+      const [moved] = players.splice(fromIndex, 1)
+      players.splice(toIndex, 0, moved)
+      return { ...state, players, lastMessage: null }
     }
 
     case 'REMOVE_FIELD_PLAYER': {
@@ -466,7 +537,7 @@ function reducer(state: State, action: Action): State {
         match: null,
         queue: [],
         phase: 'setup',
-        roundId: null,
+        clock: null,
         entrySeq: 0,
         lastMessage: null,
       }
@@ -478,9 +549,17 @@ function reducer(state: State, action: Action): State {
         Math.max(MIN_MATCH_MINUTES, Math.round(action.minutes)),
       )
       if (minutes === state.matchDurationMinutes) return state
+      // Paused at the previous full time (match not started) follows the new
+      // duration; a running clock keeps its live remaining time.
+      const clock =
+        state.clock?.status === 'paused' &&
+        state.clock.remainingSeconds === state.matchDurationMinutes * 60
+          ? pausedClock(minutes * 60)
+          : state.clock
       return {
         ...state,
         matchDurationMinutes: minutes,
+        clock,
         lastMessage:
           state.phase === 'playing'
             ? `Próximas partidas: ${minutes} min.`
@@ -515,7 +594,7 @@ function reducer(state: State, action: Action): State {
         match,
         queue,
         phase: 'ready',
-        roundId: null,
+        clock: null,
         entrySeq: 2,
         openFieldSide: null,
         loans: [],
@@ -531,7 +610,7 @@ function reducer(state: State, action: Action): State {
       return {
         ...state,
         phase: 'playing',
-        roundId: createId(),
+        clock: runningClock(state.matchDurationMinutes * 60),
         openFieldSide: null,
         loans: [],
         lastMessage:
@@ -539,8 +618,41 @@ function reducer(state: State, action: Action): State {
       }
     }
 
+    case 'PAUSE_CLOCK': {
+      if (state.phase !== 'playing' || state.clock?.status !== 'running') return state
+      return { ...state, clock: pausedClock(clockRemaining(state.clock)) }
+    }
+
+    case 'RESUME_CLOCK': {
+      if (state.phase !== 'playing' || !state.clock) return state
+      if (state.clock.status === 'running') return state
+      const remaining = clockRemaining(state.clock)
+      // Expired clock restarts from the full duration.
+      const seconds = remaining > 0 ? remaining : state.matchDurationMinutes * 60
+      return { ...state, clock: runningClock(seconds) }
+    }
+
+    case 'RESET_CLOCK': {
+      if (state.phase !== 'playing') return state
+      return { ...state, clock: runningClock(state.matchDurationMinutes * 60) }
+    }
+
+    case 'ADJUST_CLOCK': {
+      if (state.phase !== 'playing' || !state.clock) return state
+      const next = Math.max(0, clockRemaining(state.clock) + action.deltaSeconds)
+      if (state.clock.status === 'running' && next > 0) {
+        return { ...state, clock: runningClock(next) }
+      }
+      return { ...state, clock: pausedClock(next) }
+    }
+
     case 'DECLARE_WINNER': {
       if (!state.match || state.phase !== 'playing') return state
+      // Snapshot who was actually on the field (including loans) for history.
+      const fieldWinner =
+        action.side === 'A' ? state.match.sideA : state.match.sideB
+      const fieldLoser =
+        action.side === 'A' ? state.match.sideB : state.match.sideA
       const cleaned = returnFieldLoans(
         state.match,
         state.queue,
@@ -558,11 +670,16 @@ function reducer(state: State, action: Action): State {
       }
       const winner = action.side === 'A' ? base.match!.sideA : base.match!.sideB
       const loser = action.side === 'A' ? base.match!.sideB : base.match!.sideA
-      return { ...applyRotation(base, resolveWin(winner, loser)), openFieldSide: null, loans: [] }
+      const resolution = resolveWin(winner, loser)
+      resolution.history.winnerPlayerIds = [...fieldWinner.playerIds]
+      resolution.history.loserPlayerIds = [...fieldLoser.playerIds]
+      return { ...applyRotation(base, resolution), openFieldSide: null, loans: [] }
     }
 
     case 'DECLARE_DRAW': {
       if (!state.match || state.phase !== 'playing') return state
+      const fieldSideA = state.match.sideA
+      const fieldSideB = state.match.sideB
       const cleaned = returnFieldLoans(
         state.match,
         state.queue,
@@ -578,11 +695,13 @@ function reducer(state: State, action: Action): State {
         loans: cleaned.loans,
         teams: syncTeams(match, queue, state.teams, state.players),
       }
+      const resolution = resolveDraw(base.match!.sideA, base.match!.sideB, action.nextFirst)
+      resolution.history.drawSides = [
+        { name: fieldSideA.name, playerIds: [...fieldSideA.playerIds] },
+        { name: fieldSideB.name, playerIds: [...fieldSideB.playerIds] },
+      ]
       return {
-        ...applyRotation(
-          base,
-          resolveDraw(base.match!.sideA, base.match!.sideB, action.nextFirst),
-        ),
+        ...applyRotation(base, resolution),
         openFieldSide: null,
         loans: [],
       }
@@ -595,7 +714,7 @@ function reducer(state: State, action: Action): State {
         match: null,
         queue: [],
         phase: 'setup',
-        roundId: null,
+        clock: null,
         entrySeq: 0,
         openFieldSide: null,
         loans: [],
@@ -649,11 +768,9 @@ function reducer(state: State, action: Action): State {
         entrySeq: payload.entrySeq ?? 0,
         loans: payload.loans ?? [],
         openFieldSide: null,
-        roundId: playing
-          ? matchChanged
-            ? createId()
-            : state.roundId || createId()
-          : null,
+        // The synced clock is wall-clock anchored, so viewers see the same
+        // remaining time as the organizer.
+        clock: playing ? (payload.clock ?? null) : null,
         lastMessage,
       }
     }
@@ -678,6 +795,7 @@ export function usePelada() {
       history: state.history,
       entrySeq: state.entrySeq,
       loans: state.loans,
+      clock: state.clock,
     })
   }, [
     state.players,
@@ -690,6 +808,7 @@ export function usePelada() {
     state.history,
     state.entrySeq,
     state.loans,
+    state.clock,
   ])
 
   const addPlayer = useCallback((name: string) => {
@@ -698,6 +817,10 @@ export function usePelada() {
 
   const removePlayer = useCallback((id: string) => {
     dispatch({ type: 'REMOVE_PLAYER', id })
+  }, [])
+
+  const reorderPlayers = useCallback((fromIndex: number, toIndex: number) => {
+    dispatch({ type: 'REORDER_PLAYERS', fromIndex, toIndex })
   }, [])
 
   const removeFieldPlayer = useCallback(
@@ -735,6 +858,22 @@ export function usePelada() {
     dispatch({ type: 'DECLARE_DRAW', nextFirst })
   }, [])
 
+  const pauseClock = useCallback(() => {
+    dispatch({ type: 'PAUSE_CLOCK' })
+  }, [])
+
+  const resumeClock = useCallback(() => {
+    dispatch({ type: 'RESUME_CLOCK' })
+  }, [])
+
+  const resetClock = useCallback(() => {
+    dispatch({ type: 'RESET_CLOCK' })
+  }, [])
+
+  const adjustClock = useCallback((deltaSeconds: number) => {
+    dispatch({ type: 'ADJUST_CLOCK', deltaSeconds })
+  }, [])
+
   const resetMatch = useCallback(() => {
     dispatch({ type: 'RESET_MATCH' })
   }, [])
@@ -758,6 +897,7 @@ export function usePelada() {
     history: state.history,
     entrySeq: state.entrySeq,
     loans: state.loans,
+    clock: state.clock,
   }
 
   return {
@@ -765,6 +905,7 @@ export function usePelada() {
     snapshot,
     addPlayer,
     removePlayer,
+    reorderPlayers,
     removeFieldPlayer,
     enterFieldSlot: enterFieldSlotPlayer,
     setPlayersPerTeam,
@@ -773,6 +914,10 @@ export function usePelada() {
     startMatch,
     declareWinner,
     declareDraw,
+    pauseClock,
+    resumeClock,
+    resetClock,
+    adjustClock,
     resetMatch,
     fullReset,
     hydrate,

@@ -14,6 +14,7 @@ type Props = {
   hasFieldVacancy?: boolean
   onAdd: (name: string) => void
   onRemove: (id: string) => void
+  onReorder: (fromIndex: number, toIndex: number) => void
   onRemoveFieldPlayer: (id: string, destination: FieldExitDestination) => void
   onEnterField: (id: string, mode: FieldEnterMode) => void
   onPlayersPerTeam: (value: number) => void
@@ -30,6 +31,7 @@ export function Participants({
   hasFieldVacancy = false,
   onAdd,
   onRemove,
+  onReorder,
   onRemoveFieldPlayer,
   onEnterField,
   onPlayersPerTeam,
@@ -59,9 +61,15 @@ export function Participants({
               ? 'Pause OK: tire alguém de campo (fila ou sair do racha) e depois Entrar em quem vem de fora.'
               : drawn
                 ? 'Durante o jogo, pause o cronômetro pra tirar alguém de campo e pôr outro no lugar.'
-                : `Ordem de chegada importa: o sorteio usa só os primeiros ${playersPerTeam * 2}.`}
+                : `Ordem de chegada importa: o sorteio usa só os primeiros ${playersPerTeam * 2}. Use ↑ ↓ pra ajustar.`}
         </p>
       </div>
+
+      <p className="meta meta-top">
+        {players.length} jogador{players.length === 1 ? '' : 'es'} · times de {playersPerTeam}
+        {drawn ? ' · atrasados vão pra fila' : ''}
+        {canSubstitute && hasFieldVacancy ? ' · vaga em campo' : ''}
+      </p>
 
       {!readOnly ? (
         <form className="add-form" onSubmit={handleSubmit}>
@@ -192,10 +200,11 @@ export function Participants({
           {readOnly ? 'Aguardando o organizador…' : 'Ninguém na lista ainda. Começa pelo primeiro nome.'}
         </p>
       ) : (
-        <ul className="player-list">
+        <ul className={`player-list ${!readOnly && !drawn ? 'is-reorderable' : ''}`}>
           {players.map((player, index) => {
             const onField = fieldPlayerIds.has(player.id)
             const onLoan = loanPlayerIds?.has(player.id)
+            const canReorder = !readOnly && !drawn
             return (
               <li key={player.id} style={{ animationDelay: `${index * 40}ms` }}>
                 <span className="player-index">{String(index + 1).padStart(2, '0')}</span>
@@ -205,6 +214,30 @@ export function Participants({
                     <em className="tag-field">{onLoan ? ' em campo (só este jogo)' : ' em campo'}</em>
                   ) : null}
                 </span>
+                {canReorder ? (
+                  <div className="player-order">
+                    <button
+                      type="button"
+                      className="btn btn-icon"
+                      disabled={index === 0}
+                      onClick={() => onReorder(index, index - 1)}
+                      aria-label={`Subir ${player.name}`}
+                      title="Subir"
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-icon"
+                      disabled={index === players.length - 1}
+                      onClick={() => onReorder(index, index + 1)}
+                      aria-label={`Descer ${player.name}`}
+                      title="Descer"
+                    >
+                      ↓
+                    </button>
+                  </div>
+                ) : null}
                 {!readOnly ? (
                   onField ? (
                     <button
@@ -252,12 +285,6 @@ export function Participants({
           })}
         </ul>
       )}
-
-      <p className="meta">
-        {players.length} jogador{players.length === 1 ? '' : 'es'} · times de {playersPerTeam}
-        {drawn ? ' · atrasados vão pra fila' : ''}
-        {canSubstitute && hasFieldVacancy ? ' · vaga em campo' : ''}
-      </p>
     </section>
   )
 }

@@ -22,6 +22,11 @@ export type Match = {
 
 export type PeladaPhase = 'setup' | 'ready' | 'playing'
 
+export type HistoryTeamSnapshot = {
+  name: string
+  players: string[]
+}
+
 export type HistoryEntry = {
   id: string
   winnerName: string
@@ -29,6 +34,12 @@ export type HistoryEntry = {
   nextName: string | null
   at: number
   isDraw?: boolean
+  /** Winning side roster (wins only). */
+  winnerTeam?: HistoryTeamSnapshot
+  /** Losing side roster (wins only). */
+  loserTeam?: HistoryTeamSnapshot
+  /** Both sides that left the field on a draw. */
+  drawTeams?: HistoryTeamSnapshot[]
 }
 
 export type DepartingPlacement = 'end' | 'front'
@@ -41,3 +52,11 @@ export type FieldLoan = {
 
 export type FieldExitDestination = 'queue' | 'leave'
 export type FieldEnterMode = 'transfer' | 'loan'
+
+/**
+ * Match clock anchored to wall-clock time so it keeps "running" even if the
+ * tab is closed: while running we store the end timestamp, not a countdown.
+ */
+export type MatchClock =
+  | { status: 'running'; endAt: number }
+  | { status: 'paused'; remainingSeconds: number }

@@ -6,28 +6,37 @@ import {
   formatClock,
 } from '../lib/pelada'
 import { useMatchTimer, type TimerStatus } from '../hooks/useMatchTimer'
-import { playWhistle, unlockAudio } from '../lib/whistle'
+import { unlockAudio } from '../lib/whistle'
+import type { MatchClock } from '../types'
 
 type Props = {
   durationMinutes: number
-  roundId: string | null
+  clock: MatchClock | null
   playing: boolean
   readOnly?: boolean
   onDurationChange: (minutes: number) => void
+  onPause: () => void
+  onResume: () => void
+  onReset: () => void
+  onAdjust: (deltaSeconds: number) => void
   onStatusChange?: (status: TimerStatus) => void
 }
 
 export const MatchTimer = memo(function MatchTimer({
   durationMinutes,
-  roundId,
+  clock,
   playing,
   readOnly = false,
   onDurationChange,
+  onPause,
+  onResume,
+  onReset,
+  onAdjust,
   onStatusChange,
 }: Props) {
   const timer = useMatchTimer({
     durationMinutes,
-    roundId,
+    clock,
     enabled: playing,
   })
 
@@ -37,6 +46,7 @@ export const MatchTimer = memo(function MatchTimer({
 
   const urgent = timer.remainingSeconds <= 30
   const finished = timer.status === 'finished'
+  const atFullTime = timer.remainingSeconds === durationMinutes * 60
 
   return (
     <div className={`match-timer ${finished ? 'is-finished' : ''} ${urgent ? 'is-urgent' : ''}`}>
@@ -47,7 +57,9 @@ export const MatchTimer = memo(function MatchTimer({
             ? finished
               ? 'Tempo esgotado — marca o vencedor'
               : timer.status === 'paused'
-                ? 'Pausado — escolha fila/sair do racha, depois Entrar (só este jogo ou sai do time)'
+                ? atFullTime
+                  ? 'Próxima partida pronta — aperte Começar pra soltar o cronômetro'
+                  : 'Pausado — escolha fila/sair do racha, depois Entrar (só este jogo ou sai do time)'
                 : 'Partida em andamento'
             : readOnly
               ? 'Aguardando o organizador começar'
@@ -105,7 +117,7 @@ export const MatchTimer = memo(function MatchTimer({
                 className="btn btn-ghost"
                 onClick={() => {
                   void unlockAudio()
-                  timer.pause()
+                  onPause()
                 }}
               >
                 Pausar
@@ -116,10 +128,10 @@ export const MatchTimer = memo(function MatchTimer({
                 className="btn btn-primary"
                 onClick={() => {
                   void unlockAudio()
-                  timer.resume()
+                  onResume()
                 }}
               >
-                {finished ? 'Recomeçar' : 'Continuar'}
+                {finished ? 'Recomeçar' : atFullTime ? 'Começar' : 'Continuar'}
               </button>
             )}
             <button
@@ -127,7 +139,7 @@ export const MatchTimer = memo(function MatchTimer({
               className="btn btn-ghost"
               onClick={() => {
                 void unlockAudio()
-                timer.reset()
+                onReset()
               }}
             >
               Reiniciar
@@ -135,26 +147,17 @@ export const MatchTimer = memo(function MatchTimer({
             <button
               type="button"
               className="btn btn-ghost"
-              onClick={() => timer.adjustRemaining(60)}
+              onClick={() => onAdjust(60)}
             >
               +1 min
             </button>
             <button
               type="button"
               className="btn btn-ghost"
-              onClick={() => timer.adjustRemaining(-60)}
+              onClick={() => onAdjust(-60)}
               disabled={timer.remainingSeconds <= 0}
             >
               −1 min
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              onClick={() => {
-                void playWhistle()
-              }}
-            >
-              Testar apito (3x)
             </button>
           </>
         ) : readOnly ? (

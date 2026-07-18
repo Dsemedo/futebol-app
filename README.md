@@ -8,7 +8,18 @@ App pra organizar racha/pelada:
 - marcar quem ganhou
 - subir o próximo time da fila automaticamente (vencedor fica)
 
-## Como rodar
+## Setup (Supabase + local)
+
+1. Crie um projeto no [Supabase](https://supabase.com).
+2. Em **Project Settings → Database → Connection string → URI**, copie a URL.
+3. No SQL Editor, rode o conteúdo de `server/schema.sql` (ou deixe o server criar as tabelas no boot).
+4. Na raiz do projeto:
+
+```bash
+cp .env.example .env
+```
+
+Edite `.env` e preencha `DATABASE_URL` e `JWT_SECRET`.
 
 ```bash
 npm install
@@ -19,7 +30,7 @@ Build de produção:
 
 ```bash
 npm run build
-npm run preview
+npm start
 ```
 
 ## Fluxo

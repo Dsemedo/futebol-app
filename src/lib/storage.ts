@@ -2,6 +2,7 @@ import type {
   FieldLoan,
   HistoryEntry,
   Match,
+  MatchClock,
   PeladaPhase,
   Player,
   Team,
@@ -21,6 +22,19 @@ export type PersistedPeladaState = {
   history: HistoryEntry[]
   entrySeq: number
   loans?: FieldLoan[]
+  clock?: MatchClock | null
+}
+
+function normalizeClock(value: unknown): MatchClock | null {
+  if (!value || typeof value !== 'object') return null
+  const clock = value as MatchClock
+  if (clock.status === 'running' && typeof clock.endAt === 'number') {
+    return { status: 'running', endAt: clock.endAt }
+  }
+  if (clock.status === 'paused' && typeof clock.remainingSeconds === 'number') {
+    return { status: 'paused', remainingSeconds: Math.max(0, clock.remainingSeconds) }
+  }
+  return null
 }
 
 function isTeam(value: unknown): value is Team {
@@ -108,6 +122,7 @@ export function loadPeladaState(): PersistedPeladaState | null {
               ),
           )
         : [],
+      clock: normalizeClock(parsed.clock),
     }
   } catch {
     return null
@@ -127,6 +142,7 @@ export function savePeladaState(state: PersistedPeladaState): void {
       history: state.history,
       entrySeq: state.entrySeq,
       loans: state.loans ?? [],
+      clock: state.clock ?? null,
     }
     localStorage.setItem(STORAGE_KEY, JSON.stringify(payload))
   } catch {

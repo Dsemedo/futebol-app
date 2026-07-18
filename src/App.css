@@ -406,6 +406,21 @@
   animation: rise 0.4s ease both;
 }
 
+.player-list.is-reorderable li {
+  grid-template-columns: auto 1fr auto auto;
+}
+
+.player-order {
+  display: inline-flex;
+  gap: 0.25rem;
+}
+
+.player-order .btn-icon {
+  width: 1.85rem;
+  height: 1.85rem;
+  font-size: 1rem;
+}
+
 .btn-sub {
   min-width: 3.2rem;
   padding: 0.35rem 0.55rem;
@@ -451,6 +466,10 @@
   color: var(--muted);
   font-size: 0.9rem;
   line-height: 1.45;
+}
+
+.meta-top {
+  margin-top: 0.5rem;
 }
 
 .empty {
@@ -786,6 +805,12 @@
   animation: rise 0.5s ease both;
 }
 
+.history-hint {
+  margin: 0.45rem 0 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
 .history ul {
   list-style: none;
   margin: 0.85rem 0 0;
@@ -795,6 +820,7 @@
 }
 
 .history li {
+  position: relative;
   color: var(--muted);
   font-size: 0.92rem;
   padding: 0.45rem 0;
@@ -804,6 +830,79 @@
 .history strong {
   color: var(--gold);
   font-weight: 700;
+}
+
+.history-team {
+  position: relative;
+  display: inline;
+}
+
+.history-team-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 0.18em;
+  text-decoration-color: rgba(240, 199, 94, 0.45);
+}
+
+.history-team-btn.is-strong {
+  color: var(--gold);
+  font-weight: 700;
+}
+
+.history-team-btn:hover,
+.history-team-btn:focus-visible {
+  color: var(--gold);
+  text-decoration-color: var(--gold);
+  outline: none;
+}
+
+.history-team-popover {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 0.35rem);
+  z-index: 20;
+  min-width: 10rem;
+  max-width: min(16rem, 80vw);
+  padding: 0.7rem 0.85rem;
+  border: 1px solid rgba(126, 207, 154, 0.28);
+  border-radius: 0.55rem;
+  background: rgba(4, 28, 20, 0.96);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+  color: var(--mist);
+  animation: rise 0.18s ease both;
+}
+
+.history-team-popover-title {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  color: var(--gold);
+  letter-spacing: 0.03em;
+  margin-bottom: 0.4rem;
+}
+
+.history-team-popover ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.2rem;
+}
+
+.history-team-popover li {
+  margin: 0;
+  padding: 0.15rem 0;
+  border: 0;
+  color: var(--mist);
+  font-size: 0.9rem;
 }
 
 .footer {

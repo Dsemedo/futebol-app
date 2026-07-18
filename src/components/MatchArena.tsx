@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { Match, Player, Team } from '../types'
+import type { Match, MatchClock, Player, Team } from '../types'
 import type { TimerStatus } from '../hooks/useMatchTimer'
 import { TeamBoard } from './TeamBoard'
 import { MatchTimer } from './MatchTimer'
@@ -11,7 +11,7 @@ type Props = {
   queue: Team[]
   players: Player[]
   phase: 'ready' | 'playing'
-  roundId: string | null
+  clock: MatchClock | null
   matchDurationMinutes: number
   readOnly?: boolean
   onDurationChange: (minutes: number) => void
@@ -19,6 +19,10 @@ type Props = {
   onWinner: (side: 'A' | 'B') => void
   onDraw: (nextFirst: 'A' | 'B') => void
   onRedraw: () => void
+  onClockPause: () => void
+  onClockResume: () => void
+  onClockReset: () => void
+  onClockAdjust: (deltaSeconds: number) => void
   onTimerStatusChange?: (status: TimerStatus) => void
 }
 
@@ -27,7 +31,7 @@ export function MatchArena({
   queue,
   players,
   phase,
-  roundId,
+  clock,
   matchDurationMinutes,
   readOnly = false,
   onDurationChange,
@@ -35,6 +39,10 @@ export function MatchArena({
   onWinner,
   onDraw,
   onRedraw,
+  onClockPause,
+  onClockResume,
+  onClockReset,
+  onClockAdjust,
   onTimerStatusChange,
 }: Props) {
   const [pickingNext, setPickingNext] = useState(false)
@@ -61,10 +69,14 @@ export function MatchArena({
 
       <MatchTimer
         durationMinutes={matchDurationMinutes}
-        roundId={roundId}
+        clock={clock}
         playing={phase === 'playing'}
         readOnly={readOnly}
         onDurationChange={onDurationChange}
+        onPause={onClockPause}
+        onResume={onClockResume}
+        onReset={onClockReset}
+        onAdjust={onClockAdjust}
         onStatusChange={onTimerStatusChange}
       />
 

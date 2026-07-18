@@ -1,11 +1,5 @@
 import { randomBytes, randomInt } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-
-const __dirname = dirname(fileURLToPath(import.meta.url))
-const DATA_DIR = join(__dirname, '../data')
-const STORE_PATH = join(DATA_DIR, 'store.json')
+import { getPool } from './db.ts'
 
 export type UserRecord = {
   id: string
@@ -28,60 +22,96 @@ export type RachaRecord = {
   updatedAt: number
 }
 
-type StoreFile = {
-  users: UserRecord[]
-  rachas: RachaRecord[]
+type UserRow = {
+  id: string
+  email: string
+  name: string
+  password_hash: string
+  created_at: string | number
 }
 
-const emptyStore = (): StoreFile => ({ users: [], rachas: [] })
+type RachaRow = {
+  id: string
+  code: string
+  title: string
+  owner_id: string
+  state: RachaState
+  rev: number
+  created_at: string | number
+  updated_at: string | number
+}
 
-function ensureStore(): StoreFile {
-  if (!existsSync(DATA_DIR)) mkdirSync(DATA_DIR, { recursive: true })
-  if (!existsSync(STORE_PATH)) {
-    writeFileSync(STORE_PATH, JSON.stringify(emptyStore(), null, 2))
-    return emptyStore()
-  }
-  try {
-    return JSON.parse(readFileSync(STORE_PATH, 'utf8')) as StoreFile
-  } catch {
-    return emptyStore()
+function toMs(value: string | number): number {
+  return typeof value === 'number' ? value : Number(value)
+}
+
+function mapUser(row: UserRow): UserRecord {
+  return {
+    id: row.id,
+    email: row.email,
+    name: row.name,
+    passwordHash: row.password_hash,
+    createdAt: toMs(row.created_at),
   }
 }
 
-let cache = ensureStore()
-
-function persist() {
-  if (!existsSync(DATA_DIR)) mkdirSync(DATA_DIR, { recursive: true })
-  writeFileSync(STORE_PATH, JSON.stringify(cache, null, 2))
+function mapRacha(row: RachaRow): RachaRecord {
+  return {
+    id: row.id,
+    code: row.code,
+    title: row.title,
+    ownerId: row.owner_id,
+    state: row.state ?? {},
+    rev: row.rev,
+    createdAt: toMs(row.created_at),
+    updatedAt: toMs(row.updated_at),
+  }
 }
 
 export function createId(): string {
   return randomBytes(12).toString('hex')
 }
 
-export function createShareCode(): string {
+function generateShareCode(): string {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
   let code = ''
   for (let i = 0; i < 6; i += 1) {
     code += alphabet[randomInt(alphabet.length)]
   }
-  if (cache.rachas.some((r) => r.code === code)) return createShareCode()
   return code
 }
 
-export function findUserByEmail(email: string): UserRecord | undefined {
-  return cache.users.find((u) => u.email === email.toLowerCase())
+export async function createShareCode(): Promise<string> {
+  const pool = getPool()
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    const code = generateShareCode()
+    const existing = await pool.query('select 1 from rachas where code = $1 limit 1', [code])
+    if (existing.rowCount === 0) return code
+  }
+  throw new Error('Não foi possível gerar código único para o racha.')
 }
 
-export function findUserById(id: string): UserRecord | undefined {
-  return cache.users.find((u) => u.id === id)
+export async function findUserByEmail(email: string): Promise<UserRecord | undefined> {
+  const result = await getPool().query<UserRow>(
+    'select id, email, name, password_hash, created_at from users where email = $1 limit 1',
+    [email.toLowerCase()],
+  )
+  return result.rows[0] ? mapUser(result.rows[0]) : undefined
 }
 
-export function createUser(input: {
+export async function findUserById(id: string): Promise<UserRecord | undefined> {
+  const result = await getPool().query<UserRow>(
+    'select id, email, name, password_hash, created_at from users where id = $1 limit 1',
+    [id],
+  )
+  return result.rows[0] ? mapUser(result.rows[0]) : undefined
+}
+
+export async function createUser(input: {
   email: string
   name: string
   passwordHash: string
-}): UserRecord {
+}): Promise<UserRecord> {
   const user: UserRecord = {
     id: createId(),
     email: input.email.toLowerCase().trim(),
@@ -89,34 +119,56 @@ export function createUser(input: {
     passwordHash: input.passwordHash,
     createdAt: Date.now(),
   }
-  cache.users.push(user)
-  persist()
+  await getPool().query(
+    `insert into users (id, email, name, password_hash, created_at)
+     values ($1, $2, $3, $4, $5)`,
+    [user.id, user.email, user.name, user.passwordHash, user.createdAt],
+  )
   return user
 }
 
-export function listRachasForUser(userId: string): RachaRecord[] {
-  return cache.rachas
-    .filter((r) => r.ownerId === userId)
-    .sort((a, b) => b.updatedAt - a.updatedAt)
+export async function listRachasForUser(userId: string): Promise<RachaRecord[]> {
+  const result = await getPool().query<RachaRow>(
+    `select id, code, title, owner_id, state, rev, created_at, updated_at
+     from rachas
+     where owner_id = $1
+     order by updated_at desc`,
+    [userId],
+  )
+  return result.rows.map(mapRacha)
 }
 
-export function findRachaByCode(code: string): RachaRecord | undefined {
-  return cache.rachas.find((r) => r.code === code.toUpperCase())
+export async function findRachaByCode(code: string): Promise<RachaRecord | undefined> {
+  const result = await getPool().query<RachaRow>(
+    `select id, code, title, owner_id, state, rev, created_at, updated_at
+     from rachas
+     where code = $1
+     limit 1`,
+    [code.toUpperCase()],
+  )
+  return result.rows[0] ? mapRacha(result.rows[0]) : undefined
 }
 
-export function findRachaById(id: string): RachaRecord | undefined {
-  return cache.rachas.find((r) => r.id === id)
+export async function findRachaById(id: string): Promise<RachaRecord | undefined> {
+  const result = await getPool().query<RachaRow>(
+    `select id, code, title, owner_id, state, rev, created_at, updated_at
+     from rachas
+     where id = $1
+     limit 1`,
+    [id],
+  )
+  return result.rows[0] ? mapRacha(result.rows[0]) : undefined
 }
 
-export function createRacha(input: {
+export async function createRacha(input: {
   ownerId: string
   title: string
   state: RachaState
-}): RachaRecord {
+}): Promise<RachaRecord> {
   const now = Date.now()
   const racha: RachaRecord = {
     id: createId(),
-    code: createShareCode(),
+    code: await createShareCode(),
     title: input.title.trim() || 'Racha',
     ownerId: input.ownerId,
     state: input.state,
@@ -124,24 +176,54 @@ export function createRacha(input: {
     createdAt: now,
     updatedAt: now,
   }
-  cache.rachas.push(racha)
-  persist()
+  await getPool().query(
+    `insert into rachas (id, code, title, owner_id, state, rev, created_at, updated_at)
+     values ($1, $2, $3, $4, $5::jsonb, $6, $7, $8)`,
+    [
+      racha.id,
+      racha.code,
+      racha.title,
+      racha.ownerId,
+      JSON.stringify(racha.state),
+      racha.rev,
+      racha.createdAt,
+      racha.updatedAt,
+    ],
+  )
   return racha
 }
 
-export function updateRachaState(
+export async function updateRachaState(
   code: string,
   state: RachaState,
   expectedRev?: number,
-): { ok: true; racha: RachaRecord } | { ok: false; reason: 'not_found' | 'conflict'; racha?: RachaRecord } {
-  const racha = findRachaByCode(code)
-  if (!racha) return { ok: false, reason: 'not_found' }
-  if (expectedRev != null && expectedRev !== racha.rev) {
-    return { ok: false, reason: 'conflict', racha }
+): Promise<
+  | { ok: true; racha: RachaRecord }
+  | { ok: false; reason: 'not_found' | 'conflict'; racha?: RachaRecord }
+> {
+  const normalized = code.toUpperCase()
+  const existing = await findRachaByCode(normalized)
+  if (!existing) return { ok: false, reason: 'not_found' }
+
+  if (expectedRev != null && expectedRev !== existing.rev) {
+    return { ok: false, reason: 'conflict', racha: existing }
   }
-  racha.state = state
-  racha.rev += 1
-  racha.updatedAt = Date.now()
-  persist()
-  return { ok: true, racha }
+
+  const nextRev = existing.rev + 1
+  const updatedAt = Date.now()
+  const result = await getPool().query<RachaRow>(
+    `update rachas
+     set state = $1::jsonb, rev = $2, updated_at = $3
+     where code = $4 and rev = $5
+     returning id, code, title, owner_id, state, rev, created_at, updated_at`,
+    [JSON.stringify(state), nextRev, updatedAt, normalized, existing.rev],
+  )
+
+  if (result.rowCount === 0) {
+    const current = await findRachaByCode(normalized)
+    if (!current) return { ok: false, reason: 'not_found' }
+    return { ok: false, reason: 'conflict', racha: current }
+  }
+
+  return { ok: true, racha: mapRacha(result.rows[0]) }
 }
