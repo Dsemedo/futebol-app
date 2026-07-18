@@ -1,4 +1,4 @@
-import { useReducer, useCallback } from 'react'
+import { useReducer, useCallback, useEffect } from 'react'
 import type { HistoryEntry, Match, PeladaPhase, Player, Team } from '../types'
 import {
   DEFAULT_MATCH_MINUTES,
@@ -16,6 +16,7 @@ import {
   takeNextChallenger,
   type RoundResolution,
 } from '../lib/pelada'
+import { clearPeladaState, loadPeladaState, savePeladaState } from '../lib/storage'
 
 type State = {
   players: Player[]
@@ -43,7 +44,7 @@ type Action =
   | { type: 'RESET_MATCH' }
   | { type: 'FULL_RESET' }
 
-const initialState: State = {
+const emptyState: State = {
   players: [],
   playersPerTeam: 5,
   matchDurationMinutes: DEFAULT_MATCH_MINUTES,
@@ -55,6 +56,25 @@ const initialState: State = {
   lastMessage: null,
   roundId: null,
   entrySeq: 0,
+}
+
+function createInitialState(): State {
+  const saved = loadPeladaState()
+  if (!saved) return emptyState
+
+  const restoredPlaying = saved.phase === 'playing' && saved.match
+
+  return {
+    ...emptyState,
+    ...saved,
+    match: saved.phase === 'setup' ? null : saved.match,
+    // Fresh clock round after reload; names/teams/queue stay.
+    roundId: restoredPlaying ? createId() : null,
+    lastMessage:
+      saved.players.length > 0
+        ? `Sessão restaurada · ${saved.players.length} jogador${saved.players.length === 1 ? '' : 'es'}.`
+        : null,
+  }
 }
 
 function fieldPlayerIds(match: Match | null): Set<string> {
@@ -420,10 +440,12 @@ function reducer(state: State, action: Action): State {
     }
 
     case 'FULL_RESET': {
+      clearPeladaState()
       return {
-        ...initialState,
+        ...emptyState,
         playersPerTeam: state.playersPerTeam,
         matchDurationMinutes: state.matchDurationMinutes,
+        lastMessage: 'Tudo zerado. Nomes e times limpos.',
       }
     }
 
@@ -433,7 +455,31 @@ function reducer(state: State, action: Action): State {
 }
 
 export function usePelada() {
-  const [state, dispatch] = useReducer(reducer, initialState)
+  const [state, dispatch] = useReducer(reducer, undefined, createInitialState)
+
+  useEffect(() => {
+    savePeladaState({
+      players: state.players,
+      playersPerTeam: state.playersPerTeam,
+      matchDurationMinutes: state.matchDurationMinutes,
+      teams: state.teams,
+      match: state.match,
+      queue: state.queue,
+      phase: state.phase,
+      history: state.history,
+      entrySeq: state.entrySeq,
+    })
+  }, [
+    state.players,
+    state.playersPerTeam,
+    state.matchDurationMinutes,
+    state.teams,
+    state.match,
+    state.queue,
+    state.phase,
+    state.history,
+    state.entrySeq,
+  ])
 
   const addPlayer = useCallback((name: string) => {
     dispatch({ type: 'ADD_PLAYER', name })

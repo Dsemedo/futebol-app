@@ -1,0 +1,123 @@
+import type { HistoryEntry, Match, PeladaPhase, Player, Team } from '../types'
+import { DEFAULT_MATCH_MINUTES } from './pelada'
+
+const STORAGE_KEY = 'pelada-state-v1'
+
+export type PersistedPeladaState = {
+  players: Player[]
+  playersPerTeam: number
+  matchDurationMinutes: number
+  teams: Team[]
+  match: Match | null
+  queue: Team[]
+  phase: PeladaPhase
+  history: HistoryEntry[]
+  entrySeq: number
+}
+
+function isTeam(value: unknown): value is Team {
+  if (!value || typeof value !== 'object') return false
+  const team = value as Team
+  return (
+    typeof team.id === 'string' &&
+    typeof team.name === 'string' &&
+    Array.isArray(team.playerIds) &&
+    typeof team.consecutiveWins === 'number' &&
+    typeof team.stintGames === 'number' &&
+    typeof team.fieldEnteredAt === 'number'
+  )
+}
+
+function isPlayer(value: unknown): value is Player {
+  if (!value || typeof value !== 'object') return false
+  const player = value as Player
+  return typeof player.id === 'string' && typeof player.name === 'string'
+}
+
+function normalizeTeam(team: Team): Team {
+  return {
+    id: team.id,
+    name: team.name,
+    playerIds: team.playerIds.filter((id) => typeof id === 'string'),
+    consecutiveWins: team.consecutiveWins ?? 0,
+    stintGames: team.stintGames ?? 0,
+    fieldEnteredAt: team.fieldEnteredAt ?? 0,
+  }
+}
+
+export function loadPeladaState(): PersistedPeladaState | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<PersistedPeladaState>
+    if (!Array.isArray(parsed.players) || !parsed.players.every(isPlayer)) {
+      return null
+    }
+
+    const phase =
+      parsed.phase === 'setup' || parsed.phase === 'ready' || parsed.phase === 'playing'
+        ? parsed.phase
+        : 'setup'
+
+    const match =
+      parsed.match &&
+      isTeam(parsed.match.sideA) &&
+      isTeam(parsed.match.sideB)
+        ? {
+            sideA: normalizeTeam(parsed.match.sideA),
+            sideB: normalizeTeam(parsed.match.sideB),
+          }
+        : null
+
+    return {
+      players: parsed.players,
+      playersPerTeam:
+        typeof parsed.playersPerTeam === 'number' && parsed.playersPerTeam >= 1
+          ? parsed.playersPerTeam
+          : 5,
+      matchDurationMinutes:
+        typeof parsed.matchDurationMinutes === 'number'
+          ? parsed.matchDurationMinutes
+          : DEFAULT_MATCH_MINUTES,
+      teams: Array.isArray(parsed.teams)
+        ? parsed.teams.filter(isTeam).map(normalizeTeam)
+        : [],
+      match: phase === 'setup' ? null : match,
+      queue: Array.isArray(parsed.queue)
+        ? parsed.queue.filter(isTeam).map(normalizeTeam)
+        : [],
+      phase: match || phase === 'setup' ? phase : 'setup',
+      history: Array.isArray(parsed.history) ? parsed.history.slice(0, 12) : [],
+      entrySeq: typeof parsed.entrySeq === 'number' ? parsed.entrySeq : 0,
+    }
+  } catch {
+    return null
+  }
+}
+
+export function savePeladaState(state: PersistedPeladaState): void {
+  try {
+    const payload: PersistedPeladaState = {
+      players: state.players,
+      playersPerTeam: state.playersPerTeam,
+      matchDurationMinutes: state.matchDurationMinutes,
+      teams: state.teams,
+      match: state.match,
+      queue: state.queue,
+      phase: state.phase,
+      history: state.history,
+      entrySeq: state.entrySeq,
+    }
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload))
+  } catch {
+    // Ignore quota / private mode failures.
+  }
+}
+
+export function clearPeladaState(): void {
+  try {
+    localStorage.removeItem(STORAGE_KEY)
+  } catch {
+    // Ignore.
+  }
+}

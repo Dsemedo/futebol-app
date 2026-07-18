@@ -93,6 +93,9 @@ export default function App() {
               <button type="button" className="btn btn-ghost danger" onClick={pelada.fullReset}>
                 Zerar tudo
               </button>
+              <p className="hint">
+                Os nomes ficam salvos neste celular. Só apagam com “Zerar tudo”.
+              </p>
             </div>
           </div>
         </section>
