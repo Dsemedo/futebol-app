@@ -1,11 +1,15 @@
 import type { Match, Player, Team } from '../types'
 import { TeamBoard } from './TeamBoard'
+import { MatchTimer } from './MatchTimer'
 
 type Props = {
   match: Match
   queue: Team[]
   players: Player[]
   phase: 'ready' | 'playing'
+  roundId: string | null
+  matchDurationMinutes: number
+  onDurationChange: (minutes: number) => void
   onStart: () => void
   onWinner: (side: 'A' | 'B') => void
   onRedraw: () => void
@@ -16,6 +20,9 @@ export function MatchArena({
   queue,
   players,
   phase,
+  roundId,
+  matchDurationMinutes,
+  onDurationChange,
   onStart,
   onWinner,
   onRedraw,
@@ -30,6 +37,13 @@ export function MatchArena({
             : 'Confere os times e manda o apito.'}
         </p>
       </div>
+
+      <MatchTimer
+        durationMinutes={matchDurationMinutes}
+        roundId={roundId}
+        playing={phase === 'playing'}
+        onDurationChange={onDurationChange}
+      />
 
       <div className="pitch">
         <div className="pitch-glow" aria-hidden="true" />
@@ -73,10 +87,12 @@ export function MatchArena({
       <div className="queue-block">
         <div className="panel-head compact">
           <h3>Fila</h3>
-          <p>Próximo sobe quando alguém perde.</p>
+          <p>Novos jogadores enchem o próximo time, depois o seguinte, e assim por diante.</p>
         </div>
         {queue.length === 0 ? (
-          <p className="empty">Sem times na espera. Vencedor fica até surgir outro time.</p>
+          <p className="empty">
+            Sem times na espera. Adiciona participantes pra abrir o próximo time.
+          </p>
         ) : (
           <ol className="queue-list">
             {queue.map((team, index) => (

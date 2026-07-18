@@ -1,0 +1,122 @@
+import {
+  DEFAULT_MATCH_MINUTES,
+  MAX_MATCH_MINUTES,
+  MIN_MATCH_MINUTES,
+  formatClock,
+} from '../lib/pelada'
+import { useMatchTimer } from '../hooks/useMatchTimer'
+
+type Props = {
+  durationMinutes: number
+  roundId: string | null
+  playing: boolean
+  onDurationChange: (minutes: number) => void
+}
+
+export function MatchTimer({
+  durationMinutes,
+  roundId,
+  playing,
+  onDurationChange,
+}: Props) {
+  const timer = useMatchTimer({
+    durationMinutes,
+    roundId,
+    enabled: playing,
+  })
+
+  const urgent = timer.remainingSeconds <= 30
+  const finished = timer.status === 'finished'
+
+  return (
+    <div className={`match-timer ${finished ? 'is-finished' : ''} ${urgent ? 'is-urgent' : ''}`}>
+      <div className="timer-head">
+        <h3>Cronômetro</h3>
+        <p>
+          {playing
+            ? finished
+              ? 'Tempo esgotado — marca o vencedor'
+              : timer.status === 'paused'
+                ? 'Pausado'
+                : 'Partida em andamento'
+            : 'Define o tempo e começa quando estiver pronto'}
+        </p>
+      </div>
+
+      <div className="timer-display" aria-live="polite">
+        <span className="timer-digits">{formatClock(timer.remainingSeconds)}</span>
+        <span className="timer-cap">{durationMinutes} min</span>
+      </div>
+
+      <div className="timer-duration">
+        <span>Duração</span>
+        <div className="stepper">
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => onDurationChange(durationMinutes - 1)}
+            disabled={durationMinutes <= MIN_MATCH_MINUTES}
+            aria-label="Diminuir duração"
+          >
+            −
+          </button>
+          <input
+            type="number"
+            min={MIN_MATCH_MINUTES}
+            max={MAX_MATCH_MINUTES}
+            value={durationMinutes}
+            onChange={(event) =>
+              onDurationChange(Number(event.target.value) || DEFAULT_MATCH_MINUTES)
+            }
+            aria-label="Minutos por partida"
+          />
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => onDurationChange(durationMinutes + 1)}
+            disabled={durationMinutes >= MAX_MATCH_MINUTES}
+            aria-label="Aumentar duração"
+          >
+            +
+          </button>
+        </div>
+      </div>
+
+      <div className="timer-controls">
+        {playing ? (
+          <>
+            {timer.status === 'running' ? (
+              <button type="button" className="btn btn-ghost" onClick={timer.pause}>
+                Pausar
+              </button>
+            ) : (
+              <button type="button" className="btn btn-primary" onClick={timer.resume}>
+                {finished ? 'Recomeçar' : 'Continuar'}
+              </button>
+            )}
+            <button type="button" className="btn btn-ghost" onClick={timer.reset}>
+              Reiniciar
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => timer.adjustRemaining(60)}
+            >
+              +1 min
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => timer.adjustRemaining(-60)}
+              disabled={timer.remainingSeconds <= 0}
+            >
+              −1 min
+            </button>
+          </>
+        ) : (
+          <p className="hint">O cronômetro começa ao tocar em “Começar pelada”.</p>
+        )}
+      </div>
+    </div>
+  )
+}

@@ -1,22 +1,34 @@
 import { useReducer, useCallback } from 'react'
 import type { HistoryEntry, Match, PeladaPhase, Player, Team } from '../types'
-import { canDrawTeams, createId, formTeams } from '../lib/pelada'
+import {
+  DEFAULT_MATCH_MINUTES,
+  MAX_MATCH_MINUTES,
+  MIN_MATCH_MINUTES,
+  assignToQueue,
+  canDrawTeams,
+  createId,
+  formTeams,
+} from '../lib/pelada'
 
 type State = {
   players: Player[]
   playersPerTeam: number
+  matchDurationMinutes: number
   teams: Team[]
   match: Match | null
   queue: Team[]
   phase: PeladaPhase
   history: HistoryEntry[]
   lastMessage: string | null
+  /** Bumps when a new timed round begins so the clock can reset. */
+  roundId: string | null
 }
 
 type Action =
   | { type: 'ADD_PLAYER'; name: string }
   | { type: 'REMOVE_PLAYER'; id: string }
   | { type: 'SET_PLAYERS_PER_TEAM'; value: number }
+  | { type: 'SET_MATCH_DURATION'; minutes: number }
   | { type: 'DRAW_TEAMS' }
   | { type: 'START_MATCH' }
   | { type: 'DECLARE_WINNER'; side: 'A' | 'B' }
@@ -26,12 +38,19 @@ type Action =
 const initialState: State = {
   players: [],
   playersPerTeam: 5,
+  matchDurationMinutes: DEFAULT_MATCH_MINUTES,
   teams: [],
   match: null,
   queue: [],
   phase: 'setup',
   history: [],
   lastMessage: null,
+  roundId: null,
+}
+
+function fieldPlayerIds(match: Match | null): Set<string> {
+  if (!match) return new Set()
+  return new Set([...match.sideA.playerIds, ...match.sideB.playerIds])
 }
 
 function reducer(state: State, action: Action): State {
@@ -42,34 +61,85 @@ function reducer(state: State, action: Action): State {
       if (state.players.some((p) => p.name.toLowerCase() === name.toLowerCase())) {
         return { ...state, lastMessage: 'Esse nome já está na lista.' }
       }
+
+      const player: Player = { id: createId(), name }
+      const players = [...state.players, player]
+
+      if (state.phase === 'setup' || !state.match) {
+        return {
+          ...state,
+          players,
+          lastMessage: null,
+        }
+      }
+
+      const assigned = assignToQueue(
+        state.queue,
+        state.teams,
+        player.id,
+        state.playersPerTeam,
+      )
+
       return {
         ...state,
-        players: [...state.players, { id: createId(), name }],
-        lastMessage: null,
-        phase: state.phase === 'playing' ? state.phase : 'setup',
-        teams: state.phase === 'playing' ? state.teams : [],
-        match: state.phase === 'playing' ? state.match : null,
-        queue: state.phase === 'playing' ? state.queue : [],
+        players,
+        queue: assigned.queue,
+        teams: assigned.teams,
+        lastMessage: assigned.created
+          ? `${name} abriu o ${assigned.targetName} na fila.`
+          : `${name} entrou no ${assigned.targetName} (próximos da fila).`,
       }
     }
 
     case 'REMOVE_PLAYER': {
-      if (state.phase === 'playing') {
-        return { ...state, lastMessage: 'Não dá pra remover jogador no meio do jogo.' }
+      const onField = fieldPlayerIds(state.match)
+      if (onField.has(action.id)) {
+        return {
+          ...state,
+          lastMessage: 'Não dá pra remover quem já está em campo.',
+        }
       }
+
+      if (state.phase === 'setup' || !state.match) {
+        return {
+          ...state,
+          players: state.players.filter((p) => p.id !== action.id),
+          teams: [],
+          match: null,
+          queue: [],
+          phase: 'setup',
+          roundId: null,
+          lastMessage: null,
+        }
+      }
+
+      const players = state.players.filter((p) => p.id !== action.id)
+      const strip = (team: Team): Team => ({
+        ...team,
+        playerIds: team.playerIds.filter((id) => id !== action.id),
+      })
+
+      const queue = state.queue.map(strip).filter((team) => team.playerIds.length > 0)
+      const teams = state.teams
+        .map(strip)
+        .filter(
+          (team) =>
+            team.playerIds.length > 0 ||
+            team.id === state.match?.sideA.id ||
+            team.id === state.match?.sideB.id,
+        )
+
       return {
         ...state,
-        players: state.players.filter((p) => p.id !== action.id),
-        teams: [],
-        match: null,
-        queue: [],
-        phase: 'setup',
-        lastMessage: null,
+        players,
+        queue,
+        teams,
+        lastMessage: 'Jogador removido da fila.',
       }
     }
 
     case 'SET_PLAYERS_PER_TEAM': {
-      if (state.phase === 'playing') return state
+      if (state.phase !== 'setup') return state
       const value = Math.min(11, Math.max(1, action.value))
       return {
         ...state,
@@ -78,7 +148,20 @@ function reducer(state: State, action: Action): State {
         match: null,
         queue: [],
         phase: 'setup',
+        roundId: null,
         lastMessage: null,
+      }
+    }
+
+    case 'SET_MATCH_DURATION': {
+      const minutes = Math.min(
+        MAX_MATCH_MINUTES,
+        Math.max(MIN_MATCH_MINUTES, Math.round(action.minutes)),
+      )
+      return {
+        ...state,
+        matchDurationMinutes: minutes,
+        lastMessage: `Tempo da partida: ${minutes} min.`,
       }
     }
 
@@ -97,7 +180,8 @@ function reducer(state: State, action: Action): State {
         match: { sideA, sideB },
         queue,
         phase: 'ready',
-        lastMessage: `${teams.length} times sorteados. Pronto pra começar!`,
+        roundId: null,
+        lastMessage: `${teams.length} times sorteados. Quem chegar depois entra na fila.`,
       }
     }
 
@@ -106,7 +190,8 @@ function reducer(state: State, action: Action): State {
       return {
         ...state,
         phase: 'playing',
-        lastMessage: 'Jogo rolando! Quem ganhar fica; o próximo sobe.',
+        roundId: createId(),
+        lastMessage: 'Jogo rolando! Cronômetro ligado — quem ganhar fica.',
       }
     }
 
@@ -130,19 +215,16 @@ function reducer(state: State, action: Action): State {
             },
             ...state.history,
           ].slice(0, 12),
-          lastMessage: `${winner.name} venceu! Não há próximo time na fila — sorteie de novo ou adicione jogadores.`,
+          roundId: null,
+          lastMessage: `${winner.name} venceu! Sem próximo na fila — adiciona jogadores ou sorteia de novo.`,
         }
-      }
-
-      const newMatch: Match = {
-        sideA: winner,
-        sideB: next,
       }
 
       return {
         ...state,
-        match: newMatch,
+        match: { sideA: winner, sideB: next },
         queue: [...rest, loser],
+        roundId: createId(),
         history: [
           {
             id: createId(),
@@ -153,7 +235,7 @@ function reducer(state: State, action: Action): State {
           },
           ...state.history,
         ].slice(0, 12),
-        lastMessage: `${winner.name} ficou! ${loser.name} saiu · ${next.name} subiu.`,
+        lastMessage: `${winner.name} ficou! ${loser.name} saiu · ${next.name} subiu. Cronômetro reiniciado.`,
       }
     }
 
@@ -164,12 +246,17 @@ function reducer(state: State, action: Action): State {
         match: null,
         queue: [],
         phase: 'setup',
+        roundId: null,
         lastMessage: 'Times limpos. Pode sortear de novo.',
       }
     }
 
     case 'FULL_RESET': {
-      return { ...initialState, playersPerTeam: state.playersPerTeam }
+      return {
+        ...initialState,
+        playersPerTeam: state.playersPerTeam,
+        matchDurationMinutes: state.matchDurationMinutes,
+      }
     }
 
     default:
@@ -190,6 +277,10 @@ export function usePelada() {
 
   const setPlayersPerTeam = useCallback((value: number) => {
     dispatch({ type: 'SET_PLAYERS_PER_TEAM', value })
+  }, [])
+
+  const setMatchDuration = useCallback((minutes: number) => {
+    dispatch({ type: 'SET_MATCH_DURATION', minutes })
   }, [])
 
   const drawTeams = useCallback(() => {
@@ -217,11 +308,13 @@ export function usePelada() {
     addPlayer,
     removePlayer,
     setPlayersPerTeam,
+    setMatchDuration,
     drawTeams,
     startMatch,
     declareWinner,
     resetMatch,
     fullReset,
     canDraw: canDrawTeams(state.players.length, state.playersPerTeam),
+    drawn: state.phase === 'ready' || state.phase === 'playing',
   }
 }

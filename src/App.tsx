@@ -7,6 +7,11 @@ import './App.css'
 export default function App() {
   const pelada = usePelada()
   const inMatch = pelada.phase === 'ready' || pelada.phase === 'playing'
+  const fieldPlayerIds = new Set(
+    pelada.match
+      ? [...pelada.match.sideA.playerIds, ...pelada.match.sideB.playerIds]
+      : [],
+  )
 
   return (
     <div className="app">
@@ -21,7 +26,8 @@ export default function App() {
         <p className="brand">Pelada</p>
         <h1>Organiza o racha sem briga de time.</h1>
         <p className="lede">
-          Lista o pessoal, sorteia os times e sobe o próximo automático quando alguém ganha.
+          Lista o pessoal, sorteia os times, cronometra a partida e sobe o próximo
+          automático quando alguém ganha.
         </p>
       </header>
 
@@ -35,7 +41,8 @@ export default function App() {
         <Participants
           players={pelada.players}
           playersPerTeam={pelada.playersPerTeam}
-          locked={pelada.phase === 'playing'}
+          drawn={pelada.drawn}
+          fieldPlayerIds={fieldPlayerIds}
           onAdd={pelada.addPlayer}
           onRemove={pelada.removePlayer}
           onPlayersPerTeam={pelada.setPlayersPerTeam}
@@ -52,7 +59,7 @@ export default function App() {
               type="button"
               className="btn btn-accent btn-lg"
               onClick={pelada.drawTeams}
-              disabled={!pelada.canDraw}
+              disabled={!pelada.canDraw || pelada.phase === 'playing'}
             >
               Sortear times
             </button>
@@ -60,6 +67,11 @@ export default function App() {
               <p className="hint">
                 Faltam jogadores: precisa de pelo menos {pelada.playersPerTeam * 2} pra
                 formar 2 times.
+              </p>
+            ) : pelada.drawn ? (
+              <p className="hint">
+                Times já sorteados. Novos nomes entram na fila (próximo time, depois o
+                seguinte…).
               </p>
             ) : (
               <p className="hint">
@@ -91,6 +103,9 @@ export default function App() {
             queue={pelada.queue}
             players={pelada.players}
             phase={pelada.phase}
+            roundId={pelada.roundId}
+            matchDurationMinutes={pelada.matchDurationMinutes}
+            onDurationChange={pelada.setMatchDuration}
             onStart={pelada.startMatch}
             onWinner={pelada.declareWinner}
             onRedraw={pelada.drawTeams}
@@ -101,7 +116,7 @@ export default function App() {
       </main>
 
       <footer className="footer">
-        <p>Vencedor fica · perdedor vai pro fim da fila · próximo sobe.</p>
+        <p>Vencedor fica · perdedor vai pro fim da fila · próximo sobe · {pelada.matchDurationMinutes} min por jogo.</p>
       </footer>
     </div>
   )

@@ -4,7 +4,8 @@ import type { Player } from '../types'
 type Props = {
   players: Player[]
   playersPerTeam: number
-  locked: boolean
+  drawn: boolean
+  fieldPlayerIds: Set<string>
   onAdd: (name: string) => void
   onRemove: (id: string) => void
   onPlayersPerTeam: (value: number) => void
@@ -13,7 +14,8 @@ type Props = {
 export function Participants({
   players,
   playersPerTeam,
-  locked,
+  drawn,
+  fieldPlayerIds,
   onAdd,
   onRemove,
   onPlayersPerTeam,
@@ -30,7 +32,11 @@ export function Participants({
     <section className="panel" aria-labelledby="participants-title">
       <div className="panel-head">
         <h2 id="participants-title">Participantes</h2>
-        <p>Coloca o pessoal que vai jogar hoje.</p>
+        <p>
+          {drawn
+            ? 'Depois do sorteio, quem chegar entra no próximo time da fila.'
+            : 'Coloca o pessoal que vai jogar hoje.'}
+        </p>
       </div>
 
       <form className="add-form" onSubmit={handleSubmit}>
@@ -42,7 +48,7 @@ export function Participants({
           type="text"
           value={name}
           onChange={(event) => setName(event.target.value)}
-          placeholder="Nome do jogador"
+          placeholder={drawn ? 'Chegou agora? Digite o nome' : 'Nome do jogador'}
           autoComplete="off"
           maxLength={40}
         />
@@ -58,7 +64,7 @@ export function Participants({
             type="button"
             className="btn btn-ghost"
             onClick={() => onPlayersPerTeam(playersPerTeam - 1)}
-            disabled={locked || playersPerTeam <= 1}
+            disabled={drawn || playersPerTeam <= 1}
             aria-label="Diminuir"
           >
             −
@@ -69,14 +75,14 @@ export function Participants({
             min={1}
             max={11}
             value={playersPerTeam}
-            disabled={locked}
+            disabled={drawn}
             onChange={(event) => onPlayersPerTeam(Number(event.target.value) || 1)}
           />
           <button
             type="button"
             className="btn btn-ghost"
             onClick={() => onPlayersPerTeam(playersPerTeam + 1)}
-            disabled={locked || playersPerTeam >= 11}
+            disabled={drawn || playersPerTeam >= 11}
             aria-label="Aumentar"
           >
             +
@@ -88,26 +94,33 @@ export function Participants({
         <p className="empty">Ninguém na lista ainda. Começa pelo primeiro nome.</p>
       ) : (
         <ul className="player-list">
-          {players.map((player, index) => (
-            <li key={player.id} style={{ animationDelay: `${index * 40}ms` }}>
-              <span className="player-index">{String(index + 1).padStart(2, '0')}</span>
-              <span className="player-name">{player.name}</span>
-              <button
-                type="button"
-                className="btn btn-icon"
-                onClick={() => onRemove(player.id)}
-                disabled={locked}
-                aria-label={`Remover ${player.name}`}
-              >
-                ×
-              </button>
-            </li>
-          ))}
+          {players.map((player, index) => {
+            const onField = fieldPlayerIds.has(player.id)
+            return (
+              <li key={player.id} style={{ animationDelay: `${index * 40}ms` }}>
+                <span className="player-index">{String(index + 1).padStart(2, '0')}</span>
+                <span className="player-name">
+                  {player.name}
+                  {onField ? <em className="tag-field"> em campo</em> : null}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-icon"
+                  onClick={() => onRemove(player.id)}
+                  disabled={onField}
+                  aria-label={`Remover ${player.name}`}
+                >
+                  ×
+                </button>
+              </li>
+            )
+          })}
         </ul>
       )}
 
       <p className="meta">
         {players.length} jogador{players.length === 1 ? '' : 'es'} · times de {playersPerTeam}
+        {drawn ? ' · atrasados vão pra fila' : ''}
       </p>
     </section>
   )
