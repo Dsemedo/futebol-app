@@ -61,7 +61,8 @@ export default function App() {
         <HomeScreen
           user={user}
           rachas={sync.myRachas}
-          busy={sync.busy}
+          creating={sync.creating}
+          opening={sync.opening}
           error={sync.error}
           onLogout={handleLogout}
           onOpen={sync.openOwned}
@@ -71,7 +72,7 @@ export default function App() {
         <LandingScreen
           onLoggedIn={handleLoggedIn}
           onJoinCode={sync.joinAsViewer}
-          busy={sync.busy}
+          busy={sync.opening}
           error={sync.error}
         />
       )}

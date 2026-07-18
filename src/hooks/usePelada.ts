@@ -71,10 +71,8 @@ function createInitialState(): State {
     match: saved.phase === 'setup' ? null : saved.match,
     // Fresh clock round after reload; names/teams/queue stay.
     roundId: restoredPlaying ? createId() : null,
-    lastMessage:
-      saved.players.length > 0
-        ? `Sessão restaurada · ${saved.players.length} jogador${saved.players.length === 1 ? '' : 'es'}.`
-        : null,
+    // Don't toast on the home screen — players show only inside a racha.
+    lastMessage: null,
   }
 }
 
@@ -453,9 +451,19 @@ function reducer(state: State, action: Action): State {
     case 'HYDRATE': {
       const payload = action.payload
       const playing = payload.phase === 'playing' && payload.match
+      const players = payload.players ?? []
+      const prevCount = state.players.length
+      let lastMessage: string | null = null
+      if (players.length > 0 && players.length !== prevCount) {
+        lastMessage = `${players.length} jogador${players.length === 1 ? '' : 'es'} neste racha.`
+      } else if (players.length > 0) {
+        lastMessage = null
+      } else if (prevCount > 0) {
+        lastMessage = 'Racha sem jogadores ainda — adiciona a galera.'
+      }
       return {
         ...emptyState,
-        players: payload.players ?? [],
+        players,
         playersPerTeam: payload.playersPerTeam ?? 5,
         matchDurationMinutes: payload.matchDurationMinutes ?? DEFAULT_MATCH_MINUTES,
         teams: payload.teams ?? [],
@@ -465,7 +473,7 @@ function reducer(state: State, action: Action): State {
         history: payload.history ?? [],
         entrySeq: payload.entrySeq ?? 0,
         roundId: playing ? state.roundId || createId() : null,
-        lastMessage: state.lastMessage,
+        lastMessage,
       }
     }
 

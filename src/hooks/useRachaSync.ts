@@ -7,6 +7,7 @@ import {
   pushRachaState,
   rachaShareUrl,
   wsUrl,
+  type RachaDetail,
   type RachaSummary,
 } from '../lib/api'
 import { getUser } from '../lib/session'
@@ -30,6 +31,33 @@ const emptyState = (): PersistedPeladaState => ({
   entrySeq: 0,
 })
 
+function playerCount(state: PersistedPeladaState | undefined | null): number {
+  return Array.isArray(state?.players) ? state.players.length : 0
+}
+
+function isRemoteEmpty(state: PersistedPeladaState): boolean {
+  return (
+    playerCount(state) === 0 &&
+    (!state.teams || state.teams.length === 0) &&
+    !state.match &&
+    (!state.queue || state.queue.length === 0)
+  )
+}
+
+/** Prefer remote when it has data; otherwise keep local session so we don't wipe names. */
+function pickOwnerState(
+  remote: PersistedPeladaState,
+  local: PersistedPeladaState,
+): { state: PersistedPeladaState; seededFromLocal: boolean } {
+  if (!isRemoteEmpty(remote)) {
+    return { state: remote, seededFromLocal: false }
+  }
+  if (playerCount(local) > 0) {
+    return { state: local, seededFromLocal: true }
+  }
+  return { state: remote, seededFromLocal: false }
+}
+
 function resolveEditable(
   canEditFlag: boolean | undefined,
   ownerId: string | undefined,
@@ -47,7 +75,8 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
   const [canEdit, setCanEdit] = useState(false)
   const [rev, setRev] = useState(0)
   const [peers, setPeers] = useState(0)
-  const [busy, setBusy] = useState(false)
+  const [creating, setCreating] = useState(false)
+  const [opening, setOpening] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [myRachas, setMyRachas] = useState<RachaSummary[]>([])
   const [status, setStatus] = useState<'idle' | 'connecting' | 'live' | 'error'>('idle')
@@ -57,7 +86,7 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
   const forceViewOnlyRef = useRef(false)
   const applyingRemote = useRef(false)
   const snapshotRef = useRef(snapshot)
-  const deepLinkHandled = useRef(false)
+  const attachedCodeRef = useRef<string | null>(null)
   snapshotRef.current = snapshot
   revRef.current = rev
   canEditRef.current = canEdit
@@ -74,6 +103,7 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
     }) => {
       const upper = input.code.toUpperCase()
       forceViewOnlyRef.current = Boolean(input.forceViewOnly)
+      attachedCodeRef.current = upper
       setCode(upper)
       if (input.title) setTitle(input.title)
       if (typeof input.rev === 'number') {
@@ -100,6 +130,7 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
   )
 
   const leaveRacha = useCallback(() => {
+    attachedCodeRef.current = null
     setCode(null)
     setOwnerId(null)
     setCanEdit(false)
@@ -132,40 +163,62 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
     void refreshMine()
   }, [refreshMine])
 
-  // Open from share link once on mount (owner can edit; guests view-only).
+  const openFromDetail = useCallback(
+    (data: { racha: RachaDetail }, options: { forceViewOnly: boolean }) => {
+      const editable = resolveEditable(
+        data.racha.canEdit,
+        data.racha.ownerId,
+        options.forceViewOnly,
+      )
+      const remote = data.racha.state
+      const local = snapshotRef.current
+      const chosen =
+        editable && !options.forceViewOnly
+          ? pickOwnerState(remote, local)
+          : { state: remote, seededFromLocal: false }
+
+      attachRacha({
+        code: data.racha.code,
+        title: data.racha.title,
+        rev: data.racha.rev,
+        ownerId: data.racha.ownerId,
+        canEdit: editable,
+        forceViewOnly: options.forceViewOnly,
+        state: chosen.state,
+      })
+
+      return chosen.seededFromLocal
+    },
+    [attachRacha],
+  )
+
+  // Open from share link once (owner can edit; guests view-only).
+  // Clear opening on cleanup so React Strict Mode can't leave the UI stuck.
   useEffect(() => {
-    if (deepLinkHandled.current) return
     const fromUrl = new URLSearchParams(window.location.search).get('racha')
-    if (!fromUrl) {
-      deepLinkHandled.current = true
-      return
-    }
-    deepLinkHandled.current = true
+    if (!fromUrl) return
+    if (attachedCodeRef.current === fromUrl.toUpperCase()) return
+
     let cancelled = false
-    setBusy(true)
+    setOpening(true)
+    setError(null)
     void fetchRacha(fromUrl)
       .then((data) => {
         if (cancelled) return
-        attachRacha({
-          code: data.racha.code,
-          title: data.racha.title,
-          rev: data.racha.rev,
-          ownerId: data.racha.ownerId,
-          canEdit: resolveEditable(data.racha.canEdit, data.racha.ownerId, false),
-          forceViewOnly: false,
-          state: data.racha.state,
-        })
+        openFromDetail(data, { forceViewOnly: false })
       })
       .catch((err: Error) => {
         if (!cancelled) setError(err.message)
       })
       .finally(() => {
-        if (!cancelled) setBusy(false)
+        if (!cancelled) setOpening(false)
       })
+
     return () => {
       cancelled = true
+      setOpening(false)
     }
-  }, [attachRacha])
+  }, [openFromDetail])
 
   // Keep canEdit in sync when login changes — unless code entry forced view-only.
   useEffect(() => {
@@ -206,6 +259,16 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
           }
           if (msg.type === 'state' && msg.state && typeof msg.rev === 'number') {
             if (msg.rev <= revRef.current) return
+            // Don't let an empty remote wipe a richer local session the owner just seeded.
+            if (
+              canEditRef.current &&
+              isRemoteEmpty(msg.state) &&
+              playerCount(snapshotRef.current) > 0
+            ) {
+              setRev(msg.rev)
+              revRef.current = msg.rev
+              return
+            }
             setRev(msg.rev)
             revRef.current = msg.rev
             applyingRemote.current = true
@@ -253,6 +316,25 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
               racha?: { rev: number; state: PersistedPeladaState }
             }
             if (body.racha) {
+              const remote = body.racha.state
+              if (
+                canEditRef.current &&
+                isRemoteEmpty(remote) &&
+                playerCount(snapshotRef.current) > 0
+              ) {
+                setRev(body.racha.rev)
+                revRef.current = body.racha.rev
+                // Retry push with local names on top of the newer rev.
+                void pushRachaState(code, snapshotRef.current, body.racha.rev)
+                  .then((data) => {
+                    setRev(data.racha.rev)
+                    revRef.current = data.racha.rev
+                  })
+                  .catch(() => {
+                    /* next snapshot tick retries */
+                  })
+                return
+              }
               setRev(body.racha.rev)
               revRef.current = body.racha.rev
               applyingRemote.current = true
@@ -276,12 +358,14 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
 
   const createShared = useCallback(
     async (rachaTitle: string) => {
-      setBusy(true)
+      setCreating(true)
       setError(null)
       try {
+        const local = snapshotRef.current
+        const seed = playerCount(local) > 0 ? local : emptyState()
         const data = await createRacha({
           title: rachaTitle || 'Racha',
-          state: emptyState(),
+          state: seed,
         })
         const user = getUser()
         attachRacha({
@@ -293,12 +377,12 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
           forceViewOnly: false,
           state: data.racha.state,
         })
-        await refreshMine()
+        void refreshMine()
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Falha ao criar racha')
         throw err
       } finally {
-        setBusy(false)
+        setCreating(false)
       }
     },
     [attachRacha, refreshMine],
@@ -307,52 +391,36 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
   /** Entrada por código na tela inicial: sempre só visualização. */
   const joinAsViewer = useCallback(
     async (joinCode: string) => {
-      setBusy(true)
+      setOpening(true)
       setError(null)
       try {
         const data = await fetchRacha(joinCode)
-        attachRacha({
-          code: data.racha.code,
-          title: data.racha.title,
-          rev: data.racha.rev,
-          ownerId: data.racha.ownerId,
-          canEdit: false,
-          forceViewOnly: true,
-          state: data.racha.state,
-        })
+        openFromDetail(data, { forceViewOnly: true })
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Falha ao entrar no racha')
         throw err
       } finally {
-        setBusy(false)
+        setOpening(false)
       }
     },
-    [attachRacha],
+    [openFromDetail],
   )
 
   const openOwned = useCallback(
     async (rachaCode: string) => {
-      setBusy(true)
+      setOpening(true)
       setError(null)
       try {
         const data = await fetchRacha(rachaCode)
-        attachRacha({
-          code: data.racha.code,
-          title: data.racha.title,
-          rev: data.racha.rev,
-          ownerId: data.racha.ownerId,
-          canEdit: resolveEditable(data.racha.canEdit, data.racha.ownerId, false),
-          forceViewOnly: false,
-          state: data.racha.state,
-        })
+        openFromDetail(data, { forceViewOnly: false })
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Falha ao abrir racha')
         throw err
       } finally {
-        setBusy(false)
+        setOpening(false)
       }
     },
-    [attachRacha],
+    [openFromDetail],
   )
 
   return {
@@ -362,7 +430,9 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
     canEdit,
     rev,
     peers,
-    busy,
+    creating,
+    opening,
+    busy: creating || opening,
     error,
     status,
     myRachas,

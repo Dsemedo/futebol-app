@@ -5,7 +5,8 @@ import type { RachaSummary } from '../lib/api'
 type Props = {
   user: SessionUser
   rachas: RachaSummary[]
-  busy?: boolean
+  creating?: boolean
+  opening?: boolean
   error?: string | null
   onLogout: () => void
   onOpen: (code: string) => Promise<void>
@@ -15,7 +16,8 @@ type Props = {
 export function HomeScreen({
   user,
   rachas,
-  busy,
+  creating,
+  opening,
   error,
   onLogout,
   onOpen,
@@ -23,6 +25,7 @@ export function HomeScreen({
 }: Props) {
   const [title, setTitle] = useState('Racha de hoje')
   const [localError, setLocalError] = useState<string | null>(null)
+  const [openingCode, setOpeningCode] = useState<string | null>(null)
 
   async function handleCreate(event: FormEvent) {
     event.preventDefault()
@@ -31,6 +34,18 @@ export function HomeScreen({
       await onCreate(title.trim() || 'Racha')
     } catch (err) {
       setLocalError(err instanceof Error ? err.message : 'Não deu pra criar')
+    }
+  }
+
+  async function handleOpen(code: string) {
+    setLocalError(null)
+    setOpeningCode(code)
+    try {
+      await onOpen(code)
+    } catch (err) {
+      setLocalError(err instanceof Error ? err.message : 'Não deu pra abrir')
+    } finally {
+      setOpeningCode(null)
     }
   }
 
@@ -63,8 +78,8 @@ export function HomeScreen({
             />
           </label>
           {(localError || error) && <p className="form-error">{localError || error}</p>}
-          <button type="submit" className="btn btn-accent btn-lg" disabled={busy}>
-            {busy ? 'Criando…' : 'Criar racha'}
+          <button type="submit" className="btn btn-accent btn-lg" disabled={creating || opening}>
+            {creating ? 'Criando…' : 'Criar racha'}
           </button>
         </form>
       </section>
@@ -72,35 +87,41 @@ export function HomeScreen({
       <section className="panel">
         <div className="panel-head">
           <h2>Meus rachas</h2>
-          <p>Toque pra abrir e organizar.</p>
+          <p>Toque no nome do racha pra abrir e organizar.</p>
         </div>
         {rachas.length === 0 ? (
           <p className="empty">Você ainda não criou nenhum racha.</p>
         ) : (
           <ul className="racha-list">
-            {rachas.map((racha) => (
-              <li key={racha.id}>
-                <button
-                  type="button"
-                  className="racha-list-item"
-                  disabled={busy}
-                  onClick={() => void onOpen(racha.code)}
-                >
-                  <span className="racha-list-title">{racha.title}</span>
-                  <span className="racha-list-meta">
-                    Código {racha.code}
-                    {racha.updatedAt
-                      ? ` · ${new Date(racha.updatedAt).toLocaleString('pt-BR', {
-                          day: '2-digit',
-                          month: 'short',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}`
-                      : ''}
-                  </span>
-                </button>
-              </li>
-            ))}
+            {rachas.map((racha) => {
+              const isOpening = opening && openingCode === racha.code
+              return (
+                <li key={racha.id}>
+                  <button
+                    type="button"
+                    className="racha-list-item"
+                    disabled={Boolean(creating || opening)}
+                    onClick={() => void handleOpen(racha.code)}
+                  >
+                    <span className="racha-list-title">{racha.title}</span>
+                    <span className="racha-list-meta">
+                      {isOpening
+                        ? 'Abrindo…'
+                        : `Código ${racha.code}${
+                            racha.updatedAt
+                              ? ` · ${new Date(racha.updatedAt).toLocaleString('pt-BR', {
+                                  day: '2-digit',
+                                  month: 'short',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}`
+                              : ''
+                          }`}
+                    </span>
+                  </button>
+                </li>
+              )
+            })}
           </ul>
         )}
       </section>
