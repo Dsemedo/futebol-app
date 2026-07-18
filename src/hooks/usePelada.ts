@@ -8,6 +8,7 @@ import {
   canDrawTeams,
   createId,
   formTeams,
+  takeNextChallenger,
 } from '../lib/pelada'
 
 type State = {
@@ -32,6 +33,7 @@ type Action =
   | { type: 'DRAW_TEAMS' }
   | { type: 'START_MATCH' }
   | { type: 'DECLARE_WINNER'; side: 'A' | 'B' }
+  | { type: 'DECLARE_DRAW' }
   | { type: 'RESET_MATCH' }
   | { type: 'FULL_RESET' }
 
@@ -53,6 +55,82 @@ function fieldPlayerIds(match: Match | null): Set<string> {
   return new Set([...match.sideA.playerIds, ...match.sideB.playerIds])
 }
 
+function syncTeams(match: Match, queue: Team[], previous: Team[]): Team[] {
+  const byId = new Map<string, Team>()
+  for (const team of previous) byId.set(team.id, team)
+  byId.set(match.sideA.id, match.sideA)
+  byId.set(match.sideB.id, match.sideB)
+  for (const team of queue) byId.set(team.id, team)
+
+  const ordered: Team[] = [match.sideA, match.sideB, ...queue]
+  const seen = new Set<string>()
+  const next: Team[] = []
+  for (const team of ordered) {
+    if (seen.has(team.id)) continue
+    seen.add(team.id)
+    next.push(byId.get(team.id) ?? team)
+  }
+  return next
+}
+
+function advanceMatch(
+  state: State,
+  staying: Team,
+  departing: Team,
+  historyEntry: Omit<HistoryEntry, 'id' | 'at' | 'nextName'> & { nextName?: string | null },
+  emptyMessage: string,
+  successMessage: (nextName: string) => string,
+): State {
+  const promoted = takeNextChallenger(
+    state.queue,
+    departing,
+    state.playersPerTeam,
+    state.teams.length,
+  )
+
+  if (!promoted.next) {
+    return {
+      ...state,
+      history: [
+        {
+          id: createId(),
+          winnerName: historyEntry.winnerName,
+          loserName: historyEntry.loserName,
+          nextName: null,
+          isDraw: historyEntry.isDraw,
+          at: Date.now(),
+        },
+        ...state.history,
+      ].slice(0, 12),
+      roundId: null,
+      lastMessage: emptyMessage,
+    }
+  }
+
+  const match: Match = { sideA: staying, sideB: promoted.next }
+  const queue = promoted.queue
+
+  return {
+    ...state,
+    match,
+    queue,
+    teams: syncTeams(match, queue, state.teams),
+    roundId: createId(),
+    history: [
+      {
+        id: createId(),
+        winnerName: historyEntry.winnerName,
+        loserName: historyEntry.loserName,
+        nextName: promoted.next.name,
+        isDraw: historyEntry.isDraw,
+        at: Date.now(),
+      },
+      ...state.history,
+    ].slice(0, 12),
+    lastMessage: successMessage(promoted.next.name),
+  }
+}
+
 function reducer(state: State, action: Action): State {
   switch (action.type) {
     case 'ADD_PLAYER': {
@@ -65,6 +143,7 @@ function reducer(state: State, action: Action): State {
       const player: Player = { id: createId(), name }
       const players = [...state.players, player]
 
+      // Never touch roundId / phase / match clock when someone joins mid-game.
       if (state.phase === 'setup' || !state.match) {
         return {
           ...state,
@@ -158,10 +237,14 @@ function reducer(state: State, action: Action): State {
         MAX_MATCH_MINUTES,
         Math.max(MIN_MATCH_MINUTES, Math.round(action.minutes)),
       )
+      if (minutes === state.matchDurationMinutes) return state
       return {
         ...state,
         matchDurationMinutes: minutes,
-        lastMessage: `Tempo da partida: ${minutes} min.`,
+        lastMessage:
+          state.phase === 'playing'
+            ? `Próximas partidas: ${minutes} min.`
+            : `Tempo da partida: ${minutes} min.`,
       }
     }
 
@@ -200,43 +283,38 @@ function reducer(state: State, action: Action): State {
 
       const winner = action.side === 'A' ? state.match.sideA : state.match.sideB
       const loser = action.side === 'A' ? state.match.sideB : state.match.sideA
-      const [next, ...rest] = state.queue
 
-      if (!next) {
-        return {
-          ...state,
-          history: [
-            {
-              id: createId(),
-              winnerName: winner.name,
-              loserName: loser.name,
-              nextName: null,
-              at: Date.now(),
-            },
-            ...state.history,
-          ].slice(0, 12),
-          roundId: null,
-          lastMessage: `${winner.name} venceu! Sem próximo na fila — adiciona jogadores ou sorteia de novo.`,
-        }
-      }
+      return advanceMatch(
+        state,
+        winner,
+        loser,
+        { winnerName: winner.name, loserName: loser.name },
+        `${winner.name} venceu! Sem próximo na fila — adiciona jogadores ou sorteia de novo.`,
+        (nextName) =>
+          `${winner.name} ficou! ${loser.name} saiu · ${nextName} subiu. Cronômetro reiniciado.`,
+      )
+    }
 
-      return {
-        ...state,
-        match: { sideA: winner, sideB: next },
-        queue: [...rest, loser],
-        roundId: createId(),
-        history: [
-          {
-            id: createId(),
-            winnerName: winner.name,
-            loserName: loser.name,
-            nextName: next.name,
-            at: Date.now(),
-          },
-          ...state.history,
-        ].slice(0, 12),
-        lastMessage: `${winner.name} ficou! ${loser.name} saiu · ${next.name} subiu. Cronômetro reiniciado.`,
-      }
+    case 'DECLARE_DRAW': {
+      if (!state.match || state.phase !== 'playing') return state
+
+      // On a draw, Team A leaves first; Team B stays; next challenger comes up.
+      const leaving = state.match.sideA
+      const staying = state.match.sideB
+
+      return advanceMatch(
+        state,
+        staying,
+        leaving,
+        {
+          winnerName: 'Empate',
+          loserName: `${leaving.name} / ${staying.name}`,
+          isDraw: true,
+        },
+        `Empate! ${leaving.name} sairia primeiro, mas não há time completo/formado na fila.`,
+        (nextName) =>
+          `Empate! ${leaving.name} saiu primeiro · ${staying.name} ficou · ${nextName} subiu.`,
+      )
     }
 
     case 'RESET_MATCH': {
@@ -295,6 +373,10 @@ export function usePelada() {
     dispatch({ type: 'DECLARE_WINNER', side })
   }, [])
 
+  const declareDraw = useCallback(() => {
+    dispatch({ type: 'DECLARE_DRAW' })
+  }, [])
+
   const resetMatch = useCallback(() => {
     dispatch({ type: 'RESET_MATCH' })
   }, [])
@@ -312,6 +394,7 @@ export function usePelada() {
     drawTeams,
     startMatch,
     declareWinner,
+    declareDraw,
     resetMatch,
     fullReset,
     canDraw: canDrawTeams(state.players.length, state.playersPerTeam),

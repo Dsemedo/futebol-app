@@ -423,6 +423,7 @@
 }
 
 .arena-actions,
+.result-actions,
 .winner-actions {
   position: relative;
   margin-top: 1rem;
@@ -443,6 +444,14 @@
 .btn-win-b {
   background: #e2b34a;
   color: #1a1404;
+}
+
+.btn-draw {
+  min-height: 3.1rem;
+  border-color: rgba(198, 220, 208, 0.35);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--mist);
+  font-size: 1rem;
 }
 
 .match-timer {
@@ -667,6 +676,10 @@
 
   .winner-actions {
     grid-template-columns: 1fr 1fr;
+  }
+
+  .btn-draw {
+    grid-column: 1 / -1;
   }
 
   .queue-list {

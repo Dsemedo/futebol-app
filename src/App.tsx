@@ -108,6 +108,7 @@ export default function App() {
             onDurationChange={pelada.setMatchDuration}
             onStart={pelada.startMatch}
             onWinner={pelada.declareWinner}
+            onDraw={pelada.declareDraw}
             onRedraw={pelada.drawTeams}
           />
         ) : null}

@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import {
   DEFAULT_MATCH_MINUTES,
   MAX_MATCH_MINUTES,
@@ -13,7 +14,7 @@ type Props = {
   onDurationChange: (minutes: number) => void
 }
 
-export function MatchTimer({
+export const MatchTimer = memo(function MatchTimer({
   durationMinutes,
   roundId,
   playing,
@@ -119,4 +120,4 @@ export function MatchTimer({
       </div>
     </div>
   )
-}
+})

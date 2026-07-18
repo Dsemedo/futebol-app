@@ -13,7 +13,15 @@ export function HistoryStrip({ history }: Props) {
       <ul>
         {history.map((entry) => (
           <li key={entry.id}>
-            <strong>{entry.winnerName}</strong> venceu {entry.loserName}
+            {entry.isDraw ? (
+              <>
+                <strong>Empate</strong> — {entry.loserName}
+              </>
+            ) : (
+              <>
+                <strong>{entry.winnerName}</strong> venceu {entry.loserName}
+              </>
+            )}
             {entry.nextName ? <> · {entry.nextName} subiu</> : null}
           </li>
         ))}

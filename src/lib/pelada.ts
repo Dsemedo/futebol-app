@@ -110,6 +110,95 @@ export function formatClock(totalSeconds: number): string {
   return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
 }
 
+export function isCompleteTeam(team: Team, playersPerTeam: number): boolean {
+  return team.playerIds.length >= playersPerTeam
+}
+
+function chunkPlayers(playerIds: string[], playersPerTeam: number, nameOffset: number): Team[] {
+  const teams: Team[] = []
+  for (let i = 0; i < playerIds.length; i += playersPerTeam) {
+    teams.push({
+      id: createId(),
+      name: teamLabel(nameOffset + teams.length),
+      playerIds: playerIds.slice(i, i + playersPerTeam),
+    })
+  }
+  return teams
+}
+
+/**
+ * Pick who comes onto the field next.
+ * - Complete team at the front of the queue → that team goes up.
+ * - Otherwise: outside (incomplete) players + the next team in line
+ *   (or the departing team if nobody else is waiting) form the challenger.
+ */
+export function takeNextChallenger(
+  queue: Team[],
+  departing: Team,
+  playersPerTeam: number,
+  teamCount: number,
+): { next: Team | null; queue: Team[]; usedDeparting: boolean } {
+  if (queue.length === 0) {
+    return { next: null, queue: [], usedDeparting: false }
+  }
+
+  if (isCompleteTeam(queue[0], playersPerTeam)) {
+    const [next, ...rest] = queue
+    return {
+      next,
+      queue: [...rest, departing],
+      usedDeparting: false,
+    }
+  }
+
+  const firstCompleteIdx = queue.findIndex((team) => isCompleteTeam(team, playersPerTeam))
+  const outsideEnd = firstCompleteIdx === -1 ? queue.length : firstCompleteIdx
+  const outsideTeams = queue.slice(0, outsideEnd)
+  const afterOutside = queue.slice(outsideEnd)
+  const outsidePlayers = outsideTeams.flatMap((team) => team.playerIds)
+
+  let pool = [...outsidePlayers]
+  let usedDeparting = false
+  let remainingAfter = afterOutside
+
+  if (afterOutside.length > 0) {
+    const [nextTeam, ...rest] = afterOutside
+    pool = [...pool, ...nextTeam.playerIds]
+    remainingAfter = rest
+  } else {
+    pool = [...pool, ...departing.playerIds]
+    usedDeparting = true
+  }
+
+  if (pool.length === 0) {
+    return { next: null, queue: [...queue, departing], usedDeparting: false }
+  }
+
+  const nextIds = pool.slice(0, playersPerTeam)
+  const leftoverIds = pool.slice(playersPerTeam)
+  const next: Team = {
+    id: createId(),
+    name: outsideTeams[0]?.name ?? teamLabel(teamCount),
+    playerIds: nextIds,
+  }
+
+  const leftoverTeams = chunkPlayers(
+    leftoverIds,
+    playersPerTeam,
+    teamCount + 1,
+  )
+
+  return {
+    next,
+    queue: [
+      ...leftoverTeams,
+      ...remainingAfter,
+      ...(usedDeparting ? [] : [departing]),
+    ],
+    usedDeparting,
+  }
+}
+
 export const DEFAULT_MATCH_MINUTES = 7
 export const MIN_MATCH_MINUTES = 1
 export const MAX_MATCH_MINUTES = 30

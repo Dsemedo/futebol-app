@@ -12,6 +12,7 @@ type Props = {
   onDurationChange: (minutes: number) => void
   onStart: () => void
   onWinner: (side: 'A' | 'B') => void
+  onDraw: () => void
   onRedraw: () => void
 }
 
@@ -25,6 +26,7 @@ export function MatchArena({
   onDurationChange,
   onStart,
   onWinner,
+  onDraw,
   onRedraw,
 }: Props) {
   return (
@@ -33,7 +35,7 @@ export function MatchArena({
         <h2 id="arena-title">{phase === 'playing' ? 'Em campo' : 'Times sorteados'}</h2>
         <p>
           {phase === 'playing'
-            ? 'Marca o vencedor — ele fica e o próximo sobe automático.'
+            ? 'Marca o resultado. No empate, o Time A sai primeiro e o próximo sobe.'
             : 'Confere os times e manda o apito.'}
         </p>
       </div>
@@ -65,20 +67,25 @@ export function MatchArena({
             </button>
           </div>
         ) : (
-          <div className="winner-actions">
-            <button
-              type="button"
-              className="btn btn-win btn-win-a"
-              onClick={() => onWinner('A')}
-            >
-              {match.sideA.name} ganhou
-            </button>
-            <button
-              type="button"
-              className="btn btn-win btn-win-b"
-              onClick={() => onWinner('B')}
-            >
-              {match.sideB.name} ganhou
+          <div className="result-actions">
+            <div className="winner-actions">
+              <button
+                type="button"
+                className="btn btn-win btn-win-a"
+                onClick={() => onWinner('A')}
+              >
+                {match.sideA.name} ganhou
+              </button>
+              <button
+                type="button"
+                className="btn btn-win btn-win-b"
+                onClick={() => onWinner('B')}
+              >
+                {match.sideB.name} ganhou
+              </button>
+            </div>
+            <button type="button" className="btn btn-draw" onClick={onDraw}>
+              Empate — {match.sideA.name} sai primeiro
             </button>
           </div>
         )}
@@ -87,7 +94,10 @@ export function MatchArena({
       <div className="queue-block">
         <div className="panel-head compact">
           <h3>Fila</h3>
-          <p>Novos jogadores enchem o próximo time, depois o seguinte, e assim por diante.</p>
+          <p>
+            Sem time completo do lado de fora, os de fora somam com o próximo time da fila
+            (ou com quem estiver saindo) pra subir.
+          </p>
         </div>
         {queue.length === 0 ? (
           <p className="empty">

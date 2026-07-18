@@ -6,6 +6,7 @@ import {
   formTeams,
   nextTeamName,
   shuffle,
+  takeNextChallenger,
 } from './pelada'
 import type { Player, Team } from '../types'
 
@@ -46,7 +47,6 @@ assert.equal(fill.created, false)
 assert.equal(fill.targetName, 'Time C')
 assert.equal(fill.queue[0].playerIds.length, 3)
 
-const filledC: Team = { ...fill.queue[0] }
 const allFilled = fill.teams
 const openNew = assignToQueue([], allFilled, '99', 5)
 assert.equal(openNew.created, true)
@@ -54,7 +54,6 @@ assert.equal(openNew.targetName, nextTeamName(allFilled))
 assert.equal(openNew.queue.length, 1)
 assert.deepEqual(openNew.queue[0].playerIds, ['99'])
 
-// Fill next team first, then the one after
 let q: Team[] = [
   { id: 'n1', name: 'Time C', playerIds: ['c1', 'c2'] },
   { id: 'n2', name: 'Time D', playerIds: ['d1'] },
@@ -71,7 +70,39 @@ assert.ok(q[0].playerIds.includes('x3'))
 assert.ok(q[1].playerIds.includes('y1'))
 assert.ok(!q[0].playerIds.includes('y1'))
 
-// unused var guard
-assert.equal(filledC.name, 'Time C')
+// Complete next team: normal promotion
+const departing: Team = {
+  id: 'dep',
+  name: 'Time A',
+  playerIds: ['a1', 'a2', 'a3', 'a4', 'a5'],
+}
+const completeQueue: Team[] = [
+  { id: 'c1', name: 'Time C', playerIds: ['c1', 'c2', 'c3', 'c4', 'c5'] },
+]
+const normal = takeNextChallenger(completeQueue, departing, 5, 3)
+assert.equal(normal.next?.id, 'c1')
+assert.equal(normal.queue.at(-1)?.id, 'dep')
+assert.equal(normal.usedDeparting, false)
+
+// Incomplete outside + next team in line
+const mixedQueue: Team[] = [
+  { id: 'out', name: 'Time C', playerIds: ['o1', 'o2'] },
+  { id: 'nxt', name: 'Time D', playerIds: ['d1', 'd2', 'd3', 'd4', 'd5'] },
+]
+const merged = takeNextChallenger(mixedQueue, departing, 5, 4)
+assert.ok(merged.next)
+assert.deepEqual(merged.next?.playerIds, ['o1', 'o2', 'd1', 'd2', 'd3'])
+assert.equal(merged.usedDeparting, false)
+assert.ok(merged.queue.some((team) => team.playerIds.includes('d4')))
+assert.ok(merged.queue.some((team) => team.id === 'dep'))
+
+// Incomplete outside only: fold in departing team
+const onlyOutside: Team[] = [{ id: 'out2', name: 'Time C', playerIds: ['o1', 'o2'] }]
+const withDeparting = takeNextChallenger(onlyOutside, departing, 5, 3)
+assert.ok(withDeparting.next)
+assert.equal(withDeparting.usedDeparting, true)
+assert.deepEqual(withDeparting.next?.playerIds, ['o1', 'o2', 'a1', 'a2', 'a3'])
+assert.ok(withDeparting.queue.every((team) => team.id !== 'dep'))
+assert.ok(withDeparting.queue.some((team) => team.playerIds.includes('a4')))
 
 console.log('pelada.test.ts: ok')

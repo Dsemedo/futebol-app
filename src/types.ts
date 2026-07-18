@@ -22,4 +22,5 @@ export type HistoryEntry = {
   loserName: string
   nextName: string | null
   at: number
+  isDraw?: boolean
 }
