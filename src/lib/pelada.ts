@@ -441,37 +441,39 @@ export function pickDrawLeaving(
   return { lessPlayed, other, bothLeave }
 }
 
-export type RoundResolution =
-  | {
-      kind: 'rotate'
-      staying: Team
-      departing: Team
-      departingPlacement: DepartingPlacement
-      message: (nextName: string) => string
-      emptyMessage: string
-      history: {
-        winnerName: string
-        loserName: string
-        isDraw?: boolean
-        winnerPlayerIds: string[]
-        loserPlayerIds: string[]
-      }
-    }
-  | {
-      kind: 'double-rotate'
-      frontDeparting: Team
-      endDeparting: Team
-      message: (nextA: string, nextB: string) => string
-      emptyMessage: string
-      history: {
-        winnerName: string
-        loserName: string
-        isDraw?: boolean
-        drawSides: { name: string; playerIds: string[] }[]
-      }
-    }
+export type RotateResolution = {
+  kind: 'rotate'
+  staying: Team
+  departing: Team
+  departingPlacement: DepartingPlacement
+  message: (nextName: string) => string
+  emptyMessage: string
+  history: {
+    winnerName: string
+    loserName: string
+    isDraw?: boolean
+    winnerPlayerIds: string[]
+    loserPlayerIds: string[]
+  }
+}
 
-export function resolveWin(winner: Team, loser: Team): RoundResolution {
+export type DoubleRotateResolution = {
+  kind: 'double-rotate'
+  frontDeparting: Team
+  endDeparting: Team
+  message: (nextA: string, nextB: string) => string
+  emptyMessage: string
+  history: {
+    winnerName: string
+    loserName: string
+    isDraw?: boolean
+    drawSides: { name: string; playerIds: string[] }[]
+  }
+}
+
+export type RoundResolution = RotateResolution | DoubleRotateResolution
+
+export function resolveWin(winner: Team, loser: Team): RotateResolution {
   const winnerAfter: Team = {
     ...winner,
     consecutiveWins: winner.consecutiveWins + 1,
@@ -526,7 +528,7 @@ export function resolveDraw(
   sideA: Team,
   sideB: Team,
   nextFirst: 'A' | 'B',
-): RoundResolution {
+): DoubleRotateResolution {
   const front = nextFirst === 'A' ? sideA : sideB
   const end = nextFirst === 'A' ? sideB : sideA
 
