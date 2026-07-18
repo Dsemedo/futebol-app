@@ -9,7 +9,9 @@ import {
   pickDrawLeaving,
   placeTeamAtFront,
   queueTeam,
-  replaceFieldPlayer,
+  enterFieldSlot,
+  hasFieldVacancy,
+  removeFieldPlayer,
   resolveDraw,
   resolveDrawTeams,
   resolveWin,
@@ -155,7 +157,7 @@ if (drawOnlyIncomplete.ok) {
   assert.deepEqual(drawOnlyIncomplete.queue[0].playerIds, ['b5', 'b6'])
 }
 
-// Mid-game substitute: field player out of the list, bench player takes the slot.
+// Mid-game: remove from field (off the day's list), then bench enters the open slot.
 const subPlayers = [
   { id: 'f1', name: 'Campo1' },
   { id: 'f2', name: 'Campo2' },
@@ -166,16 +168,30 @@ const subMatch = {
   sideB: queueTeam('tb', 'Time B', ['f2']),
 }
 const subQueue = [queueTeam('tc', 'Time C', ['b1'])]
-const subbed = replaceFieldPlayer(
+const removed = removeFieldPlayer(
   { players: subPlayers, match: subMatch, queue: subQueue },
   'f1',
-  'b1',
 )
-assert.equal(subbed.ok, true)
-if (subbed.ok) {
-  assert.deepEqual(subbed.match.sideA.playerIds, ['b1'])
-  assert.ok(!subbed.players.some((p) => p.id === 'f1'))
-  assert.equal(subbed.queue.length, 0)
+assert.equal(removed.ok, true)
+if (removed.ok) {
+  assert.ok(!removed.players.some((p) => p.id === 'f1'))
+  assert.deepEqual(removed.match.sideA.playerIds, [])
+  assert.equal(hasFieldVacancy(removed.match, 1), true)
+  const entered = enterFieldSlot(
+    {
+      players: removed.players,
+      match: removed.match,
+      queue: removed.queue,
+      playersPerTeam: 1,
+    },
+    'b1',
+    removed.side,
+  )
+  assert.equal(entered.ok, true)
+  if (entered.ok) {
+    assert.deepEqual(entered.match.sideA.playerIds, ['b1'])
+    assert.equal(entered.queue.length, 0)
+  }
 }
 
 console.log('pelada.test.ts: ok')

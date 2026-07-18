@@ -3,6 +3,7 @@ import { Participants } from '../components/Participants'
 import { MatchArena } from '../components/MatchArena'
 import { HistoryStrip } from '../components/HistoryStrip'
 import type { TimerStatus } from '../hooks/useMatchTimer'
+import { hasFieldVacancy } from '../lib/pelada'
 import type { usePelada } from '../hooks/usePelada'
 
 type PeladaApi = ReturnType<typeof usePelada>
@@ -40,6 +41,9 @@ export function RachaScreen({
     canEdit &&
     pelada.phase === 'playing' &&
     (timerStatus === 'paused' || timerStatus === 'finished')
+  const fieldVacancy = Boolean(
+    pelada.match && hasFieldVacancy(pelada.match, pelada.playersPerTeam),
+  )
 
   const onTimerStatusChange = useCallback((status: TimerStatus) => {
     setTimerStatus(status)
@@ -94,9 +98,11 @@ export function RachaScreen({
           fieldPlayerIds={fieldPlayerIds}
           readOnly={!canEdit}
           canSubstitute={canSubstitute}
+          hasFieldVacancy={fieldVacancy}
           onAdd={pelada.addPlayer}
           onRemove={pelada.removePlayer}
-          onReplaceFieldPlayer={pelada.replaceFieldPlayer}
+          onRemoveFieldPlayer={pelada.removeFieldPlayer}
+          onEnterField={pelada.enterFieldSlot}
           onPlayersPerTeam={pelada.setPlayersPerTeam}
         />
 

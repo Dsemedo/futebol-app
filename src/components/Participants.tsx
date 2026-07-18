@@ -7,11 +7,14 @@ type Props = {
   drawn: boolean
   fieldPlayerIds: Set<string>
   readOnly?: boolean
-  /** Playing + clock paused/finished — can replace someone on the field. */
+  /** Playing + clock paused/finished. */
   canSubstitute?: boolean
+  /** There is an open slot on a field team. */
+  hasFieldVacancy?: boolean
   onAdd: (name: string) => void
   onRemove: (id: string) => void
-  onReplaceFieldPlayer: (outId: string, inId: string) => void
+  onRemoveFieldPlayer: (id: string) => void
+  onEnterField: (id: string) => void
   onPlayersPerTeam: (value: number) => void
 }
 
@@ -22,28 +25,20 @@ export function Participants({
   fieldPlayerIds,
   readOnly = false,
   canSubstitute = false,
+  hasFieldVacancy = false,
   onAdd,
   onRemove,
-  onReplaceFieldPlayer,
+  onRemoveFieldPlayer,
+  onEnterField,
   onPlayersPerTeam,
 }: Props) {
   const [name, setName] = useState('')
-  const [replacingId, setReplacingId] = useState<string | null>(null)
-
-  const bench = players.filter((player) => !fieldPlayerIds.has(player.id))
-  const replacing = replacingId
-    ? players.find((player) => player.id === replacingId) ?? null
-    : null
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault()
     if (readOnly) return
     onAdd(name)
     setName('')
-  }
-
-  function cancelReplace() {
-    setReplacingId(null)
   }
 
   return (
@@ -54,9 +49,11 @@ export function Participants({
           {readOnly
             ? 'Lista ao vivo do racha.'
             : canSubstitute
-              ? 'Cronômetro pausado: toque em Substituir num jogador em campo e escolha quem entra.'
+              ? hasFieldVacancy
+                ? 'Tem vaga em campo: toque em Entrar em quem está fora.'
+                : 'Pause OK: tire quem saiu/se machucou (×) e depois Entrar em quem vai no lugar.'
               : drawn
-                ? 'Durante o jogo, pause o cronômetro pra substituir quem está em campo.'
+                ? 'Durante o jogo, pause o cronômetro pra tirar alguém de campo e pôr outro no lugar.'
                 : `Ordem de chegada importa: o sorteio usa só os primeiros ${playersPerTeam * 2}.`}
         </p>
       </div>
@@ -114,39 +111,6 @@ export function Participants({
         </div>
       </div>
 
-      {replacing && canSubstitute ? (
-        <div className="substitute-panel">
-          <div className="panel-head compact">
-            <h3>Substituir {replacing.name}</h3>
-            <p>Escolhe quem está fora de campo pra entrar no lugar. {replacing.name} sai da lista.</p>
-          </div>
-          {bench.length === 0 ? (
-            <p className="empty">Ninguém fora de campo pra entrar. Adiciona alguém na fila primeiro.</p>
-          ) : (
-            <ul className="player-list substitute-list">
-              {bench.map((player) => (
-                <li key={player.id}>
-                  <span className="player-name">{player.name}</span>
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    onClick={() => {
-                      onReplaceFieldPlayer(replacing.id, player.id)
-                      setReplacingId(null)
-                    }}
-                  >
-                    Entrar
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          <button type="button" className="btn btn-ghost" onClick={cancelReplace}>
-            Cancelar
-          </button>
-        </div>
-      ) : null}
-
       {players.length === 0 ? (
         <p className="empty">
           {readOnly ? 'Aguardando o organizador…' : 'Ninguém na lista ainda. Começa pelo primeiro nome.'}
@@ -166,17 +130,26 @@ export function Participants({
                   onField ? (
                     <button
                       type="button"
-                      className="btn btn-ghost btn-sub"
+                      className="btn btn-icon"
                       disabled={!canSubstitute}
-                      onClick={() => setReplacingId(player.id)}
-                      aria-label={`Substituir ${player.name}`}
+                      onClick={() => onRemoveFieldPlayer(player.id)}
+                      aria-label={`Tirar ${player.name} de campo`}
                       title={
                         canSubstitute
-                          ? 'Substituir'
-                          : 'Pause o cronômetro pra substituir'
+                          ? 'Tirar de campo e da lista'
+                          : 'Pause o cronômetro pra tirar de campo'
                       }
                     >
-                      Sub
+                      ×
+                    </button>
+                  ) : canSubstitute && hasFieldVacancy ? (
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sub"
+                      onClick={() => onEnterField(player.id)}
+                      aria-label={`${player.name} entrar em campo`}
+                    >
+                      Entrar
                     </button>
                   ) : (
                     <button
@@ -198,7 +171,7 @@ export function Participants({
       <p className="meta">
         {players.length} jogador{players.length === 1 ? '' : 'es'} · times de {playersPerTeam}
         {drawn ? ' · atrasados vão pra fila' : ''}
-        {canSubstitute ? ' · substituições liberadas' : ''}
+        {canSubstitute && hasFieldVacancy ? ' · vaga em campo' : ''}
       </p>
     </section>
   )

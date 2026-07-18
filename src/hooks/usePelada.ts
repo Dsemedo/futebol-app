@@ -9,7 +9,8 @@ import {
   createId,
   enterField,
   formTeams,
-  replaceFieldPlayer,
+  enterFieldSlot,
+  removeFieldPlayer as removeFieldPlayerFromMatch,
   resolveDraw,
   resolveDrawTeams,
   resolveWin,
@@ -30,12 +31,15 @@ type State = {
   lastMessage: string | null
   roundId: string | null
   entrySeq: number
+  /** Prefer filling this side after a mid-game removal. */
+  openFieldSide: 'A' | 'B' | null
 }
 
 type Action =
   | { type: 'ADD_PLAYER'; name: string }
   | { type: 'REMOVE_PLAYER'; id: string }
-  | { type: 'REPLACE_FIELD_PLAYER'; outId: string; inId: string }
+  | { type: 'REMOVE_FIELD_PLAYER'; id: string }
+  | { type: 'ENTER_FIELD_SLOT'; id: string }
   | { type: 'SET_PLAYERS_PER_TEAM'; value: number }
   | { type: 'SET_MATCH_DURATION'; minutes: number }
   | { type: 'DRAW_TEAMS' }
@@ -58,6 +62,7 @@ const emptyState: State = {
   lastMessage: null,
   roundId: null,
   entrySeq: 0,
+  openFieldSide: null,
 }
 
 function createInitialState(): State {
@@ -74,6 +79,7 @@ function createInitialState(): State {
     roundId: restoredPlaying ? createId() : null,
     // Don't toast on the home screen — players show only inside a racha.
     lastMessage: null,
+    openFieldSide: null,
   }
 }
 
@@ -276,7 +282,7 @@ function reducer(state: State, action: Action): State {
         return {
           ...state,
           lastMessage:
-            'Quem está em campo só sai com o cronômetro pausado — use Substituir.',
+            'Quem está em campo: pause o cronômetro e use × pra tirar da lista.',
         }
       }
 
@@ -319,21 +325,20 @@ function reducer(state: State, action: Action): State {
       }
     }
 
-    case 'REPLACE_FIELD_PLAYER': {
+    case 'REMOVE_FIELD_PLAYER': {
       if (state.phase !== 'playing' || !state.match) {
         return {
           ...state,
-          lastMessage: 'Só dá pra substituir durante o jogo (cronômetro pausado).',
+          lastMessage: 'Só dá pra tirar de campo durante o jogo (cronômetro pausado).',
         }
       }
-      const result = replaceFieldPlayer(
+      const result = removeFieldPlayerFromMatch(
         {
           players: state.players,
           match: state.match,
           queue: state.queue,
         },
-        action.outId,
-        action.inId,
+        action.id,
       )
       if (!result.ok) {
         return { ...state, lastMessage: result.reason }
@@ -344,7 +349,42 @@ function reducer(state: State, action: Action): State {
         match: result.match,
         queue: result.queue,
         teams: result.teams,
-        lastMessage: `${result.outName} saiu · ${result.inName} entrou no lugar.`,
+        openFieldSide: result.side,
+        lastMessage: `${result.outName} saiu da lista. Escolhe quem de fora entra no lugar.`,
+      }
+    }
+
+    case 'ENTER_FIELD_SLOT': {
+      if (state.phase !== 'playing' || !state.match) {
+        return {
+          ...state,
+          lastMessage: 'Só dá pra entrar em campo durante o jogo (cronômetro pausado).',
+        }
+      }
+      const result = enterFieldSlot(
+        {
+          players: state.players,
+          match: state.match,
+          queue: state.queue,
+          playersPerTeam: state.playersPerTeam,
+        },
+        action.id,
+        state.openFieldSide ?? undefined,
+      )
+      if (!result.ok) {
+        return { ...state, lastMessage: result.reason }
+      }
+      const stillOpen =
+        result.match.sideA.playerIds.length < state.playersPerTeam ||
+        result.match.sideB.playerIds.length < state.playersPerTeam
+      return {
+        ...state,
+        players: result.players,
+        match: result.match,
+        queue: result.queue,
+        teams: result.teams,
+        openFieldSide: stillOpen ? state.openFieldSide : null,
+        lastMessage: `${result.inName} entrou no ${result.teamName}.`,
       }
     }
 
@@ -409,6 +449,7 @@ function reducer(state: State, action: Action): State {
         phase: 'ready',
         roundId: null,
         entrySeq: 2,
+        openFieldSide: null,
         lastMessage:
           waiting > 0
             ? `Sorteio entre os primeiros ${needed}. ${waiting} já na fila por ordem de chegada.`
@@ -422,6 +463,7 @@ function reducer(state: State, action: Action): State {
         ...state,
         phase: 'playing',
         roundId: createId(),
+        openFieldSide: null,
         lastMessage:
           'Jogo rolando! No empate, você escolhe qual time fica como próximo na fila.',
       }
@@ -431,15 +473,18 @@ function reducer(state: State, action: Action): State {
       if (!state.match || state.phase !== 'playing') return state
       const winner = action.side === 'A' ? state.match.sideA : state.match.sideB
       const loser = action.side === 'A' ? state.match.sideB : state.match.sideA
-      return applyRotation(state, resolveWin(winner, loser))
+      return { ...applyRotation(state, resolveWin(winner, loser)), openFieldSide: null }
     }
 
     case 'DECLARE_DRAW': {
       if (!state.match || state.phase !== 'playing') return state
-      return applyRotation(
-        state,
-        resolveDraw(state.match.sideA, state.match.sideB, action.nextFirst),
-      )
+      return {
+        ...applyRotation(
+          state,
+          resolveDraw(state.match.sideA, state.match.sideB, action.nextFirst),
+        ),
+        openFieldSide: null,
+      }
     }
 
     case 'RESET_MATCH': {
@@ -451,6 +496,7 @@ function reducer(state: State, action: Action): State {
         phase: 'setup',
         roundId: null,
         entrySeq: 0,
+        openFieldSide: null,
         lastMessage: 'Times limpos. Pode sortear de novo.',
       }
     }
@@ -543,8 +589,12 @@ export function usePelada() {
     dispatch({ type: 'REMOVE_PLAYER', id })
   }, [])
 
-  const replaceFieldPlayerById = useCallback((outId: string, inId: string) => {
-    dispatch({ type: 'REPLACE_FIELD_PLAYER', outId, inId })
+  const removeFieldPlayer = useCallback((id: string) => {
+    dispatch({ type: 'REMOVE_FIELD_PLAYER', id })
+  }, [])
+
+  const enterFieldSlotPlayer = useCallback((id: string) => {
+    dispatch({ type: 'ENTER_FIELD_SLOT', id })
   }, [])
 
   const setPlayersPerTeam = useCallback((value: number) => {
@@ -600,7 +650,8 @@ export function usePelada() {
     snapshot,
     addPlayer,
     removePlayer,
-    replaceFieldPlayer: replaceFieldPlayerById,
+    removeFieldPlayer,
+    enterFieldSlot: enterFieldSlotPlayer,
     setPlayersPerTeam,
     setMatchDuration,
     drawTeams,

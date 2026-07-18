@@ -536,18 +536,14 @@ export function resolveDraw(
   }
 }
 
-/**
- * During a match: remove `outId` from the racha and put `inId` in their field slot.
- * `inId` must be off the field (queue / waiting). They are pulled out of any queue team.
- */
-export function replaceFieldPlayer(
+/** Remove someone from the field and from today's list — leaves an open slot on their team. */
+export function removeFieldPlayer(
   input: {
     players: Player[]
     match: Match
     queue: Team[]
   },
   outId: string,
-  inId: string,
 ):
   | {
       ok: true
@@ -556,42 +552,27 @@ export function replaceFieldPlayer(
       queue: Team[]
       teams: Team[]
       outName: string
-      inName: string
+      side: 'A' | 'B'
     }
   | { ok: false; reason: string } {
-  const onField = new Set([
-    ...input.match.sideA.playerIds,
-    ...input.match.sideB.playerIds,
-  ])
-  if (!onField.has(outId)) {
-    return { ok: false, reason: 'Só dá pra substituir quem está em campo.' }
-  }
-  if (onField.has(inId)) {
-    return { ok: false, reason: 'O substituto precisa estar fora de campo.' }
+  const onA = input.match.sideA.playerIds.includes(outId)
+  const onB = input.match.sideB.playerIds.includes(outId)
+  if (!onA && !onB) {
+    return { ok: false, reason: 'Esse jogador não está em campo.' }
   }
 
   const outPlayer = input.players.find((player) => player.id === outId)
-  const inPlayer = input.players.find((player) => player.id === inId)
-  if (!outPlayer || !inPlayer) {
+  if (!outPlayer) {
     return { ok: false, reason: 'Jogador não encontrado.' }
   }
 
-  const swapIds = (playerIds: string[]): string[] =>
-    playerIds.map((id) => (id === outId ? inId : id))
-
+  const strip = (ids: string[]) => ids.filter((id) => id !== outId)
   const match: Match = {
-    sideA: { ...input.match.sideA, playerIds: swapIds(input.match.sideA.playerIds) },
-    sideB: { ...input.match.sideB, playerIds: swapIds(input.match.sideB.playerIds) },
+    sideA: { ...input.match.sideA, playerIds: strip(input.match.sideA.playerIds) },
+    sideB: { ...input.match.sideB, playerIds: strip(input.match.sideB.playerIds) },
   }
-
-  const queue = input.queue
-    .map((team) => ({
-      ...team,
-      playerIds: team.playerIds.filter((id) => id !== inId && id !== outId),
-    }))
-    .filter((team) => team.playerIds.length > 0)
-
   const players = input.players.filter((player) => player.id !== outId)
+  const queue = input.queue
   const teams = [match.sideA, match.sideB, ...queue]
 
   return {
@@ -601,7 +582,108 @@ export function replaceFieldPlayer(
     queue,
     teams,
     outName: outPlayer.name,
+    side: onA ? 'A' : 'B',
+  }
+}
+
+function fieldVacancySide(
+  match: Match,
+  playersPerTeam: number,
+  prefer?: 'A' | 'B',
+): 'A' | 'B' | null {
+  const aOpen = match.sideA.playerIds.length < playersPerTeam
+  const bOpen = match.sideB.playerIds.length < playersPerTeam
+  if (prefer === 'A' && aOpen) return 'A'
+  if (prefer === 'B' && bOpen) return 'B'
+  if (aOpen && bOpen) {
+    return match.sideA.playerIds.length <= match.sideB.playerIds.length ? 'A' : 'B'
+  }
+  if (aOpen) return 'A'
+  if (bOpen) return 'B'
+  return null
+}
+
+export function hasFieldVacancy(match: Match, playersPerTeam: number): boolean {
+  return fieldVacancySide(match, playersPerTeam) != null
+}
+
+/** Bench/queue player enters the open field slot (after someone was removed). */
+export function enterFieldSlot(
+  input: {
+    players: Player[]
+    match: Match
+    queue: Team[]
+    playersPerTeam: number
+  },
+  inId: string,
+  preferSide?: 'A' | 'B',
+):
+  | {
+      ok: true
+      players: Player[]
+      match: Match
+      queue: Team[]
+      teams: Team[]
+      inName: string
+      teamName: string
+    }
+  | { ok: false; reason: string } {
+  const onField = new Set([
+    ...input.match.sideA.playerIds,
+    ...input.match.sideB.playerIds,
+  ])
+  if (onField.has(inId)) {
+    return { ok: false, reason: 'Esse jogador já está em campo.' }
+  }
+
+  const inPlayer = input.players.find((player) => player.id === inId)
+  if (!inPlayer) {
+    return { ok: false, reason: 'Jogador não encontrado.' }
+  }
+
+  const side = fieldVacancySide(input.match, input.playersPerTeam, preferSide)
+  if (!side) {
+    return {
+      ok: false,
+      reason: 'Não tem vaga em campo. Remove alguém ferido/que saiu primeiro.',
+    }
+  }
+
+  const match: Match = {
+    sideA:
+      side === 'A'
+        ? {
+            ...input.match.sideA,
+            playerIds: [...input.match.sideA.playerIds, inId],
+          }
+        : input.match.sideA,
+    sideB:
+      side === 'B'
+        ? {
+            ...input.match.sideB,
+            playerIds: [...input.match.sideB.playerIds, inId],
+          }
+        : input.match.sideB,
+  }
+
+  const queue = input.queue
+    .map((team) => ({
+      ...team,
+      playerIds: team.playerIds.filter((id) => id !== inId),
+    }))
+    .filter((team) => team.playerIds.length > 0)
+
+  const teams = [match.sideA, match.sideB, ...queue]
+  const teamName = side === 'A' ? match.sideA.name : match.sideB.name
+
+  return {
+    ok: true,
+    players: input.players,
+    match,
+    queue,
+    teams,
     inName: inPlayer.name,
+    teamName,
   }
 }
 

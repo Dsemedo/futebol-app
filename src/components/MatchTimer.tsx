@@ -47,7 +47,7 @@ export const MatchTimer = memo(function MatchTimer({
             ? finished
               ? 'Tempo esgotado — marca o vencedor'
               : timer.status === 'paused'
-                ? 'Pausado — pode substituir quem está em campo'
+                ? 'Pausado — tire quem saiu (×) e dê Entrar em quem vem de fora'
                 : 'Partida em andamento'
             : readOnly
               ? 'Aguardando o organizador começar'
