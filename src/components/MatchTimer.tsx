@@ -142,7 +142,7 @@ export const MatchTimer = memo(function MatchTimer({
                 void playWhistle()
               }}
             >
-              Testar apito
+              Testar apito (3x)
             </button>
           </>
         ) : (
