@@ -7,6 +7,7 @@ import {
   formTeams,
   nextTeamName,
   pickDrawLeaving,
+  placeTeamAtFront,
   queueTeam,
   resolveDraw,
   resolveWin,
@@ -65,7 +66,9 @@ assert.equal(assignToQueue([], fill.teams, '99', 5).targetName, nextTeamName(fil
 
 const departing = queueTeam('dep', 'Time A', ['a1', 'a2', 'a3', 'a4', 'a5'])
 const completeQueue = [queueTeam('c1', 'Time C', ['c1', 'c2', 'c3', 'c4', 'c5'])]
-assert.equal(takeNextChallenger(completeQueue, departing, 5, 3, 'front').queue[0]?.id, 'dep')
+const frontPromoted = takeNextChallenger(completeQueue, departing, 5, 3, 'front')
+assert.equal(frontPromoted.next?.id, 'dep')
+assert.equal(frontPromoted.queue[0]?.id, 'c1')
 
 const veteran = enterField(queueTeam('v', 'Veterano', ['1', '2', '3', '4', '5']), 1)
 veteran.consecutiveWins = 1
@@ -102,5 +105,25 @@ if (win3.kind === 'rotate') {
 }
 
 assert.equal(toQueue(veteran).fieldEnteredAt, 0)
+
+// Incomplete outside + team going to front: outside first, then incoming order.
+const incompleteOutside = queueTeam('out', 'Time C', ['c1', 'c2', 'c3'])
+const completeBehind = queueTeam('d', 'Time D', ['d1', 'd2', 'd3', 'd4', 'd5'])
+const fromField = queueTeam('a', 'Time A', ['a1', 'a2', 'a3', 'a4', 'a5'])
+const mergedQueue = placeTeamAtFront(
+  [incompleteOutside, completeBehind],
+  fromField,
+  5,
+)
+assert.equal(mergedQueue.length, 3)
+assert.deepEqual(mergedQueue[0].playerIds, ['c1', 'c2', 'c3', 'a1', 'a2'])
+assert.deepEqual(mergedQueue[1].playerIds, ['a3', 'a4', 'a5'])
+assert.equal(mergedQueue[2].id, 'd')
+
+// Complete outside: whole incoming team goes first, no player shuffle.
+const fullOutside = queueTeam('full', 'Time C', ['c1', 'c2', 'c3', 'c4', 'c5'])
+const frontWhole = placeTeamAtFront([fullOutside], fromField, 5)
+assert.equal(frontWhole[0].id, 'a')
+assert.equal(frontWhole[1].id, 'full')
 
 console.log('pelada.test.ts: ok')

@@ -189,6 +189,47 @@ function placeDeparting(
   return placement === 'front' ? [departing, ...rest] : [...rest, departing]
 }
 
+/**
+ * Put a team first in the queue. If the current outside team(s) are incomplete,
+ * fill them with players from `incoming` — outside players keep their order first,
+ * then incoming players in their list order. Leftover incoming players stay next.
+ */
+export function placeTeamAtFront(
+  queue: Team[],
+  incoming: Team,
+  playersPerTeam: number,
+): Team[] {
+  if (queue.length === 0) return [incoming]
+
+  if (isCompleteTeam(queue[0], playersPerTeam)) {
+    return [incoming, ...queue]
+  }
+
+  const firstCompleteIdx = queue.findIndex((team) => isCompleteTeam(team, playersPerTeam))
+  const outsideEnd = firstCompleteIdx === -1 ? queue.length : firstCompleteIdx
+  const outsideTeams = queue.slice(0, outsideEnd)
+  const rest = queue.slice(outsideEnd)
+  const outsidePlayers = outsideTeams.flatMap((team) => team.playerIds)
+
+  const needed = Math.max(0, playersPerTeam - outsidePlayers.length)
+  const taken = incoming.playerIds.slice(0, needed)
+  const leftoverIds = incoming.playerIds.slice(needed)
+
+  const mergedIds = [...outsidePlayers, ...taken]
+  const merged = queueTeam(
+    createId(),
+    outsideTeams[0]?.name ?? incoming.name,
+    mergedIds,
+  )
+
+  const leftover =
+    leftoverIds.length > 0
+      ? [queueTeam(createId(), incoming.name, leftoverIds)]
+      : []
+
+  return [merged, ...leftover, ...rest]
+}
+
 /** Pull the next challenger from the queue without placing a departing team. */
 export function pullChallenger(
   queue: Team[],
@@ -252,6 +293,8 @@ export function pullChallenger(
  * - Complete team at the front of the queue → that team goes up.
  * - Otherwise: outside (incomplete) players + the next team in line
  *   (or the departing team if nobody else is waiting) form the challenger.
+ * - If departing goes to the front and outside is incomplete, outside players
+ *   stay first and fill from the departing team in list order.
  */
 export function takeNextChallenger(
   queue: Team[],
@@ -260,11 +303,20 @@ export function takeNextChallenger(
   teamCount: number,
   departingPlacement: DepartingPlacement = 'end',
 ): { next: Team | null; queue: Team[]; usedDeparting: boolean } {
+  if (departingPlacement === 'front') {
+    const withFront = placeTeamAtFront(queue, departing, playersPerTeam)
+    const pulled = pullChallenger(withFront, playersPerTeam, teamCount)
+    if (!pulled.next) {
+      return { next: null, queue: withFront, usedDeparting: true }
+    }
+    return { next: pulled.next, queue: pulled.queue, usedDeparting: true }
+  }
+
   const pulled = pullChallenger(queue, playersPerTeam, teamCount, departing)
   if (!pulled.next) {
     return {
       next: null,
-      queue: placeDeparting([...queue], departing, departingPlacement),
+      queue: placeDeparting([...queue], departing, 'end'),
       usedDeparting: false,
     }
   }
@@ -273,7 +325,7 @@ export function takeNextChallenger(
     next: pulled.next,
     queue: pulled.usedFiller
       ? pulled.queue
-      : placeDeparting(pulled.queue, departing, departingPlacement),
+      : placeDeparting(pulled.queue, departing, 'end'),
     usedDeparting: pulled.usedFiller,
   }
 }

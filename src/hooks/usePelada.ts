@@ -9,6 +9,7 @@ import {
   createId,
   enterField,
   formTeams,
+  placeTeamAtFront,
   pullChallenger,
   resolveDraw,
   resolveWin,
@@ -122,14 +123,22 @@ function applyDoubleRotate(
 ): State {
   if (!state.match) return state
 
-  const firstPull = pullChallenger(
+  // Team chosen as "próximo" goes to the front; if outside is incomplete,
+  // outside players stay first and fill from that team in list order.
+  const queueWithFront = placeTeamAtFront(
     state.queue,
+    resolution.frontDeparting,
+    state.playersPerTeam,
+  )
+
+  const firstPull = pullChallenger(
+    queueWithFront,
     state.playersPerTeam,
     state.teams.length,
   )
 
   if (!firstPull.next) {
-    const waiting = [resolution.frontDeparting, resolution.endDeparting]
+    const waiting = [...queueWithFront, resolution.endDeparting]
     return {
       ...state,
       queue: waiting,
@@ -144,16 +153,16 @@ function applyDoubleRotate(
     firstPull.queue,
     state.playersPerTeam,
     state.teams.length + 1,
+    resolution.endDeparting,
   )
 
   const entryBase = state.entrySeq + 1
 
-  // Only one waiting team: they come in, and the "next" (played less) comes right back.
   if (!secondPull.next) {
     const sideA = enterField(firstPull.next, entryBase)
-    const sideB = enterField(resolution.frontDeparting, entryBase + 1)
+    const sideB = enterField(resolution.endDeparting, entryBase + 1)
     const match: Match = { sideA, sideB }
-    const queue = [...secondPull.queue, resolution.endDeparting]
+    const queue = secondPull.queue
     return {
       ...state,
       match,
@@ -169,11 +178,9 @@ function applyDoubleRotate(
   const sideA = enterField(firstPull.next, entryBase)
   const sideB = enterField(secondPull.next, entryBase + 1)
   const match: Match = { sideA, sideB }
-  const queue = [
-    resolution.frontDeparting,
-    ...secondPull.queue,
-    resolution.endDeparting,
-  ]
+  const queue = secondPull.usedFiller
+    ? secondPull.queue
+    : [...secondPull.queue, resolution.endDeparting]
 
   return {
     ...state,

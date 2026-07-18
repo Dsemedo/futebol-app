@@ -131,7 +131,11 @@ export function MatchArena({
           <div className="result-actions draw-pick">
             <div className="panel-head compact">
               <h3>Empate — quem é o próximo?</h3>
-              <p>Escolhe qual time fica em 1º na fila. O outro vai pro fim.</p>
+              <p>
+                Escolhe qual time fica em 1º na fila. O outro vai pro fim. Se o time de
+                fora estiver incompleto, os de fora ficam na frente e completam com esse
+                time na ordem da lista.
+              </p>
             </div>
             <div className="winner-actions">
               <button
@@ -170,8 +174,8 @@ export function MatchArena({
         <div className="panel-head compact">
           <h3>Fila</h3>
           <p>
-            O 1º da fila é o próximo a subir. No empate, o organizador escolhe quem fica na
-            frente.
+            O 1º da fila é o próximo a subir. Time incompleto de fora + quem foi pra frente
+            (nessa ordem) formam o próximo time.
           </p>
         </div>
         {queue.length === 0 ? (
