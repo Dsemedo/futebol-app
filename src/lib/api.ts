@@ -103,7 +103,11 @@ export function rachaShareUrl(code: string): string {
   return url.toString()
 }
 
-export function wsUrl(code: string): string {
+export function wsUrl(code: string, clientId: string): string {
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-  return `${protocol}//${window.location.host}/ws?code=${encodeURIComponent(code.toUpperCase())}`
+  const params = new URLSearchParams({
+    code: code.toUpperCase(),
+    clientId,
+  })
+  return `${protocol}//${window.location.host}/ws?${params.toString()}`
 }

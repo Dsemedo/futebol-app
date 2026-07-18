@@ -10,6 +10,7 @@ import {
   type RachaDetail,
   type RachaSummary,
 } from '../lib/api'
+import { getClientId } from '../lib/clientId'
 import { getUser } from '../lib/session'
 import type { PersistedPeladaState } from '../lib/storage'
 
@@ -240,9 +241,11 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
     let closed = false
     let socket: WebSocket | null = null
     let retry: number | undefined
+    const clientId = getClientId()
 
     const connect = () => {
-      socket = new WebSocket(wsUrl(code))
+      if (closed) return
+      socket = new WebSocket(wsUrl(code, clientId))
       socket.onopen = () => {
         if (!closed) setStatus('live')
       }
@@ -281,8 +284,10 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
           // ignore malformed
         }
       }
-      socket.onclose = () => {
+      socket.onclose = (event) => {
         if (closed) return
+        // 4001 = replaced by a newer socket from this same tab — don't thrash reconnects.
+        if (event.code === 4001) return
         setStatus('connecting')
         retry = window.setTimeout(connect, 1500)
       }

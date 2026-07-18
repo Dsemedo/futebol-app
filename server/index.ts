@@ -23,7 +23,7 @@ const JWT_SECRET = process.env.JWT_SECRET || 'pelada-dev-secret-change-me'
 
 type AuthPayload = { sub: string; email: string; name: string }
 
-type SocketClient = WebSocket & { rachaCode?: string }
+type SocketClient = WebSocket & { rachaCode?: string; clientId?: string }
 
 const app = express()
 app.use(cors())
@@ -254,9 +254,24 @@ const server = createServer(app)
 const wss = new WebSocketServer({ server, path: '/ws' })
 const rooms = new Map<string, Set<SocketClient>>()
 
+function pruneRoom(room: Set<SocketClient>) {
+  for (const client of [...room]) {
+    // 1 = OPEN
+    if (client.readyState !== 1) room.delete(client)
+  }
+}
+
+function peerCount(code: string): number {
+  const room = rooms.get(code.toUpperCase())
+  if (!room) return 0
+  pruneRoom(room)
+  return room.size
+}
+
 function broadcast(code: string, payload: unknown, except?: SocketClient) {
   const room = rooms.get(code.toUpperCase())
   if (!room) return
+  pruneRoom(room)
   const raw = JSON.stringify(payload)
   for (const client of room) {
     if (client === except || client.readyState !== 1) continue
@@ -267,30 +282,51 @@ function broadcast(code: string, payload: unknown, except?: SocketClient) {
 wss.on('connection', (socket: SocketClient, req) => {
   const url = new URL(req.url || '', `http://${req.headers.host || 'localhost'}`)
   const code = (url.searchParams.get('code') || '').toUpperCase()
+  const clientId = (url.searchParams.get('clientId') || '').trim().slice(0, 80)
   if (!code || !findRachaByCode(code)) {
     socket.close(4000, 'Racha inválido')
     return
   }
 
   socket.rachaCode = code
+  socket.clientId = clientId || undefined
   if (!rooms.has(code)) rooms.set(code, new Set())
-  rooms.get(code)!.add(socket)
+  const room = rooms.get(code)!
+
+  // Same browser/tab reconnecting (Strict Mode, HMR, tunnel blip) replaces the old socket
+  // instead of counting as another person online.
+  if (clientId) {
+    for (const existing of [...room]) {
+      if (existing.clientId === clientId && existing !== socket) {
+        room.delete(existing)
+        try {
+          existing.close(4001, 'replaced')
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }
+
+  room.add(socket)
+  const peers = peerCount(code)
 
   socket.send(
     JSON.stringify({
       type: 'joined',
       code,
-      peers: rooms.get(code)!.size,
+      peers,
     }),
   )
-  broadcast(code, { type: 'peers', peers: rooms.get(code)!.size }, socket)
+  broadcast(code, { type: 'peers', peers }, socket)
 
   socket.on('close', () => {
-    const room = rooms.get(code)
-    if (!room) return
-    room.delete(socket)
-    if (room.size === 0) rooms.delete(code)
-    else broadcast(code, { type: 'peers', peers: room.size })
+    const current = rooms.get(code)
+    if (!current) return
+    current.delete(socket)
+    pruneRoom(current)
+    if (current.size === 0) rooms.delete(code)
+    else broadcast(code, { type: 'peers', peers: current.size })
   })
 })
 

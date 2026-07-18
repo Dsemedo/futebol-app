@@ -56,8 +56,8 @@ export function RachaScreen({
         <h1>{title}</h1>
         <p className="lede">
           Código <strong>{code}</strong>
-          {peers > 0 ? ` · ${peers} online` : ''}
           {status === 'live' ? ' · ao vivo' : ''}
+          {peers > 1 ? ` · ${peers - 1} assistindo` : ''}
         </p>
         {canEdit ? (
           <div className="secondary-actions">
