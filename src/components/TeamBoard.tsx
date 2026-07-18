@@ -6,9 +6,16 @@ type Props = {
   players: Player[]
   tone?: 'a' | 'b' | 'queue'
   badge?: string
+  showStreak?: boolean
 }
 
-export function TeamBoard({ team, players, tone = 'queue', badge }: Props) {
+export function TeamBoard({
+  team,
+  players,
+  tone = 'queue',
+  badge,
+  showStreak = false,
+}: Props) {
   const names = playerNames(players, team.playerIds)
 
   return (
@@ -17,6 +24,11 @@ export function TeamBoard({ team, players, tone = 'queue', badge }: Props) {
         <h3>{team.name}</h3>
         {badge ? <span className="badge">{badge}</span> : null}
       </header>
+      {showStreak && team.consecutiveWins > 0 ? (
+        <p className="streak">
+          {team.consecutiveWins}/3 vitória{team.consecutiveWins === 1 ? '' : 's'}
+        </p>
+      ) : null}
       <ul>
         {names.map((name) => (
           <li key={`${team.id}-${name}`}>{name}</li>

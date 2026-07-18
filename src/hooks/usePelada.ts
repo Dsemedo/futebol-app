@@ -7,8 +7,13 @@ import {
   assignToQueue,
   canDrawTeams,
   createId,
+  enterField,
   formTeams,
+  pickDrawLeaving,
+  resolveDraw,
+  resolveWin,
   takeNextChallenger,
+  type RoundResolution,
 } from '../lib/pelada'
 
 type State = {
@@ -21,8 +26,8 @@ type State = {
   phase: PeladaPhase
   history: HistoryEntry[]
   lastMessage: string | null
-  /** Bumps when a new timed round begins so the clock can reset. */
   roundId: string | null
+  entrySeq: number
 }
 
 type Action =
@@ -48,6 +53,7 @@ const initialState: State = {
   history: [],
   lastMessage: null,
   roundId: null,
+  entrySeq: 0,
 }
 
 function fieldPlayerIds(match: Match | null): Set<string> {
@@ -73,41 +79,78 @@ function syncTeams(match: Match, queue: Team[], previous: Team[]): Team[] {
   return next
 }
 
-function advanceMatch(
+function pushHistory(
   state: State,
-  staying: Team,
-  departing: Team,
-  historyEntry: Omit<HistoryEntry, 'id' | 'at' | 'nextName'> & { nextName?: string | null },
-  emptyMessage: string,
-  successMessage: (nextName: string) => string,
-): State {
-  const promoted = takeNextChallenger(
-    state.queue,
-    departing,
-    state.playersPerTeam,
-    state.teams.length,
-  )
+  history: RoundResolution['history'],
+  nextName: string | null,
+): HistoryEntry[] {
+  return [
+    {
+      id: createId(),
+      winnerName: history.winnerName,
+      loserName: history.loserName,
+      nextName,
+      isDraw: history.isDraw,
+      at: Date.now(),
+    },
+    ...state.history,
+  ].slice(0, 12)
+}
 
-  if (!promoted.next) {
+function applyRotation(state: State, resolution: RoundResolution): State {
+  if (!state.match || resolution.kind !== 'rotate') return state
+
+  // 3rd-win with nobody waiting: winner is "next", so they come right back in.
+  if (state.queue.length === 0 && resolution.departingPlacement === 'front') {
+    const entrySeq = state.entrySeq + 1
+    const incoming = enterField(resolution.departing, entrySeq)
+    const match: Match = { sideA: resolution.staying, sideB: incoming }
     return {
       ...state,
-      history: [
-        {
-          id: createId(),
-          winnerName: historyEntry.winnerName,
-          loserName: historyEntry.loserName,
-          nextName: null,
-          isDraw: historyEntry.isDraw,
-          at: Date.now(),
-        },
-        ...state.history,
-      ].slice(0, 12),
-      roundId: null,
-      lastMessage: emptyMessage,
+      match,
+      queue: [],
+      teams: syncTeams(match, [], state.teams),
+      entrySeq,
+      roundId: createId(),
+      history: pushHistory(state, resolution.history, incoming.name),
+      lastMessage: resolution.message(incoming.name),
     }
   }
 
-  const match: Match = { sideA: staying, sideB: promoted.next }
+  const promoted = takeNextChallenger(
+    state.queue,
+    resolution.departing,
+    state.playersPerTeam,
+    state.teams.length,
+    resolution.departingPlacement,
+  )
+
+  if (!promoted.next) {
+    const other =
+      state.match.sideA.id === resolution.staying.id
+        ? state.match.sideB
+        : state.match.sideA
+    const match: Match = {
+      sideA: resolution.staying,
+      sideB: {
+        ...other,
+        consecutiveWins: 0,
+        stintGames: other.stintGames + 1,
+      },
+    }
+    return {
+      ...state,
+      match,
+      teams: syncTeams(match, state.queue, state.teams),
+      roundId: null,
+      history: pushHistory(state, resolution.history, null),
+      lastMessage: resolution.emptyMessage,
+    }
+  }
+
+  const entrySeq = state.entrySeq + 1
+  const incoming = enterField(promoted.next, entrySeq)
+  const match: Match = { sideA: resolution.staying, sideB: incoming }
   const queue = promoted.queue
 
   return {
@@ -115,19 +158,10 @@ function advanceMatch(
     match,
     queue,
     teams: syncTeams(match, queue, state.teams),
+    entrySeq,
     roundId: createId(),
-    history: [
-      {
-        id: createId(),
-        winnerName: historyEntry.winnerName,
-        loserName: historyEntry.loserName,
-        nextName: promoted.next.name,
-        isDraw: historyEntry.isDraw,
-        at: Date.now(),
-      },
-      ...state.history,
-    ].slice(0, 12),
-    lastMessage: successMessage(promoted.next.name),
+    history: pushHistory(state, resolution.history, incoming.name),
+    lastMessage: resolution.message(incoming.name),
   }
 }
 
@@ -143,7 +177,6 @@ function reducer(state: State, action: Action): State {
       const player: Player = { id: createId(), name }
       const players = [...state.players, player]
 
-      // Never touch roundId / phase / match clock when someone joins mid-game.
       if (state.phase === 'setup' || !state.match) {
         return {
           ...state,
@@ -188,6 +221,7 @@ function reducer(state: State, action: Action): State {
           queue: [],
           phase: 'setup',
           roundId: null,
+          entrySeq: 0,
           lastMessage: null,
         }
       }
@@ -228,6 +262,7 @@ function reducer(state: State, action: Action): State {
         queue: [],
         phase: 'setup',
         roundId: null,
+        entrySeq: 0,
         lastMessage: null,
       }
     }
@@ -255,16 +290,20 @@ function reducer(state: State, action: Action): State {
           lastMessage: `Precisa de pelo menos ${state.playersPerTeam * 2} jogadores para formar 2 times.`,
         }
       }
-      const teams = formTeams(state.players, state.playersPerTeam)
-      const [sideA, sideB, ...queue] = teams
+      const formed = formTeams(state.players, state.playersPerTeam)
+      const sideA = enterField(formed[0], 1)
+      const sideB = enterField(formed[1], 2)
+      const queue = formed.slice(2)
+      const match = { sideA, sideB }
       return {
         ...state,
-        teams,
-        match: { sideA, sideB },
+        teams: syncTeams(match, queue, formed),
+        match,
         queue,
         phase: 'ready',
         roundId: null,
-        lastMessage: `${teams.length} times sorteados. Quem chegar depois entra na fila.`,
+        entrySeq: 2,
+        lastMessage: `${formed.length} times sorteados. Quem chegar depois entra na fila.`,
       }
     }
 
@@ -274,47 +313,21 @@ function reducer(state: State, action: Action): State {
         ...state,
         phase: 'playing',
         roundId: createId(),
-        lastMessage: 'Jogo rolando! Cronômetro ligado — quem ganhar fica.',
+        lastMessage:
+          'Jogo rolando! Empate: quem jogou menos sai. 3 vitórias: sai (próximo se ganhar a 3ª).',
       }
     }
 
     case 'DECLARE_WINNER': {
       if (!state.match || state.phase !== 'playing') return state
-
       const winner = action.side === 'A' ? state.match.sideA : state.match.sideB
       const loser = action.side === 'A' ? state.match.sideB : state.match.sideA
-
-      return advanceMatch(
-        state,
-        winner,
-        loser,
-        { winnerName: winner.name, loserName: loser.name },
-        `${winner.name} venceu! Sem próximo na fila — adiciona jogadores ou sorteia de novo.`,
-        (nextName) =>
-          `${winner.name} ficou! ${loser.name} saiu · ${nextName} subiu. Cronômetro reiniciado.`,
-      )
+      return applyRotation(state, resolveWin(winner, loser))
     }
 
     case 'DECLARE_DRAW': {
       if (!state.match || state.phase !== 'playing') return state
-
-      // On a draw, Team A leaves first; Team B stays; next challenger comes up.
-      const leaving = state.match.sideA
-      const staying = state.match.sideB
-
-      return advanceMatch(
-        state,
-        staying,
-        leaving,
-        {
-          winnerName: 'Empate',
-          loserName: `${leaving.name} / ${staying.name}`,
-          isDraw: true,
-        },
-        `Empate! ${leaving.name} sairia primeiro, mas não há time completo/formado na fila.`,
-        (nextName) =>
-          `Empate! ${leaving.name} saiu primeiro · ${staying.name} ficou · ${nextName} subiu.`,
-      )
+      return applyRotation(state, resolveDraw(state.match.sideA, state.match.sideB))
     }
 
     case 'RESET_MATCH': {
@@ -325,6 +338,7 @@ function reducer(state: State, action: Action): State {
         queue: [],
         phase: 'setup',
         roundId: null,
+        entrySeq: 0,
         lastMessage: 'Times limpos. Pode sortear de novo.',
       }
     }
@@ -385,6 +399,11 @@ export function usePelada() {
     dispatch({ type: 'FULL_RESET' })
   }, [])
 
+  const drawPreview =
+    state.match && state.phase === 'playing'
+      ? pickDrawLeaving(state.match.sideA, state.match.sideB)
+      : null
+
   return {
     ...state,
     addPlayer,
@@ -399,5 +418,6 @@ export function usePelada() {
     fullReset,
     canDraw: canDrawTeams(state.players.length, state.playersPerTeam),
     drawn: state.phase === 'ready' || state.phase === 'playing',
+    drawPreview,
   }
 }

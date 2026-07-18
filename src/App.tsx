@@ -110,6 +110,7 @@ export default function App() {
             onWinner={pelada.declareWinner}
             onDraw={pelada.declareDraw}
             onRedraw={pelada.drawTeams}
+            drawPreview={pelada.drawPreview}
           />
         ) : null}
 
@@ -117,7 +118,10 @@ export default function App() {
       </main>
 
       <footer className="footer">
-        <p>Vencedor fica · perdedor vai pro fim da fila · próximo sobe · {pelada.matchDurationMinutes} min por jogo.</p>
+        <p>
+          Vencedor fica · empate sai quem jogou menos · 3 vitórias sai (próximo se ganhar a
+          3ª) · {pelada.matchDurationMinutes} min por jogo.
+        </p>
       </footer>
     </div>
   )

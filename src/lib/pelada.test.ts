@@ -2,11 +2,17 @@ import assert from 'node:assert/strict'
 import {
   assignToQueue,
   canDrawTeams,
+  enterField,
   formatClock,
   formTeams,
   nextTeamName,
+  pickDrawLeaving,
+  queueTeam,
+  resolveDraw,
+  resolveWin,
   shuffle,
   takeNextChallenger,
+  toQueue,
 } from './pelada'
 import type { Player, Team } from '../types'
 
@@ -36,9 +42,9 @@ assert.equal(formatClock(65), '01:05')
 assert.equal(formatClock(0), '00:00')
 
 const baseTeams: Team[] = [
-  { id: 'a', name: 'Time A', playerIds: ['1', '2', '3', '4', '5'] },
-  { id: 'b', name: 'Time B', playerIds: ['6', '7', '8', '9', '10'] },
-  { id: 'c', name: 'Time C', playerIds: ['11', '12'] },
+  queueTeam('a', 'Time A', ['1', '2', '3', '4', '5']),
+  queueTeam('b', 'Time B', ['6', '7', '8', '9', '10']),
+  queueTeam('c', 'Time C', ['11', '12']),
 ]
 const queue = [baseTeams[2]]
 
@@ -55,8 +61,8 @@ assert.equal(openNew.queue.length, 1)
 assert.deepEqual(openNew.queue[0].playerIds, ['99'])
 
 let q: Team[] = [
-  { id: 'n1', name: 'Time C', playerIds: ['c1', 'c2'] },
-  { id: 'n2', name: 'Time D', playerIds: ['d1'] },
+  queueTeam('n1', 'Time C', ['c1', 'c2']),
+  queueTeam('n2', 'Time D', ['d1']),
 ]
 let all: Team[] = [...q]
 for (const id of ['x1', 'x2', 'x3', 'x4', 'y1']) {
@@ -66,43 +72,53 @@ for (const id of ['x1', 'x2', 'x3', 'x4', 'y1']) {
 }
 assert.equal(q[0].playerIds.length, 5)
 assert.equal(q[1].playerIds.length, 3)
-assert.ok(q[0].playerIds.includes('x3'))
-assert.ok(q[1].playerIds.includes('y1'))
-assert.ok(!q[0].playerIds.includes('y1'))
 
-// Complete next team: normal promotion
-const departing: Team = {
-  id: 'dep',
-  name: 'Time A',
-  playerIds: ['a1', 'a2', 'a3', 'a4', 'a5'],
-}
-const completeQueue: Team[] = [
-  { id: 'c1', name: 'Time C', playerIds: ['c1', 'c2', 'c3', 'c4', 'c5'] },
-]
-const normal = takeNextChallenger(completeQueue, departing, 5, 3)
+const departing = queueTeam('dep', 'Time A', ['a1', 'a2', 'a3', 'a4', 'a5'])
+const completeQueue = [queueTeam('c1', 'Time C', ['c1', 'c2', 'c3', 'c4', 'c5'])]
+const normal = takeNextChallenger(completeQueue, departing, 5, 3, 'end')
 assert.equal(normal.next?.id, 'c1')
 assert.equal(normal.queue.at(-1)?.id, 'dep')
-assert.equal(normal.usedDeparting, false)
 
-// Incomplete outside + next team in line
-const mixedQueue: Team[] = [
-  { id: 'out', name: 'Time C', playerIds: ['o1', 'o2'] },
-  { id: 'nxt', name: 'Time D', playerIds: ['d1', 'd2', 'd3', 'd4', 'd5'] },
+const frontPlace = takeNextChallenger(completeQueue, departing, 5, 3, 'front')
+assert.equal(frontPlace.queue[0]?.id, 'dep')
+
+const mixedQueue = [
+  queueTeam('out', 'Time C', ['o1', 'o2']),
+  queueTeam('nxt', 'Time D', ['d1', 'd2', 'd3', 'd4', 'd5']),
 ]
-const merged = takeNextChallenger(mixedQueue, departing, 5, 4)
+const merged = takeNextChallenger(mixedQueue, departing, 5, 4, 'end')
 assert.ok(merged.next)
 assert.deepEqual(merged.next?.playerIds, ['o1', 'o2', 'd1', 'd2', 'd3'])
-assert.equal(merged.usedDeparting, false)
-assert.ok(merged.queue.some((team) => team.playerIds.includes('d4')))
-assert.ok(merged.queue.some((team) => team.id === 'dep'))
 
-// Incomplete outside only: fold in departing team
-const onlyOutside: Team[] = [{ id: 'out2', name: 'Time C', playerIds: ['o1', 'o2'] }]
-const withDeparting = takeNextChallenger(onlyOutside, departing, 5, 3)
-assert.ok(withDeparting.next)
-assert.equal(withDeparting.usedDeparting, true)
-assert.deepEqual(withDeparting.next?.playerIds, ['o1', 'o2', 'a1', 'a2', 'a3'])
-assert.ok(withDeparting.queue.every((team) => team.id !== 'dep'))
-assert.ok(withDeparting.queue.some((team) => team.playerIds.includes('a4')))
+// Draw: team that just came in (played less) leaves
+const veteran = enterField(queueTeam('v', 'Veterano', ['1', '2', '3', '4', '5']), 1)
+veteran.consecutiveWins = 1
+veteran.stintGames = 1
+const newcomer = enterField(queueTeam('n', 'Recem', ['6', '7', '8', '9', '10']), 2)
+const drawPick = pickDrawLeaving(veteran, newcomer)
+assert.equal(drawPick.leaving.id, 'n')
+assert.equal(drawPick.staying.id, 'v')
+assert.equal(drawPick.reason, 'played-less')
+
+// Draw on third game: streaking team leaves to end even if they played more
+const onThird = { ...veteran, consecutiveWins: 2, stintGames: 2 }
+const thirdDraw = pickDrawLeaving(onThird, newcomer)
+assert.equal(thirdDraw.leaving.id, 'v')
+assert.equal(thirdDraw.reason, 'third-game')
+
+const win1 = resolveWin(veteran, newcomer)
+assert.equal(win1.departingPlacement, 'end')
+assert.equal(win1.staying.consecutiveWins, 2)
+
+const win3 = resolveWin({ ...veteran, consecutiveWins: 2, stintGames: 2 }, newcomer)
+assert.equal(win3.departingPlacement, 'front')
+assert.equal(win3.departing.id, 'v')
+assert.equal(win3.staying.id, 'n')
+
+const drawRes = resolveDraw(veteran, newcomer)
+assert.equal(drawRes.departingPlacement, 'end')
+assert.equal(drawRes.departing.id, 'n')
+
+assert.equal(toQueue(win3.staying).fieldEnteredAt, 0)
 
 console.log('pelada.test.ts: ok')

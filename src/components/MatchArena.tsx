@@ -2,6 +2,12 @@ import type { Match, Player, Team } from '../types'
 import { TeamBoard } from './TeamBoard'
 import { MatchTimer } from './MatchTimer'
 
+type DrawPreview = {
+  leaving: Team
+  staying: Team
+  reason: 'third-game' | 'played-less' | 'came-in-later'
+}
+
 type Props = {
   match: Match
   queue: Team[]
@@ -9,6 +15,7 @@ type Props = {
   phase: 'ready' | 'playing'
   roundId: string | null
   matchDurationMinutes: number
+  drawPreview: DrawPreview | null
   onDurationChange: (minutes: number) => void
   onStart: () => void
   onWinner: (side: 'A' | 'B') => void
@@ -23,19 +30,26 @@ export function MatchArena({
   phase,
   roundId,
   matchDurationMinutes,
+  drawPreview,
   onDurationChange,
   onStart,
   onWinner,
   onDraw,
   onRedraw,
 }: Props) {
+  const drawHint = drawPreview
+    ? drawPreview.reason === 'third-game'
+      ? `${drawPreview.leaving.name} no 3º jogo — sai pro fim`
+      : `${drawPreview.leaving.name} jogou menos — sai no empate`
+    : null
+
   return (
     <section className="arena" aria-labelledby="arena-title">
       <div className="panel-head">
         <h2 id="arena-title">{phase === 'playing' ? 'Em campo' : 'Times sorteados'}</h2>
         <p>
           {phase === 'playing'
-            ? 'Marca o resultado. No empate, o Time A sai primeiro e o próximo sobe.'
+            ? 'Empate: sai quem jogou menos. 3 vitórias seguidas: o time sai (próximo se ganhar a 3ª; fim da fila se empatar/perder).'
             : 'Confere os times e manda o apito.'}
         </p>
       </div>
@@ -50,11 +64,23 @@ export function MatchArena({
       <div className="pitch">
         <div className="pitch-glow" aria-hidden="true" />
         <div className="pitch-grid">
-          <TeamBoard team={match.sideA} players={players} tone="a" badge="Campo" />
+          <TeamBoard
+            team={match.sideA}
+            players={players}
+            tone="a"
+            badge="Campo"
+            showStreak={phase === 'playing'}
+          />
           <div className="vs" aria-hidden="true">
             <span>VS</span>
           </div>
-          <TeamBoard team={match.sideB} players={players} tone="b" badge="Campo" />
+          <TeamBoard
+            team={match.sideB}
+            players={players}
+            tone="b"
+            badge="Campo"
+            showStreak={phase === 'playing'}
+          />
         </div>
 
         {phase === 'ready' ? (
@@ -75,6 +101,7 @@ export function MatchArena({
                 onClick={() => onWinner('A')}
               >
                 {match.sideA.name} ganhou
+                {match.sideA.consecutiveWins === 2 ? ' (3ª → sai)' : ''}
               </button>
               <button
                 type="button"
@@ -82,11 +109,14 @@ export function MatchArena({
                 onClick={() => onWinner('B')}
               >
                 {match.sideB.name} ganhou
+                {match.sideB.consecutiveWins === 2 ? ' (3ª → sai)' : ''}
               </button>
             </div>
             <button type="button" className="btn btn-draw" onClick={onDraw}>
-              Empate — {match.sideA.name} sai primeiro
+              Empate
+              {drawPreview ? ` — ${drawPreview.leaving.name} sai` : ''}
             </button>
+            {drawHint ? <p className="hint">{drawHint}</p> : null}
           </div>
         )}
       </div>
@@ -95,8 +125,8 @@ export function MatchArena({
         <div className="panel-head compact">
           <h3>Fila</h3>
           <p>
-            Sem time completo do lado de fora, os de fora somam com o próximo time da fila
-            (ou com quem estiver saindo) pra subir.
+            O 1º da fila é o próximo. Quem faz 3 vitórias e ganha a terceira volta pra cá na
+            frente.
           </p>
         </div>
         {queue.length === 0 ? (

@@ -391,6 +391,15 @@
   color: var(--mist);
 }
 
+.streak {
+  margin: 0 0 0.45rem;
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
 .team-board ul {
   list-style: none;
   margin: 0;
