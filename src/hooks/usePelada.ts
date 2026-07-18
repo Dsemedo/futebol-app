@@ -43,6 +43,7 @@ type Action =
   | { type: 'DECLARE_DRAW' }
   | { type: 'RESET_MATCH' }
   | { type: 'FULL_RESET' }
+  | { type: 'HYDRATE'; payload: import('../lib/storage').PersistedPeladaState }
 
 const emptyState: State = {
   players: [],
@@ -449,6 +450,25 @@ function reducer(state: State, action: Action): State {
       }
     }
 
+    case 'HYDRATE': {
+      const payload = action.payload
+      const playing = payload.phase === 'playing' && payload.match
+      return {
+        ...emptyState,
+        players: payload.players ?? [],
+        playersPerTeam: payload.playersPerTeam ?? 5,
+        matchDurationMinutes: payload.matchDurationMinutes ?? DEFAULT_MATCH_MINUTES,
+        teams: payload.teams ?? [],
+        match: payload.match ?? null,
+        queue: payload.queue ?? [],
+        phase: payload.phase ?? 'setup',
+        history: payload.history ?? [],
+        entrySeq: payload.entrySeq ?? 0,
+        roundId: playing ? state.roundId || createId() : null,
+        lastMessage: state.lastMessage,
+      }
+    }
+
     default:
       return state
   }
@@ -521,6 +541,22 @@ export function usePelada() {
     dispatch({ type: 'FULL_RESET' })
   }, [])
 
+  const hydrate = useCallback((payload: import('../lib/storage').PersistedPeladaState) => {
+    dispatch({ type: 'HYDRATE', payload })
+  }, [])
+
+  const snapshot = {
+    players: state.players,
+    playersPerTeam: state.playersPerTeam,
+    matchDurationMinutes: state.matchDurationMinutes,
+    teams: state.teams,
+    match: state.match,
+    queue: state.queue,
+    phase: state.phase,
+    history: state.history,
+    entrySeq: state.entrySeq,
+  }
+
   const drawPreview =
     state.match && state.phase === 'playing'
       ? pickDrawLeaving(state.match.sideA, state.match.sideB)
@@ -528,6 +564,7 @@ export function usePelada() {
 
   return {
     ...state,
+    snapshot,
     addPlayer,
     removePlayer,
     setPlayersPerTeam,
@@ -538,6 +575,7 @@ export function usePelada() {
     declareDraw,
     resetMatch,
     fullReset,
+    hydrate,
     canDraw: canDrawTeams(state.players.length, state.playersPerTeam),
     drawn: state.phase === 'ready' || state.phase === 'playing',
     drawPreview,

@@ -1,11 +1,29 @@
+import { useCallback, useRef, useState } from 'react'
 import { Participants } from './components/Participants'
 import { MatchArena } from './components/MatchArena'
 import { HistoryStrip } from './components/HistoryStrip'
+import { AccountShare } from './components/AccountShare'
 import { usePelada } from './hooks/usePelada'
+import { useRachaSync } from './hooks/useRachaSync'
+import { getUser } from './lib/session'
+import type { PersistedPeladaState } from './lib/storage'
 import './App.css'
 
 export default function App() {
   const pelada = usePelada()
+  const [loggedIn, setLoggedIn] = useState(() => Boolean(getUser()))
+  const hydrateRef = useRef(pelada.hydrate)
+  hydrateRef.current = pelada.hydrate
+  const onRemoteState = useCallback((state: PersistedPeladaState) => {
+    hydrateRef.current(state)
+  }, [])
+
+  const sync = useRachaSync({
+    snapshot: pelada.snapshot,
+    onRemoteState,
+    loggedIn,
+  })
+
   const inMatch = pelada.phase === 'ready' || pelada.phase === 'playing'
   const fieldPlayerIds = new Set(
     pelada.match
@@ -26,9 +44,15 @@ export default function App() {
         <p className="brand">Pelada</p>
         <h1>Organiza o racha sem briga de time.</h1>
         <p className="lede">
-          Lista o pessoal, sorteia os times, cronometra a partida e sobe o próximo
-          automático quando alguém ganha.
+          Crie conta, compartilhe o racha e organize times, tempo e resultados com a
+          galera no mesmo link.
         </p>
+        {sync.code ? (
+          <p className="live-pill">
+            Ao vivo · {sync.code}
+            {sync.peers > 0 ? ` · ${sync.peers} online` : ''}
+          </p>
+        ) : null}
       </header>
 
       {pelada.lastMessage ? (
@@ -38,6 +62,8 @@ export default function App() {
       ) : null}
 
       <main className="layout">
+        <AccountShare sync={sync} onAuthChange={setLoggedIn} />
+
         <Participants
           players={pelada.players}
           playersPerTeam={pelada.playersPerTeam}
@@ -94,7 +120,9 @@ export default function App() {
                 Zerar tudo
               </button>
               <p className="hint">
-                Os nomes ficam salvos neste celular. Só apagam com “Zerar tudo”.
+                {sync.code
+                  ? 'Este racha está sincronizado no link compartilhado.'
+                  : 'Os nomes ficam salvos neste celular. Só apagam com “Zerar tudo”.'}
               </p>
             </div>
           </div>
