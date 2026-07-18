@@ -32,3 +32,12 @@ export type HistoryEntry = {
 }
 
 export type DepartingPlacement = 'end' | 'front'
+
+/** Temporary sub: on the field now, but still belongs to a queue team. */
+export type FieldLoan = {
+  playerId: string
+  homeTeamId: string
+}
+
+export type FieldExitDestination = 'queue' | 'leave'
+export type FieldEnterMode = 'transfer' | 'loan'

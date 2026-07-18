@@ -44,6 +44,7 @@ export function RachaScreen({
   const fieldVacancy = Boolean(
     pelada.match && hasFieldVacancy(pelada.match, pelada.playersPerTeam),
   )
+  const loanPlayerIds = new Set(pelada.loans.map((loan) => loan.playerId))
 
   const onTimerStatusChange = useCallback((status: TimerStatus) => {
     setTimerStatus(status)
@@ -99,6 +100,7 @@ export function RachaScreen({
           readOnly={!canEdit}
           canSubstitute={canSubstitute}
           hasFieldVacancy={fieldVacancy}
+          loanPlayerIds={loanPlayerIds}
           onAdd={pelada.addPlayer}
           onRemove={pelada.removePlayer}
           onRemoveFieldPlayer={pelada.removeFieldPlayer}

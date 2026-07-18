@@ -1,5 +1,14 @@
 import { useReducer, useCallback, useEffect } from 'react'
-import type { HistoryEntry, Match, PeladaPhase, Player, Team } from '../types'
+import type {
+  FieldEnterMode,
+  FieldExitDestination,
+  FieldLoan,
+  HistoryEntry,
+  Match,
+  PeladaPhase,
+  Player,
+  Team,
+} from '../types'
 import {
   DEFAULT_MATCH_MINUTES,
   MAX_MATCH_MINUTES,
@@ -14,6 +23,7 @@ import {
   resolveDraw,
   resolveDrawTeams,
   resolveWin,
+  returnFieldLoans,
   takeNextChallenger,
   type RoundResolution,
 } from '../lib/pelada'
@@ -33,13 +43,14 @@ type State = {
   entrySeq: number
   /** Prefer filling this side after a mid-game removal. */
   openFieldSide: 'A' | 'B' | null
+  loans: FieldLoan[]
 }
 
 type Action =
   | { type: 'ADD_PLAYER'; name: string }
   | { type: 'REMOVE_PLAYER'; id: string }
-  | { type: 'REMOVE_FIELD_PLAYER'; id: string }
-  | { type: 'ENTER_FIELD_SLOT'; id: string }
+  | { type: 'REMOVE_FIELD_PLAYER'; id: string; destination: FieldExitDestination }
+  | { type: 'ENTER_FIELD_SLOT'; id: string; mode: FieldEnterMode }
   | { type: 'SET_PLAYERS_PER_TEAM'; value: number }
   | { type: 'SET_MATCH_DURATION'; minutes: number }
   | { type: 'DRAW_TEAMS' }
@@ -63,6 +74,7 @@ const emptyState: State = {
   roundId: null,
   entrySeq: 0,
   openFieldSide: null,
+  loans: [],
 }
 
 function createInitialState(): State {
@@ -80,6 +92,7 @@ function createInitialState(): State {
     // Don't toast on the home screen — players show only inside a racha.
     lastMessage: null,
     openFieldSide: null,
+    loans: saved.loans ?? [],
   }
 }
 
@@ -337,8 +350,12 @@ function reducer(state: State, action: Action): State {
           players: state.players,
           match: state.match,
           queue: state.queue,
+          teams: state.teams,
+          playersPerTeam: state.playersPerTeam,
+          loans: state.loans,
         },
         action.id,
+        action.destination,
       )
       if (!result.ok) {
         return { ...state, lastMessage: result.reason }
@@ -349,8 +366,12 @@ function reducer(state: State, action: Action): State {
         match: result.match,
         queue: result.queue,
         teams: result.teams,
+        loans: result.loans,
         openFieldSide: result.side,
-        lastMessage: `${result.outName} saiu da lista. Escolhe quem de fora entra no lugar.`,
+        lastMessage:
+          result.destination === 'leave'
+            ? `${result.outName} saiu do racha. Escolhe quem de fora entra.`
+            : `${result.outName} foi pra fila de fora. Escolhe quem entra no lugar.`,
       }
     }
 
@@ -367,8 +388,10 @@ function reducer(state: State, action: Action): State {
           match: state.match,
           queue: state.queue,
           playersPerTeam: state.playersPerTeam,
+          loans: state.loans,
         },
         action.id,
+        action.mode,
         state.openFieldSide ?? undefined,
       )
       if (!result.ok) {
@@ -383,8 +406,12 @@ function reducer(state: State, action: Action): State {
         match: result.match,
         queue: result.queue,
         teams: result.teams,
+        loans: result.loans,
         openFieldSide: stillOpen ? state.openFieldSide : null,
-        lastMessage: `${result.inName} entrou no ${result.teamName}.`,
+        lastMessage:
+          result.mode === 'loan'
+            ? `${result.inName} entrou só neste jogo no ${result.teamName} (continua no time de fora).`
+            : `${result.inName} entrou no ${result.teamName} e saiu do time de fora.`,
       }
     }
 
@@ -450,6 +477,7 @@ function reducer(state: State, action: Action): State {
         roundId: null,
         entrySeq: 2,
         openFieldSide: null,
+        loans: [],
         lastMessage:
           waiting > 0
             ? `Sorteio entre os primeiros ${needed}. ${waiting} já na fila por ordem de chegada.`
@@ -464,6 +492,7 @@ function reducer(state: State, action: Action): State {
         phase: 'playing',
         roundId: createId(),
         openFieldSide: null,
+        loans: [],
         lastMessage:
           'Jogo rolando! No empate, você escolhe qual time fica como próximo na fila.',
       }
@@ -471,19 +500,36 @@ function reducer(state: State, action: Action): State {
 
     case 'DECLARE_WINNER': {
       if (!state.match || state.phase !== 'playing') return state
-      const winner = action.side === 'A' ? state.match.sideA : state.match.sideB
-      const loser = action.side === 'A' ? state.match.sideB : state.match.sideA
-      return { ...applyRotation(state, resolveWin(winner, loser)), openFieldSide: null }
+      const cleaned = returnFieldLoans(state.match, state.queue, state.loans)
+      const base: State = {
+        ...state,
+        match: cleaned.match,
+        queue: cleaned.queue,
+        loans: cleaned.loans,
+        teams: syncTeams(cleaned.match, cleaned.queue, state.teams),
+      }
+      const winner = action.side === 'A' ? base.match!.sideA : base.match!.sideB
+      const loser = action.side === 'A' ? base.match!.sideB : base.match!.sideA
+      return { ...applyRotation(base, resolveWin(winner, loser)), openFieldSide: null, loans: [] }
     }
 
     case 'DECLARE_DRAW': {
       if (!state.match || state.phase !== 'playing') return state
+      const cleaned = returnFieldLoans(state.match, state.queue, state.loans)
+      const base: State = {
+        ...state,
+        match: cleaned.match,
+        queue: cleaned.queue,
+        loans: cleaned.loans,
+        teams: syncTeams(cleaned.match, cleaned.queue, state.teams),
+      }
       return {
         ...applyRotation(
-          state,
-          resolveDraw(state.match.sideA, state.match.sideB, action.nextFirst),
+          base,
+          resolveDraw(base.match!.sideA, base.match!.sideB, action.nextFirst),
         ),
         openFieldSide: null,
+        loans: [],
       }
     }
 
@@ -497,6 +543,7 @@ function reducer(state: State, action: Action): State {
         roundId: null,
         entrySeq: 0,
         openFieldSide: null,
+        loans: [],
         lastMessage: 'Times limpos. Pode sortear de novo.',
       }
     }
@@ -540,6 +587,8 @@ function reducer(state: State, action: Action): State {
         phase: payload.phase ?? 'setup',
         history: payload.history ?? [],
         entrySeq: payload.entrySeq ?? 0,
+        loans: payload.loans ?? [],
+        openFieldSide: null,
         roundId: playing
           ? matchChanged
             ? createId()
@@ -568,6 +617,7 @@ export function usePelada() {
       phase: state.phase,
       history: state.history,
       entrySeq: state.entrySeq,
+      loans: state.loans,
     })
   }, [
     state.players,
@@ -579,6 +629,7 @@ export function usePelada() {
     state.phase,
     state.history,
     state.entrySeq,
+    state.loans,
   ])
 
   const addPlayer = useCallback((name: string) => {
@@ -589,12 +640,15 @@ export function usePelada() {
     dispatch({ type: 'REMOVE_PLAYER', id })
   }, [])
 
-  const removeFieldPlayer = useCallback((id: string) => {
-    dispatch({ type: 'REMOVE_FIELD_PLAYER', id })
-  }, [])
+  const removeFieldPlayer = useCallback(
+    (id: string, destination: FieldExitDestination) => {
+      dispatch({ type: 'REMOVE_FIELD_PLAYER', id, destination })
+    },
+    [],
+  )
 
-  const enterFieldSlotPlayer = useCallback((id: string) => {
-    dispatch({ type: 'ENTER_FIELD_SLOT', id })
+  const enterFieldSlotPlayer = useCallback((id: string, mode: FieldEnterMode) => {
+    dispatch({ type: 'ENTER_FIELD_SLOT', id, mode })
   }, [])
 
   const setPlayersPerTeam = useCallback((value: number) => {
@@ -643,6 +697,7 @@ export function usePelada() {
     phase: state.phase,
     history: state.history,
     entrySeq: state.entrySeq,
+    loans: state.loans,
   }
 
   return {

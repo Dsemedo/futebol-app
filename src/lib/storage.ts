@@ -1,4 +1,11 @@
-import type { HistoryEntry, Match, PeladaPhase, Player, Team } from '../types'
+import type {
+  FieldLoan,
+  HistoryEntry,
+  Match,
+  PeladaPhase,
+  Player,
+  Team,
+} from '../types'
 import { DEFAULT_MATCH_MINUTES } from './pelada'
 
 const STORAGE_KEY = 'pelada-state-v1'
@@ -13,6 +20,7 @@ export type PersistedPeladaState = {
   phase: PeladaPhase
   history: HistoryEntry[]
   entrySeq: number
+  loans?: FieldLoan[]
 }
 
 function isTeam(value: unknown): value is Team {
@@ -89,6 +97,17 @@ export function loadPeladaState(): PersistedPeladaState | null {
       phase: match || phase === 'setup' ? phase : 'setup',
       history: Array.isArray(parsed.history) ? parsed.history.slice(0, 12) : [],
       entrySeq: typeof parsed.entrySeq === 'number' ? parsed.entrySeq : 0,
+      loans: Array.isArray(parsed.loans)
+        ? parsed.loans.filter(
+            (loan): loan is FieldLoan =>
+              Boolean(
+                loan &&
+                  typeof loan === 'object' &&
+                  typeof (loan as FieldLoan).playerId === 'string' &&
+                  typeof (loan as FieldLoan).homeTeamId === 'string',
+              ),
+          )
+        : [],
     }
   } catch {
     return null
@@ -107,6 +126,7 @@ export function savePeladaState(state: PersistedPeladaState): void {
       phase: state.phase,
       history: state.history,
       entrySeq: state.entrySeq,
+      loans: state.loans ?? [],
     }
     localStorage.setItem(STORAGE_KEY, JSON.stringify(payload))
   } catch {

@@ -1,4 +1,12 @@
-import type { DepartingPlacement, Match, Player, Team } from '../types'
+import type {
+  DepartingPlacement,
+  FieldEnterMode,
+  FieldExitDestination,
+  FieldLoan,
+  Match,
+  Player,
+  Team,
+} from '../types'
 
 export function createId(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
@@ -536,14 +544,56 @@ export function resolveDraw(
   }
 }
 
-/** Remove someone from the field and from today's list — leaves an open slot on their team. */
+/** Strip temporary subs off the field; they stay on their home queue team. */
+export function returnFieldLoans(
+  match: Match,
+  queue: Team[],
+  loans: FieldLoan[],
+): { match: Match; queue: Team[]; loans: FieldLoan[] } {
+  if (loans.length === 0) return { match, queue, loans }
+
+  const loanIds = new Set(loans.map((loan) => loan.playerId))
+  const strip = (ids: string[]) => ids.filter((id) => !loanIds.has(id))
+  const nextMatch: Match = {
+    sideA: { ...match.sideA, playerIds: strip(match.sideA.playerIds) },
+    sideB: { ...match.sideB, playerIds: strip(match.sideB.playerIds) },
+  }
+
+  const nextQueue = queue.map((team) => ({
+    ...team,
+    playerIds: [...team.playerIds],
+  }))
+
+  for (const loan of loans) {
+    const home = nextQueue.find((team) => team.id === loan.homeTeamId)
+    if (home) {
+      if (!home.playerIds.includes(loan.playerId)) {
+        home.playerIds.push(loan.playerId)
+      }
+    } else {
+      nextQueue.push(queueTeam(loan.homeTeamId, teamLabel(nextQueue.length + 2), [loan.playerId]))
+    }
+  }
+
+  return { match: nextMatch, queue: nextQueue, loans: [] }
+}
+
+/**
+ * Remove someone from the field.
+ * - queue: temporary — stays in today's list and goes to the outside queue
+ * - leave: leaves the racha for the day
+ */
 export function removeFieldPlayer(
   input: {
     players: Player[]
     match: Match
     queue: Team[]
+    teams: Team[]
+    playersPerTeam: number
+    loans: FieldLoan[]
   },
   outId: string,
+  destination: FieldExitDestination,
 ):
   | {
       ok: true
@@ -551,8 +601,10 @@ export function removeFieldPlayer(
       match: Match
       queue: Team[]
       teams: Team[]
+      loans: FieldLoan[]
       outName: string
       side: 'A' | 'B'
+      destination: FieldExitDestination
     }
   | { ok: false; reason: string } {
   const onA = input.match.sideA.playerIds.includes(outId)
@@ -571,18 +623,65 @@ export function removeFieldPlayer(
     sideA: { ...input.match.sideA, playerIds: strip(input.match.sideA.playerIds) },
     sideB: { ...input.match.sideB, playerIds: strip(input.match.sideB.playerIds) },
   }
-  const players = input.players.filter((player) => player.id !== outId)
-  const queue = input.queue
-  const teams = [match.sideA, match.sideB, ...queue]
+  const loans = input.loans.filter((loan) => loan.playerId !== outId)
+  const wasLoan = input.loans.some((loan) => loan.playerId === outId)
+
+  if (destination === 'leave') {
+    const players = input.players.filter((player) => player.id !== outId)
+    const queue = input.queue
+      .map((team) => ({
+        ...team,
+        playerIds: team.playerIds.filter((id) => id !== outId),
+      }))
+      .filter((team) => team.playerIds.length > 0)
+    const teams = [match.sideA, match.sideB, ...queue]
+    return {
+      ok: true,
+      players,
+      match,
+      queue,
+      teams,
+      loans,
+      outName: outPlayer.name,
+      side: onA ? 'A' : 'B',
+      destination,
+    }
+  }
+
+  // Temporary: back to outside queue (loan already has a home team — don't double-add).
+  if (wasLoan) {
+    const teams = [match.sideA, match.sideB, ...input.queue]
+    return {
+      ok: true,
+      players: input.players,
+      match,
+      queue: input.queue,
+      teams,
+      loans,
+      outName: outPlayer.name,
+      side: onA ? 'A' : 'B',
+      destination,
+    }
+  }
+
+  const assigned = assignToQueue(
+    input.queue,
+    [match.sideA, match.sideB, ...input.queue],
+    outId,
+    input.playersPerTeam,
+  )
+  const teams = [match.sideA, match.sideB, ...assigned.queue]
 
   return {
     ok: true,
-    players,
+    players: input.players,
     match,
-    queue,
+    queue: assigned.queue,
     teams,
+    loans,
     outName: outPlayer.name,
     side: onA ? 'A' : 'B',
+    destination,
   }
 }
 
@@ -607,15 +706,21 @@ export function hasFieldVacancy(match: Match, playersPerTeam: number): boolean {
   return fieldVacancySide(match, playersPerTeam) != null
 }
 
-/** Bench/queue player enters the open field slot (after someone was removed). */
+/**
+ * Bench/queue player enters an open field slot.
+ * - transfer: leaves the outside team and joins the field team
+ * - loan: plays this game only; stays on the outside team for the next one
+ */
 export function enterFieldSlot(
   input: {
     players: Player[]
     match: Match
     queue: Team[]
     playersPerTeam: number
+    loans: FieldLoan[]
   },
   inId: string,
+  mode: FieldEnterMode,
   preferSide?: 'A' | 'B',
 ):
   | {
@@ -624,8 +729,10 @@ export function enterFieldSlot(
       match: Match
       queue: Team[]
       teams: Team[]
+      loans: FieldLoan[]
       inName: string
       teamName: string
+      mode: FieldEnterMode
     }
   | { ok: false; reason: string } {
   const onField = new Set([
@@ -649,6 +756,8 @@ export function enterFieldSlot(
     }
   }
 
+  const homeTeam = input.queue.find((team) => team.playerIds.includes(inId))
+
   const match: Match = {
     sideA:
       side === 'A'
@@ -666,12 +775,28 @@ export function enterFieldSlot(
         : input.match.sideB,
   }
 
-  const queue = input.queue
-    .map((team) => ({
-      ...team,
-      playerIds: team.playerIds.filter((id) => id !== inId),
-    }))
-    .filter((team) => team.playerIds.length > 0)
+  let queue = input.queue
+  let loans = input.loans
+
+  if (mode === 'transfer') {
+    queue = input.queue
+      .map((team) => ({
+        ...team,
+        playerIds: team.playerIds.filter((id) => id !== inId),
+      }))
+      .filter((team) => team.playerIds.length > 0)
+  } else {
+    if (!homeTeam) {
+      return {
+        ok: false,
+        reason: 'Só dá pra “só este jogo” se a pessoa já estiver num time de fora.',
+      }
+    }
+    loans = [
+      ...input.loans.filter((loan) => loan.playerId !== inId),
+      { playerId: inId, homeTeamId: homeTeam.id },
+    ]
+  }
 
   const teams = [match.sideA, match.sideB, ...queue]
   const teamName = side === 'A' ? match.sideA.name : match.sideB.name
@@ -682,8 +807,10 @@ export function enterFieldSlot(
     match,
     queue,
     teams,
+    loans,
     inName: inPlayer.name,
     teamName,
+    mode,
   }
 }
 
