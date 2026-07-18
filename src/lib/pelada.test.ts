@@ -9,6 +9,7 @@ import {
   pickDrawLeaving,
   placeTeamAtFront,
   queueTeam,
+  replaceFieldPlayer,
   resolveDraw,
   resolveDrawTeams,
   resolveWin,
@@ -152,6 +153,29 @@ if (drawOnlyIncomplete.ok) {
     'b4',
   ])
   assert.deepEqual(drawOnlyIncomplete.queue[0].playerIds, ['b5', 'b6'])
+}
+
+// Mid-game substitute: field player out of the list, bench player takes the slot.
+const subPlayers = [
+  { id: 'f1', name: 'Campo1' },
+  { id: 'f2', name: 'Campo2' },
+  { id: 'b1', name: 'Banco1' },
+]
+const subMatch = {
+  sideA: queueTeam('ta', 'Time A', ['f1']),
+  sideB: queueTeam('tb', 'Time B', ['f2']),
+}
+const subQueue = [queueTeam('tc', 'Time C', ['b1'])]
+const subbed = replaceFieldPlayer(
+  { players: subPlayers, match: subMatch, queue: subQueue },
+  'f1',
+  'b1',
+)
+assert.equal(subbed.ok, true)
+if (subbed.ok) {
+  assert.deepEqual(subbed.match.sideA.playerIds, ['b1'])
+  assert.ok(!subbed.players.some((p) => p.id === 'f1'))
+  assert.equal(subbed.queue.length, 0)
 }
 
 console.log('pelada.test.ts: ok')

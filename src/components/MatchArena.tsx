@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Match, Player, Team } from '../types'
+import type { TimerStatus } from '../hooks/useMatchTimer'
 import { TeamBoard } from './TeamBoard'
 import { MatchTimer } from './MatchTimer'
 import { unlockAudio } from '../lib/whistle'
@@ -17,6 +18,7 @@ type Props = {
   onWinner: (side: 'A' | 'B') => void
   onDraw: (nextFirst: 'A' | 'B') => void
   onRedraw: () => void
+  onTimerStatusChange?: (status: TimerStatus) => void
 }
 
 export function MatchArena({
@@ -32,6 +34,7 @@ export function MatchArena({
   onWinner,
   onDraw,
   onRedraw,
+  onTimerStatusChange,
 }: Props) {
   const [pickingNext, setPickingNext] = useState(false)
   const matchKey = `${match.sideA.id}:${match.sideA.playerIds.join(',')}|${match.sideB.id}:${match.sideB.playerIds.join(',')}`
@@ -59,6 +62,7 @@ export function MatchArena({
         playing={phase === 'playing'}
         readOnly={readOnly}
         onDurationChange={onDurationChange}
+        onStatusChange={onTimerStatusChange}
       />
 
       <div className="pitch">

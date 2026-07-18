@@ -1,4 +1,4 @@
-import type { DepartingPlacement, Player, Team } from '../types'
+import type { DepartingPlacement, Match, Player, Team } from '../types'
 
 export function createId(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
@@ -533,6 +533,75 @@ export function resolveDraw(
     emptyMessage: `Empate! Ordem: ${front.name} depois ${end.name}. Ainda faltam jogadores pra formar 2 times.`,
     message: (nextA, nextB) =>
       `Empate! Ordem ${front.name} → ${end.name}. Em campo: ${nextA} × ${nextB}.`,
+  }
+}
+
+/**
+ * During a match: remove `outId` from the racha and put `inId` in their field slot.
+ * `inId` must be off the field (queue / waiting). They are pulled out of any queue team.
+ */
+export function replaceFieldPlayer(
+  input: {
+    players: Player[]
+    match: Match
+    queue: Team[]
+  },
+  outId: string,
+  inId: string,
+):
+  | {
+      ok: true
+      players: Player[]
+      match: Match
+      queue: Team[]
+      teams: Team[]
+      outName: string
+      inName: string
+    }
+  | { ok: false; reason: string } {
+  const onField = new Set([
+    ...input.match.sideA.playerIds,
+    ...input.match.sideB.playerIds,
+  ])
+  if (!onField.has(outId)) {
+    return { ok: false, reason: 'Só dá pra substituir quem está em campo.' }
+  }
+  if (onField.has(inId)) {
+    return { ok: false, reason: 'O substituto precisa estar fora de campo.' }
+  }
+
+  const outPlayer = input.players.find((player) => player.id === outId)
+  const inPlayer = input.players.find((player) => player.id === inId)
+  if (!outPlayer || !inPlayer) {
+    return { ok: false, reason: 'Jogador não encontrado.' }
+  }
+
+  const swapIds = (playerIds: string[]): string[] =>
+    playerIds.map((id) => (id === outId ? inId : id))
+
+  const match: Match = {
+    sideA: { ...input.match.sideA, playerIds: swapIds(input.match.sideA.playerIds) },
+    sideB: { ...input.match.sideB, playerIds: swapIds(input.match.sideB.playerIds) },
+  }
+
+  const queue = input.queue
+    .map((team) => ({
+      ...team,
+      playerIds: team.playerIds.filter((id) => id !== inId && id !== outId),
+    }))
+    .filter((team) => team.playerIds.length > 0)
+
+  const players = input.players.filter((player) => player.id !== outId)
+  const teams = [match.sideA, match.sideB, ...queue]
+
+  return {
+    ok: true,
+    players,
+    match,
+    queue,
+    teams,
+    outName: outPlayer.name,
+    inName: inPlayer.name,
   }
 }
 

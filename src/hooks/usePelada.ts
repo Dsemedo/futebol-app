@@ -9,6 +9,7 @@ import {
   createId,
   enterField,
   formTeams,
+  replaceFieldPlayer,
   resolveDraw,
   resolveDrawTeams,
   resolveWin,
@@ -34,6 +35,7 @@ type State = {
 type Action =
   | { type: 'ADD_PLAYER'; name: string }
   | { type: 'REMOVE_PLAYER'; id: string }
+  | { type: 'REPLACE_FIELD_PLAYER'; outId: string; inId: string }
   | { type: 'SET_PLAYERS_PER_TEAM'; value: number }
   | { type: 'SET_MATCH_DURATION'; minutes: number }
   | { type: 'DRAW_TEAMS' }
@@ -273,7 +275,8 @@ function reducer(state: State, action: Action): State {
       if (onField.has(action.id)) {
         return {
           ...state,
-          lastMessage: 'Não dá pra remover quem já está em campo.',
+          lastMessage:
+            'Quem está em campo só sai com o cronômetro pausado — use Substituir.',
         }
       }
 
@@ -313,6 +316,35 @@ function reducer(state: State, action: Action): State {
         queue,
         teams,
         lastMessage: 'Jogador removido da fila.',
+      }
+    }
+
+    case 'REPLACE_FIELD_PLAYER': {
+      if (state.phase !== 'playing' || !state.match) {
+        return {
+          ...state,
+          lastMessage: 'Só dá pra substituir durante o jogo (cronômetro pausado).',
+        }
+      }
+      const result = replaceFieldPlayer(
+        {
+          players: state.players,
+          match: state.match,
+          queue: state.queue,
+        },
+        action.outId,
+        action.inId,
+      )
+      if (!result.ok) {
+        return { ...state, lastMessage: result.reason }
+      }
+      return {
+        ...state,
+        players: result.players,
+        match: result.match,
+        queue: result.queue,
+        teams: result.teams,
+        lastMessage: `${result.outName} saiu · ${result.inName} entrou no lugar.`,
       }
     }
 
@@ -511,6 +543,10 @@ export function usePelada() {
     dispatch({ type: 'REMOVE_PLAYER', id })
   }, [])
 
+  const replaceFieldPlayerById = useCallback((outId: string, inId: string) => {
+    dispatch({ type: 'REPLACE_FIELD_PLAYER', outId, inId })
+  }, [])
+
   const setPlayersPerTeam = useCallback((value: number) => {
     dispatch({ type: 'SET_PLAYERS_PER_TEAM', value })
   }, [])
@@ -564,6 +600,7 @@ export function usePelada() {
     snapshot,
     addPlayer,
     removePlayer,
+    replaceFieldPlayer: replaceFieldPlayerById,
     setPlayersPerTeam,
     setMatchDuration,
     drawTeams,

@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Participants } from '../components/Participants'
 import { MatchArena } from '../components/MatchArena'
 import { HistoryStrip } from '../components/HistoryStrip'
+import type { TimerStatus } from '../hooks/useMatchTimer'
 import type { usePelada } from '../hooks/usePelada'
 
 type PeladaApi = ReturnType<typeof usePelada>
@@ -28,12 +29,21 @@ export function RachaScreen({
   onBack,
 }: Props) {
   const [copied, setCopied] = useState(false)
+  const [timerStatus, setTimerStatus] = useState<TimerStatus>('idle')
   const inMatch = pelada.phase === 'ready' || pelada.phase === 'playing'
   const fieldPlayerIds = new Set(
     pelada.match
       ? [...pelada.match.sideA.playerIds, ...pelada.match.sideB.playerIds]
       : [],
   )
+  const canSubstitute =
+    canEdit &&
+    pelada.phase === 'playing' &&
+    (timerStatus === 'paused' || timerStatus === 'finished')
+
+  const onTimerStatusChange = useCallback((status: TimerStatus) => {
+    setTimerStatus(status)
+  }, [])
 
   async function copyShare() {
     if (!shareUrl) return
@@ -83,8 +93,10 @@ export function RachaScreen({
           drawn={pelada.drawn}
           fieldPlayerIds={fieldPlayerIds}
           readOnly={!canEdit}
+          canSubstitute={canSubstitute}
           onAdd={pelada.addPlayer}
           onRemove={pelada.removePlayer}
+          onReplaceFieldPlayer={pelada.replaceFieldPlayer}
           onPlayersPerTeam={pelada.setPlayersPerTeam}
         />
 
@@ -163,6 +175,7 @@ export function RachaScreen({
             onWinner={pelada.declareWinner}
             onDraw={pelada.declareDraw}
             onRedraw={pelada.drawTeams}
+            onTimerStatusChange={onTimerStatusChange}
           />
         ) : null}
 

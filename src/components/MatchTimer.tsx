@@ -1,11 +1,11 @@
-import { memo } from 'react'
+import { memo, useEffect } from 'react'
 import {
   DEFAULT_MATCH_MINUTES,
   MAX_MATCH_MINUTES,
   MIN_MATCH_MINUTES,
   formatClock,
 } from '../lib/pelada'
-import { useMatchTimer } from '../hooks/useMatchTimer'
+import { useMatchTimer, type TimerStatus } from '../hooks/useMatchTimer'
 import { playWhistle, unlockAudio } from '../lib/whistle'
 
 type Props = {
@@ -14,6 +14,7 @@ type Props = {
   playing: boolean
   readOnly?: boolean
   onDurationChange: (minutes: number) => void
+  onStatusChange?: (status: TimerStatus) => void
 }
 
 export const MatchTimer = memo(function MatchTimer({
@@ -22,12 +23,17 @@ export const MatchTimer = memo(function MatchTimer({
   playing,
   readOnly = false,
   onDurationChange,
+  onStatusChange,
 }: Props) {
   const timer = useMatchTimer({
     durationMinutes,
     roundId,
     enabled: playing,
   })
+
+  useEffect(() => {
+    onStatusChange?.(timer.status)
+  }, [timer.status, onStatusChange])
 
   const urgent = timer.remainingSeconds <= 30
   const finished = timer.status === 'finished'
@@ -41,7 +47,7 @@ export const MatchTimer = memo(function MatchTimer({
             ? finished
               ? 'Tempo esgotado — marca o vencedor'
               : timer.status === 'paused'
-                ? 'Pausado'
+                ? 'Pausado — pode substituir quem está em campo'
                 : 'Partida em andamento'
             : readOnly
               ? 'Aguardando o organizador começar'
