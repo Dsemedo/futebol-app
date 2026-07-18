@@ -79,22 +79,19 @@ assert.equal(drawPick.lessPlayed.id, 'n')
 assert.equal(drawPick.other.id, 'v')
 assert.equal(drawPick.bothLeave, true)
 
-const drawRes = resolveDraw(veteran, newcomer)
+// Manual empate: organizer picks who is next in the queue.
+const drawRes = resolveDraw(veteran, newcomer, 'A')
 assert.equal(drawRes.kind, 'double-rotate')
 if (drawRes.kind === 'double-rotate') {
-  assert.equal(drawRes.frontDeparting.id, 'n')
-  assert.equal(drawRes.endDeparting.id, 'v')
+  assert.equal(drawRes.frontDeparting.id, 'v')
+  assert.equal(drawRes.endDeparting.id, 'n')
 }
 
-// First game for both (no prior win): only who played less leaves to the front
-const freshA = enterField(queueTeam('fa', 'A', ['1', '2', '3', '4', '5']), 1)
-const freshB = enterField(queueTeam('fb', 'B', ['6', '7', '8', '9', '10']), 2)
-const firstDraw = resolveDraw(freshA, freshB)
-assert.equal(firstDraw.kind, 'rotate')
-if (firstDraw.kind === 'rotate') {
-  assert.equal(firstDraw.departingPlacement, 'front')
-  assert.equal(firstDraw.departing.id, 'fb')
-  assert.equal(firstDraw.staying.id, 'fa')
+const drawResB = resolveDraw(veteran, newcomer, 'B')
+assert.equal(drawResB.kind, 'double-rotate')
+if (drawResB.kind === 'double-rotate') {
+  assert.equal(drawResB.frontDeparting.id, 'n')
+  assert.equal(drawResB.endDeparting.id, 'v')
 }
 
 const win3 = resolveWin({ ...veteran, consecutiveWins: 2, stintGames: 2 }, newcomer)

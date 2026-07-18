@@ -9,7 +9,6 @@ import {
   createId,
   enterField,
   formTeams,
-  pickDrawLeaving,
   pullChallenger,
   resolveDraw,
   resolveWin,
@@ -40,7 +39,7 @@ type Action =
   | { type: 'DRAW_TEAMS' }
   | { type: 'START_MATCH' }
   | { type: 'DECLARE_WINNER'; side: 'A' | 'B' }
-  | { type: 'DECLARE_DRAW' }
+  | { type: 'DECLARE_DRAW'; nextFirst: 'A' | 'B' }
   | { type: 'RESET_MATCH' }
   | { type: 'FULL_RESET' }
   | { type: 'HYDRATE'; payload: import('../lib/storage').PersistedPeladaState }
@@ -421,7 +420,7 @@ function reducer(state: State, action: Action): State {
         phase: 'playing',
         roundId: createId(),
         lastMessage:
-          'Jogo rolando! Empate: quem jogou menos vira o próximo; quem já tinha ganhado vai pro fim.',
+          'Jogo rolando! No empate, você escolhe qual time fica como próximo na fila.',
       }
     }
 
@@ -434,7 +433,10 @@ function reducer(state: State, action: Action): State {
 
     case 'DECLARE_DRAW': {
       if (!state.match || state.phase !== 'playing') return state
-      return applyRotation(state, resolveDraw(state.match.sideA, state.match.sideB))
+      return applyRotation(
+        state,
+        resolveDraw(state.match.sideA, state.match.sideB, action.nextFirst),
+      )
     }
 
     case 'RESET_MATCH': {
@@ -549,8 +551,8 @@ export function usePelada() {
     dispatch({ type: 'DECLARE_WINNER', side })
   }, [])
 
-  const declareDraw = useCallback(() => {
-    dispatch({ type: 'DECLARE_DRAW' })
+  const declareDraw = useCallback((nextFirst: 'A' | 'B') => {
+    dispatch({ type: 'DECLARE_DRAW', nextFirst })
   }, [])
 
   const resetMatch = useCallback(() => {
@@ -577,11 +579,6 @@ export function usePelada() {
     entrySeq: state.entrySeq,
   }
 
-  const drawPreview =
-    state.match && state.phase === 'playing'
-      ? pickDrawLeaving(state.match.sideA, state.match.sideB)
-      : null
-
   return {
     ...state,
     snapshot,
@@ -598,6 +595,5 @@ export function usePelada() {
     hydrate,
     canDraw: canDrawTeams(state.players.length, state.playersPerTeam),
     drawn: state.phase === 'ready' || state.phase === 'playing',
-    drawPreview,
   }
 }

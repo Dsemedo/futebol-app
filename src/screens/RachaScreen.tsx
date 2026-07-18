@@ -157,7 +157,6 @@ export function RachaScreen({
             phase={pelada.phase}
             roundId={pelada.roundId}
             matchDurationMinutes={pelada.matchDurationMinutes}
-            drawPreview={pelada.drawPreview}
             readOnly={!canEdit}
             onDurationChange={pelada.setMatchDuration}
             onStart={pelada.startMatch}

@@ -1,13 +1,8 @@
+import { useState } from 'react'
 import type { Match, Player, Team } from '../types'
 import { TeamBoard } from './TeamBoard'
 import { MatchTimer } from './MatchTimer'
 import { unlockAudio } from '../lib/whistle'
-
-type DrawPreview = {
-  lessPlayed: Team
-  other: Team
-  bothLeave: boolean
-}
 
 type Props = {
   match: Match
@@ -16,12 +11,11 @@ type Props = {
   phase: 'ready' | 'playing'
   roundId: string | null
   matchDurationMinutes: number
-  drawPreview: DrawPreview | null
   readOnly?: boolean
   onDurationChange: (minutes: number) => void
   onStart: () => void
   onWinner: (side: 'A' | 'B') => void
-  onDraw: () => void
+  onDraw: (nextFirst: 'A' | 'B') => void
   onRedraw: () => void
 }
 
@@ -32,7 +26,6 @@ export function MatchArena({
   phase,
   roundId,
   matchDurationMinutes,
-  drawPreview,
   readOnly = false,
   onDurationChange,
   onStart,
@@ -40,11 +33,7 @@ export function MatchArena({
   onDraw,
   onRedraw,
 }: Props) {
-  const drawHint = drawPreview
-    ? drawPreview.bothLeave
-      ? `${drawPreview.lessPlayed.name} → próximo na fila · ${drawPreview.other.name} → fim da fila`
-      : `${drawPreview.lessPlayed.name} jogou menos → próximo na fila`
-    : null
+  const [pickingNext, setPickingNext] = useState(false)
 
   return (
     <section className="arena" aria-labelledby="arena-title">
@@ -54,7 +43,7 @@ export function MatchArena({
           {readOnly
             ? 'Atualiza em tempo real com o organizador.'
             : phase === 'playing'
-              ? 'Empate: quem jogou menos vira o próximo. Se um time já tinha ganhado e empatou, ele vai pro fim — os dois saem.'
+              ? 'No empate, os dois saem e você escolhe quem fica como próximo na fila.'
               : 'Confere os times e manda o apito.'}
         </p>
       </div>
@@ -107,7 +96,7 @@ export function MatchArena({
           </div>
         ) : null}
 
-        {!readOnly && phase === 'playing' ? (
+        {!readOnly && phase === 'playing' && !pickingNext ? (
           <div className="result-actions">
             <div className="winner-actions">
               <button
@@ -127,15 +116,52 @@ export function MatchArena({
                 {match.sideB.consecutiveWins === 2 ? ' (3ª → sai)' : ''}
               </button>
             </div>
-            <button type="button" className="btn btn-draw" onClick={onDraw}>
+            <button
+              type="button"
+              className="btn btn-draw"
+              onClick={() => setPickingNext(true)}
+            >
               Empate
-              {drawPreview
-                ? drawPreview.bothLeave
-                  ? ` — ${drawPreview.lessPlayed.name} próximo / ${drawPreview.other.name} fim`
-                  : ` — ${drawPreview.lessPlayed.name} vira próximo`
-                : ''}
             </button>
-            {drawHint ? <p className="hint">{drawHint}</p> : null}
+            <p className="hint">Empate: os dois saem — depois você escolhe o próximo da fila.</p>
+          </div>
+        ) : null}
+
+        {!readOnly && phase === 'playing' && pickingNext ? (
+          <div className="result-actions draw-pick">
+            <div className="panel-head compact">
+              <h3>Empate — quem é o próximo?</h3>
+              <p>Escolhe qual time fica em 1º na fila. O outro vai pro fim.</p>
+            </div>
+            <div className="winner-actions">
+              <button
+                type="button"
+                className="btn btn-win btn-win-a"
+                onClick={() => {
+                  setPickingNext(false)
+                  onDraw('A')
+                }}
+              >
+                {match.sideA.name} próximo
+              </button>
+              <button
+                type="button"
+                className="btn btn-win btn-win-b"
+                onClick={() => {
+                  setPickingNext(false)
+                  onDraw('B')
+                }}
+              >
+                {match.sideB.name} próximo
+              </button>
+            </div>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => setPickingNext(false)}
+            >
+              Voltar
+            </button>
           </div>
         ) : null}
       </div>
@@ -144,8 +170,8 @@ export function MatchArena({
         <div className="panel-head compact">
           <h3>Fila</h3>
           <p>
-            O 1º da fila é o próximo. No empate, quem jogou menos entra na frente; quem já
-            tinha ganhado e empatou vai pro fim.
+            O 1º da fila é o próximo a subir. No empate, o organizador escolhe quem fica na
+            frente.
           </p>
         </div>
         {queue.length === 0 ? (

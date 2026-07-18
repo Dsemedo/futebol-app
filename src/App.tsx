@@ -79,7 +79,7 @@ export default function App() {
 
       <footer className="footer">
         <p>
-          Vencedor fica · empate: quem jogou menos → próximo · 3 vitórias sai ·
+          Vencedor fica · empate: você escolhe o próximo · 3 vitórias sai ·
           código = só ver.
         </p>
       </footer>

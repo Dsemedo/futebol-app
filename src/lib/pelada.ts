@@ -360,19 +360,28 @@ export function resolveWin(winner: Team, loser: Team): RoundResolution {
   }
 }
 
-export function resolveDraw(sideA: Team, sideB: Team): RoundResolution {
-  const { lessPlayed, other, bothLeave } = pickDrawLeaving(sideA, sideB)
+/**
+ * Empate: both teams leave. `nextFirst` is chosen by the organizer —
+ * that team goes to the front of the queue; the other goes to the end.
+ */
+export function resolveDraw(
+  sideA: Team,
+  sideB: Team,
+  nextFirst: 'A' | 'B',
+): RoundResolution {
+  const front = nextFirst === 'A' ? sideA : sideB
+  const end = nextFirst === 'A' ? sideB : sideA
 
-  const lessAfter = toQueue({
-    ...lessPlayed,
+  const frontDeparting = toQueue({
+    ...front,
     consecutiveWins: 0,
-    stintGames: lessPlayed.stintGames + 1,
+    stintGames: front.stintGames + 1,
   })
-  const otherAfterLive: Team = {
-    ...other,
+  const endDeparting = toQueue({
+    ...end,
     consecutiveWins: 0,
-    stintGames: other.stintGames + 1,
-  }
+    stintGames: end.stintGames + 1,
+  })
 
   const history = {
     winnerName: 'Empate',
@@ -380,28 +389,14 @@ export function resolveDraw(sideA: Team, sideB: Team): RoundResolution {
     isDraw: true as const,
   }
 
-  if (bothLeave) {
-    const endDeparting = toQueue(otherAfterLive)
-    return {
-      kind: 'double-rotate',
-      frontDeparting: lessAfter,
-      endDeparting,
-      history,
-      emptyMessage: `Empate! ${lessPlayed.name} seria o próximo e ${other.name} iria pro fim, mas faltam times na fila.`,
-      message: (nextA, nextB) =>
-        `Empate! ${lessPlayed.name} (jogou menos) é o próximo na fila · ${other.name} (já tinha ganhado) foi pro fim · ${nextA} e ${nextB} subiram.`,
-    }
-  }
-
   return {
-    kind: 'rotate',
-    staying: otherAfterLive,
-    departing: lessAfter,
-    departingPlacement: 'front',
+    kind: 'double-rotate',
+    frontDeparting,
+    endDeparting,
     history,
-    emptyMessage: `Empate! ${lessPlayed.name} jogou menos e seria o próximo, mas não há time na fila.`,
-    message: (nextName) =>
-      `Empate! ${lessPlayed.name} jogou menos e é o próximo na fila · ${other.name} ficou · ${nextName} subiu.`,
+    emptyMessage: `Empate! ${front.name} fica como próximo na fila · ${end.name} vai pro fim. Faltam times pra subir.`,
+    message: (nextA, nextB) =>
+      `Empate! ${front.name} é o próximo na fila · ${end.name} foi pro fim · ${nextA} e ${nextB} subiram.`,
   }
 }
 
