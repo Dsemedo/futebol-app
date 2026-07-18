@@ -32,11 +32,7 @@ export function teamLabel(index: number): string {
   return TEAM_LABELS[index] ?? `Time ${index + 1}`
 }
 
-export function queueTeam(
-  id: string,
-  name: string,
-  playerIds: string[],
-): Team {
+export function queueTeam(id: string, name: string, playerIds: string[]): Team {
   return {
     id,
     name,
@@ -167,6 +163,64 @@ function placeDeparting(
   return placement === 'front' ? [departing, ...rest] : [...rest, departing]
 }
 
+/** Pull the next challenger from the queue without placing a departing team. */
+export function pullChallenger(
+  queue: Team[],
+  playersPerTeam: number,
+  teamCount: number,
+  filler?: Team,
+): { next: Team | null; queue: Team[]; usedFiller: boolean } {
+  if (queue.length === 0) {
+    if (filler && filler.playerIds.length > 0) {
+      return { next: filler, queue: [], usedFiller: true }
+    }
+    return { next: null, queue: [], usedFiller: false }
+  }
+
+  if (isCompleteTeam(queue[0], playersPerTeam)) {
+    const [next, ...rest] = queue
+    return { next, queue: rest, usedFiller: false }
+  }
+
+  const firstCompleteIdx = queue.findIndex((team) => isCompleteTeam(team, playersPerTeam))
+  const outsideEnd = firstCompleteIdx === -1 ? queue.length : firstCompleteIdx
+  const outsideTeams = queue.slice(0, outsideEnd)
+  const afterOutside = queue.slice(outsideEnd)
+  const outsidePlayers = outsideTeams.flatMap((team) => team.playerIds)
+
+  let pool = [...outsidePlayers]
+  let usedFiller = false
+  let remainingAfter = afterOutside
+
+  if (afterOutside.length > 0) {
+    const [nextTeam, ...rest] = afterOutside
+    pool = [...pool, ...nextTeam.playerIds]
+    remainingAfter = rest
+  } else if (filler) {
+    pool = [...pool, ...filler.playerIds]
+    usedFiller = true
+  }
+
+  if (pool.length === 0) {
+    return { next: null, queue: [...queue], usedFiller: false }
+  }
+
+  const nextIds = pool.slice(0, playersPerTeam)
+  const leftoverIds = pool.slice(playersPerTeam)
+  const next = queueTeam(
+    createId(),
+    outsideTeams[0]?.name ?? teamLabel(teamCount),
+    nextIds,
+  )
+  const leftoverTeams = chunkPlayers(leftoverIds, playersPerTeam, teamCount + 1)
+
+  return {
+    next,
+    queue: [...leftoverTeams, ...remainingAfter],
+    usedFiller,
+  }
+}
+
 /**
  * Pick who comes onto the field next.
  * - Complete team at the front of the queue → that team goes up.
@@ -180,39 +234,8 @@ export function takeNextChallenger(
   teamCount: number,
   departingPlacement: DepartingPlacement = 'end',
 ): { next: Team | null; queue: Team[]; usedDeparting: boolean } {
-  if (queue.length === 0) {
-    return { next: null, queue: [], usedDeparting: false }
-  }
-
-  if (isCompleteTeam(queue[0], playersPerTeam)) {
-    const [next, ...rest] = queue
-    return {
-      next,
-      queue: placeDeparting(rest, departing, departingPlacement),
-      usedDeparting: false,
-    }
-  }
-
-  const firstCompleteIdx = queue.findIndex((team) => isCompleteTeam(team, playersPerTeam))
-  const outsideEnd = firstCompleteIdx === -1 ? queue.length : firstCompleteIdx
-  const outsideTeams = queue.slice(0, outsideEnd)
-  const afterOutside = queue.slice(outsideEnd)
-  const outsidePlayers = outsideTeams.flatMap((team) => team.playerIds)
-
-  let pool = [...outsidePlayers]
-  let usedDeparting = false
-  let remainingAfter = afterOutside
-
-  if (afterOutside.length > 0) {
-    const [nextTeam, ...rest] = afterOutside
-    pool = [...pool, ...nextTeam.playerIds]
-    remainingAfter = rest
-  } else {
-    pool = [...pool, ...departing.playerIds]
-    usedDeparting = true
-  }
-
-  if (pool.length === 0) {
+  const pulled = pullChallenger(queue, playersPerTeam, teamCount, departing)
+  if (!pulled.next) {
     return {
       next: null,
       queue: placeDeparting([...queue], departing, departingPlacement),
@@ -220,70 +243,59 @@ export function takeNextChallenger(
     }
   }
 
-  const nextIds = pool.slice(0, playersPerTeam)
-  const leftoverIds = pool.slice(playersPerTeam)
-  const next = queueTeam(
-    createId(),
-    outsideTeams[0]?.name ?? teamLabel(teamCount),
-    nextIds,
-  )
-
-  const leftoverTeams = chunkPlayers(leftoverIds, playersPerTeam, teamCount + 1)
-  const rest = [...leftoverTeams, ...remainingAfter]
-
   return {
-    next,
-    queue: usedDeparting ? rest : placeDeparting(rest, departing, departingPlacement),
-    usedDeparting,
+    next: pulled.next,
+    queue: pulled.usedFiller
+      ? pulled.queue
+      : placeDeparting(pulled.queue, departing, departingPlacement),
+    usedDeparting: pulled.usedFiller,
   }
 }
 
-/**
- * On a draw, the team that played less this stint leaves.
- * If equal, the one that came in more recently leaves.
- * A team on its "third game" (2 wins already) always leaves to the end.
- */
+/** Who played less this stint (preference on draws). */
+export function whoPlayedLess(sideA: Team, sideB: Team): Team {
+  if (sideA.stintGames !== sideB.stintGames) {
+    return sideA.stintGames < sideB.stintGames ? sideA : sideB
+  }
+  if (sideA.fieldEnteredAt !== sideB.fieldEnteredAt) {
+    return sideA.fieldEnteredAt > sideB.fieldEnteredAt ? sideA : sideB
+  }
+  return sideB
+}
+
 export function pickDrawLeaving(
   sideA: Team,
   sideB: Team,
-): { leaving: Team; staying: Team; reason: 'third-game' | 'played-less' | 'came-in-later' } {
-  const aThird = sideA.consecutiveWins >= 2
-  const bThird = sideB.consecutiveWins >= 2
-
-  if (aThird && !bThird) {
-    return { leaving: sideA, staying: sideB, reason: 'third-game' }
-  }
-  if (bThird && !aThird) {
-    return { leaving: sideB, staying: sideA, reason: 'third-game' }
-  }
-
-  if (sideA.stintGames !== sideB.stintGames) {
-    if (sideA.stintGames < sideB.stintGames) {
-      return { leaving: sideA, staying: sideB, reason: 'played-less' }
-    }
-    return { leaving: sideB, staying: sideA, reason: 'played-less' }
-  }
-
-  if (sideA.fieldEnteredAt !== sideB.fieldEnteredAt) {
-    if (sideA.fieldEnteredAt > sideB.fieldEnteredAt) {
-      return { leaving: sideA, staying: sideB, reason: 'came-in-later' }
-    }
-    return { leaving: sideB, staying: sideA, reason: 'came-in-later' }
-  }
-
-  // Fallback: challenger side (B) leaves.
-  return { leaving: sideB, staying: sideA, reason: 'came-in-later' }
+): {
+  lessPlayed: Team
+  other: Team
+  bothLeave: boolean
+} {
+  const lessPlayed = whoPlayedLess(sideA, sideB)
+  const other = lessPlayed.id === sideA.id ? sideB : sideA
+  // Won before, then drew → that team goes to the end; both leave the field.
+  const bothLeave = other.consecutiveWins >= 1
+  return { lessPlayed, other, bothLeave }
 }
 
-export type RoundResolution = {
-  kind: 'rotate'
-  staying: Team
-  departing: Team
-  departingPlacement: DepartingPlacement
-  message: (nextName: string) => string
-  emptyMessage: string
-  history: { winnerName: string; loserName: string; isDraw?: boolean }
-}
+export type RoundResolution =
+  | {
+      kind: 'rotate'
+      staying: Team
+      departing: Team
+      departingPlacement: DepartingPlacement
+      message: (nextName: string) => string
+      emptyMessage: string
+      history: { winnerName: string; loserName: string; isDraw?: boolean }
+    }
+  | {
+      kind: 'double-rotate'
+      frontDeparting: Team
+      endDeparting: Team
+      message: (nextA: string, nextB: string) => string
+      emptyMessage: string
+      history: { winnerName: string; loserName: string; isDraw?: boolean }
+    }
 
 export function resolveWin(winner: Team, loser: Team): RoundResolution {
   const winnerAfter: Team = {
@@ -323,42 +335,47 @@ export function resolveWin(winner: Team, loser: Team): RoundResolution {
 }
 
 export function resolveDraw(sideA: Team, sideB: Team): RoundResolution {
-  const pick = pickDrawLeaving(sideA, sideB)
-  const staying: Team = {
-    ...pick.staying,
-    consecutiveWins: 0,
-    stintGames: pick.staying.stintGames + 1,
-  }
-  const leavingLive: Team = {
-    ...pick.leaving,
-    consecutiveWins: 0,
-    stintGames: pick.leaving.stintGames + 1,
-  }
-  const departing = toQueue(leavingLive)
+  const { lessPlayed, other, bothLeave } = pickDrawLeaving(sideA, sideB)
 
-  // Third game draw/loss path ends at the back of the queue.
-  const departingPlacement: DepartingPlacement = 'end'
+  const lessAfter = toQueue({
+    ...lessPlayed,
+    consecutiveWins: 0,
+    stintGames: lessPlayed.stintGames + 1,
+  })
+  const otherAfterLive: Team = {
+    ...other,
+    consecutiveWins: 0,
+    stintGames: other.stintGames + 1,
+  }
 
-  const why =
-    pick.reason === 'third-game'
-      ? `${pick.leaving.name} estava no 3º jogo e saiu pro fim da fila`
-      : pick.reason === 'played-less'
-        ? `${pick.leaving.name} jogou menos e saiu`
-        : `${pick.leaving.name} tinha acabado de subir e saiu`
+  const history = {
+    winnerName: 'Empate',
+    loserName: `${sideA.name} / ${sideB.name}`,
+    isDraw: true as const,
+  }
+
+  if (bothLeave) {
+    const endDeparting = toQueue(otherAfterLive)
+    return {
+      kind: 'double-rotate',
+      frontDeparting: lessAfter,
+      endDeparting,
+      history,
+      emptyMessage: `Empate! ${lessPlayed.name} seria o próximo e ${other.name} iria pro fim, mas faltam times na fila.`,
+      message: (nextA, nextB) =>
+        `Empate! ${lessPlayed.name} (jogou menos) é o próximo na fila · ${other.name} (já tinha ganhado) foi pro fim · ${nextA} e ${nextB} subiram.`,
+    }
+  }
 
   return {
     kind: 'rotate',
-    staying,
-    departing,
-    departingPlacement,
-    history: {
-      winnerName: 'Empate',
-      loserName: `${sideA.name} / ${sideB.name}`,
-      isDraw: true,
-    },
-    emptyMessage: `Empate! ${why}, mas não há time na fila.`,
+    staying: otherAfterLive,
+    departing: lessAfter,
+    departingPlacement: 'front',
+    history,
+    emptyMessage: `Empate! ${lessPlayed.name} jogou menos e seria o próximo, mas não há time na fila.`,
     message: (nextName) =>
-      `Empate! ${why}. ${pick.staying.name} ficou · ${nextName} subiu.`,
+      `Empate! ${lessPlayed.name} jogou menos e é o próximo na fila · ${other.name} ficou · ${nextName} subiu.`,
   }
 }
 

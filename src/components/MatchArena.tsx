@@ -3,9 +3,9 @@ import { TeamBoard } from './TeamBoard'
 import { MatchTimer } from './MatchTimer'
 
 type DrawPreview = {
-  leaving: Team
-  staying: Team
-  reason: 'third-game' | 'played-less' | 'came-in-later'
+  lessPlayed: Team
+  other: Team
+  bothLeave: boolean
 }
 
 type Props = {
@@ -38,9 +38,9 @@ export function MatchArena({
   onRedraw,
 }: Props) {
   const drawHint = drawPreview
-    ? drawPreview.reason === 'third-game'
-      ? `${drawPreview.leaving.name} no 3º jogo — sai pro fim`
-      : `${drawPreview.leaving.name} jogou menos — sai no empate`
+    ? drawPreview.bothLeave
+      ? `${drawPreview.lessPlayed.name} → próximo na fila · ${drawPreview.other.name} → fim da fila`
+      : `${drawPreview.lessPlayed.name} jogou menos → próximo na fila`
     : null
 
   return (
@@ -49,7 +49,7 @@ export function MatchArena({
         <h2 id="arena-title">{phase === 'playing' ? 'Em campo' : 'Times sorteados'}</h2>
         <p>
           {phase === 'playing'
-            ? 'Empate: sai quem jogou menos. 3 vitórias seguidas: o time sai (próximo se ganhar a 3ª; fim da fila se empatar/perder).'
+            ? 'Empate: quem jogou menos vira o próximo. Se um time já tinha ganhado e empatou, ele vai pro fim — os dois saem.'
             : 'Confere os times e manda o apito.'}
         </p>
       </div>
@@ -114,7 +114,11 @@ export function MatchArena({
             </div>
             <button type="button" className="btn btn-draw" onClick={onDraw}>
               Empate
-              {drawPreview ? ` — ${drawPreview.leaving.name} sai` : ''}
+              {drawPreview
+                ? drawPreview.bothLeave
+                  ? ` — ${drawPreview.lessPlayed.name} próximo / ${drawPreview.other.name} fim`
+                  : ` — ${drawPreview.lessPlayed.name} vira próximo`
+                : ''}
             </button>
             {drawHint ? <p className="hint">{drawHint}</p> : null}
           </div>
@@ -125,8 +129,8 @@ export function MatchArena({
         <div className="panel-head compact">
           <h3>Fila</h3>
           <p>
-            O 1º da fila é o próximo. Quem faz 3 vitórias e ganha a terceira volta pra cá na
-            frente.
+            O 1º da fila é o próximo. No empate, quem jogou menos entra na frente; quem já
+            tinha ganhado e empatou vai pro fim.
           </p>
         </div>
         {queue.length === 0 ? (

@@ -119,8 +119,8 @@ export default function App() {
 
       <footer className="footer">
         <p>
-          Vencedor fica · empate sai quem jogou menos · 3 vitórias sai (próximo se ganhar a
-          3ª) · {pelada.matchDurationMinutes} min por jogo.
+          Vencedor fica · empate: quem jogou menos → próximo; quem já tinha ganhado → fim ·{' '}
+          {pelada.matchDurationMinutes} min · 3 vitórias sai.
         </p>
       </footer>
     </div>

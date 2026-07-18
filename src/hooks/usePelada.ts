@@ -10,6 +10,7 @@ import {
   enterField,
   formTeams,
   pickDrawLeaving,
+  pullChallenger,
   resolveDraw,
   resolveWin,
   takeNextChallenger,
@@ -97,8 +98,83 @@ function pushHistory(
   ].slice(0, 12)
 }
 
+function applyDoubleRotate(
+  state: State,
+  resolution: Extract<RoundResolution, { kind: 'double-rotate' }>,
+): State {
+  if (!state.match) return state
+
+  const firstPull = pullChallenger(
+    state.queue,
+    state.playersPerTeam,
+    state.teams.length,
+  )
+
+  if (!firstPull.next) {
+    const waiting = [resolution.frontDeparting, resolution.endDeparting]
+    return {
+      ...state,
+      queue: waiting,
+      teams: syncTeams(state.match, waiting, state.teams),
+      roundId: null,
+      history: pushHistory(state, resolution.history, null),
+      lastMessage: resolution.emptyMessage,
+    }
+  }
+
+  const secondPull = pullChallenger(
+    firstPull.queue,
+    state.playersPerTeam,
+    state.teams.length + 1,
+  )
+
+  const entryBase = state.entrySeq + 1
+
+  // Only one waiting team: they come in, and the "next" (played less) comes right back.
+  if (!secondPull.next) {
+    const sideA = enterField(firstPull.next, entryBase)
+    const sideB = enterField(resolution.frontDeparting, entryBase + 1)
+    const match: Match = { sideA, sideB }
+    const queue = [...secondPull.queue, resolution.endDeparting]
+    return {
+      ...state,
+      match,
+      queue,
+      teams: syncTeams(match, queue, state.teams),
+      entrySeq: entryBase + 1,
+      roundId: createId(),
+      history: pushHistory(state, resolution.history, `${sideA.name} / ${sideB.name}`),
+      lastMessage: resolution.message(sideA.name, sideB.name),
+    }
+  }
+
+  const sideA = enterField(firstPull.next, entryBase)
+  const sideB = enterField(secondPull.next, entryBase + 1)
+  const match: Match = { sideA, sideB }
+  const queue = [
+    resolution.frontDeparting,
+    ...secondPull.queue,
+    resolution.endDeparting,
+  ]
+
+  return {
+    ...state,
+    match,
+    queue,
+    teams: syncTeams(match, queue, state.teams),
+    entrySeq: entryBase + 1,
+    roundId: createId(),
+    history: pushHistory(state, resolution.history, `${sideA.name} / ${sideB.name}`),
+    lastMessage: resolution.message(sideA.name, sideB.name),
+  }
+}
+
 function applyRotation(state: State, resolution: RoundResolution): State {
-  if (!state.match || resolution.kind !== 'rotate') return state
+  if (!state.match) return state
+
+  if (resolution.kind === 'double-rotate') {
+    return applyDoubleRotate(state, resolution)
+  }
 
   // 3rd-win with nobody waiting: winner is "next", so they come right back in.
   if (state.queue.length === 0 && resolution.departingPlacement === 'front') {
@@ -314,7 +390,7 @@ function reducer(state: State, action: Action): State {
         phase: 'playing',
         roundId: createId(),
         lastMessage:
-          'Jogo rolando! Empate: quem jogou menos sai. 3 vitórias: sai (próximo se ganhar a 3ª).',
+          'Jogo rolando! Empate: quem jogou menos vira o próximo; quem já tinha ganhado vai pro fim.',
       }
     }
 
