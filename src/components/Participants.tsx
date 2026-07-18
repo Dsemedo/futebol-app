@@ -6,6 +6,7 @@ type Props = {
   playersPerTeam: number
   drawn: boolean
   fieldPlayerIds: Set<string>
+  readOnly?: boolean
   onAdd: (name: string) => void
   onRemove: (id: string) => void
   onPlayersPerTeam: (value: number) => void
@@ -16,6 +17,7 @@ export function Participants({
   playersPerTeam,
   drawn,
   fieldPlayerIds,
+  readOnly = false,
   onAdd,
   onRemove,
   onPlayersPerTeam,
@@ -24,6 +26,7 @@ export function Participants({
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault()
+    if (readOnly) return
     onAdd(name)
     setName('')
   }
@@ -33,29 +36,33 @@ export function Participants({
       <div className="panel-head">
         <h2 id="participants-title">Participantes</h2>
         <p>
-          {drawn
-            ? 'Depois do sorteio, quem chegar entra no próximo time da fila.'
-            : 'Coloca o pessoal que vai jogar hoje.'}
+          {readOnly
+            ? 'Lista ao vivo do racha.'
+            : drawn
+              ? 'Depois do sorteio, quem chegar entra no próximo time da fila.'
+              : 'Coloca o pessoal que vai jogar hoje.'}
         </p>
       </div>
 
-      <form className="add-form" onSubmit={handleSubmit}>
-        <label className="sr-only" htmlFor="player-name">
-          Nome do jogador
-        </label>
-        <input
-          id="player-name"
-          type="text"
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          placeholder={drawn ? 'Chegou agora? Digite o nome' : 'Nome do jogador'}
-          autoComplete="off"
-          maxLength={40}
-        />
-        <button type="submit" className="btn btn-primary" disabled={!name.trim()}>
-          Adicionar
-        </button>
-      </form>
+      {!readOnly ? (
+        <form className="add-form" onSubmit={handleSubmit}>
+          <label className="sr-only" htmlFor="player-name">
+            Nome do jogador
+          </label>
+          <input
+            id="player-name"
+            type="text"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            placeholder={drawn ? 'Chegou agora? Digite o nome' : 'Nome do jogador'}
+            autoComplete="off"
+            maxLength={40}
+          />
+          <button type="submit" className="btn btn-primary" disabled={!name.trim()}>
+            Adicionar
+          </button>
+        </form>
+      ) : null}
 
       <div className="field-row">
         <label htmlFor="per-team">Jogadores por time</label>
@@ -64,7 +71,7 @@ export function Participants({
             type="button"
             className="btn btn-ghost"
             onClick={() => onPlayersPerTeam(playersPerTeam - 1)}
-            disabled={drawn || playersPerTeam <= 1}
+            disabled={readOnly || drawn || playersPerTeam <= 1}
             aria-label="Diminuir"
           >
             −
@@ -75,14 +82,14 @@ export function Participants({
             min={1}
             max={11}
             value={playersPerTeam}
-            disabled={drawn}
+            disabled={readOnly || drawn}
             onChange={(event) => onPlayersPerTeam(Number(event.target.value) || 1)}
           />
           <button
             type="button"
             className="btn btn-ghost"
             onClick={() => onPlayersPerTeam(playersPerTeam + 1)}
-            disabled={drawn || playersPerTeam >= 11}
+            disabled={readOnly || drawn || playersPerTeam >= 11}
             aria-label="Aumentar"
           >
             +
@@ -91,7 +98,9 @@ export function Participants({
       </div>
 
       {players.length === 0 ? (
-        <p className="empty">Ninguém na lista ainda. Começa pelo primeiro nome.</p>
+        <p className="empty">
+          {readOnly ? 'Aguardando o organizador…' : 'Ninguém na lista ainda. Começa pelo primeiro nome.'}
+        </p>
       ) : (
         <ul className="player-list">
           {players.map((player, index) => {
@@ -103,15 +112,17 @@ export function Participants({
                   {player.name}
                   {onField ? <em className="tag-field"> em campo</em> : null}
                 </span>
-                <button
-                  type="button"
-                  className="btn btn-icon"
-                  onClick={() => onRemove(player.id)}
-                  disabled={onField}
-                  aria-label={`Remover ${player.name}`}
-                >
-                  ×
-                </button>
+                {!readOnly ? (
+                  <button
+                    type="button"
+                    className="btn btn-icon"
+                    onClick={() => onRemove(player.id)}
+                    disabled={onField}
+                    aria-label={`Remover ${player.name}`}
+                  >
+                    ×
+                  </button>
+                ) : null}
               </li>
             )
           })}

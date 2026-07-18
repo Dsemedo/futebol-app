@@ -14,10 +14,12 @@ export type RachaDetail = {
   id: string
   code: string
   title: string
+  ownerId?: string
   rev: number
   state: PersistedPeladaState
   updatedAt: number
   ownerName?: string
+  canEdit?: boolean
 }
 
 export class ApiError extends Error {

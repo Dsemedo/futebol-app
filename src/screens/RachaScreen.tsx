@@ -1,0 +1,166 @@
+import { useState } from 'react'
+import { Participants } from '../components/Participants'
+import { MatchArena } from '../components/MatchArena'
+import { HistoryStrip } from '../components/HistoryStrip'
+import type { usePelada } from '../hooks/usePelada'
+
+type PeladaApi = ReturnType<typeof usePelada>
+
+type Props = {
+  pelada: PeladaApi
+  title: string
+  code: string
+  canEdit: boolean
+  peers: number
+  shareUrl: string | null
+  status: string
+  onBack: () => void
+}
+
+export function RachaScreen({
+  pelada,
+  title,
+  code,
+  canEdit,
+  peers,
+  shareUrl,
+  status,
+  onBack,
+}: Props) {
+  const [copied, setCopied] = useState(false)
+  const inMatch = pelada.phase === 'ready' || pelada.phase === 'playing'
+  const fieldPlayerIds = new Set(
+    pelada.match
+      ? [...pelada.match.sideA.playerIds, ...pelada.match.sideB.playerIds]
+      : [],
+  )
+
+  async function copyShare() {
+    if (!shareUrl) return
+    try {
+      await navigator.clipboard.writeText(shareUrl)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 2000)
+    } catch {
+      window.prompt('Copie o link:', shareUrl)
+    }
+  }
+
+  return (
+    <main className="screen racha-screen">
+      <header className="hero racha-hero">
+        <button type="button" className="btn btn-ghost back-btn" onClick={onBack}>
+          ← Voltar
+        </button>
+        <p className="brand">Pelada</p>
+        <h1>{title}</h1>
+        <p className="lede">
+          Código <strong>{code}</strong>
+          {peers > 0 ? ` · ${peers} online` : ''}
+          {status === 'live' ? ' · ao vivo' : ''}
+        </p>
+        {canEdit ? (
+          <div className="secondary-actions">
+            <button type="button" className="btn btn-accent" onClick={() => void copyShare()}>
+              {copied ? 'Link copiado!' : 'Compartilhar (só visualização)'}
+            </button>
+          </div>
+        ) : (
+          <p className="live-pill">Modo visualização</p>
+        )}
+      </header>
+
+      {pelada.lastMessage && canEdit ? (
+        <div className="toast" role="status">
+          {pelada.lastMessage}
+        </div>
+      ) : null}
+
+      <div className="layout">
+        <Participants
+          players={pelada.players}
+          playersPerTeam={pelada.playersPerTeam}
+          drawn={pelada.drawn}
+          fieldPlayerIds={fieldPlayerIds}
+          readOnly={!canEdit}
+          onAdd={pelada.addPlayer}
+          onRemove={pelada.removePlayer}
+          onPlayersPerTeam={pelada.setPlayersPerTeam}
+        />
+
+        {canEdit ? (
+          <section className="panel actions-panel">
+            <div className="panel-head">
+              <h2>Sorteio</h2>
+              <p>Embaralha todo mundo e monta os times.</p>
+            </div>
+            <div className="action-stack">
+              <button
+                type="button"
+                className="btn btn-accent btn-lg"
+                onClick={pelada.drawTeams}
+                disabled={!pelada.canDraw || pelada.phase === 'playing'}
+              >
+                Sortear times
+              </button>
+              {!pelada.canDraw ? (
+                <p className="hint">
+                  Faltam jogadores: precisa de pelo menos {pelada.playersPerTeam * 2} pra
+                  formar 2 times.
+                </p>
+              ) : (
+                <p className="hint">
+                  Com {pelada.players.length} jogadores em times de {pelada.playersPerTeam}.
+                </p>
+              )}
+              <div className="secondary-actions">
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={pelada.resetMatch}
+                  disabled={!inMatch}
+                >
+                  Limpar times
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost danger"
+                  onClick={pelada.fullReset}
+                >
+                  Zerar racha
+                </button>
+              </div>
+            </div>
+          </section>
+        ) : (
+          <section className="panel">
+            <div className="panel-head">
+              <h2>Acompanhar</h2>
+              <p>Você está só visualizando. Quem organiza atualiza em tempo real.</p>
+            </div>
+          </section>
+        )}
+
+        {pelada.match && (pelada.phase === 'ready' || pelada.phase === 'playing') ? (
+          <MatchArena
+            match={pelada.match}
+            queue={pelada.queue}
+            players={pelada.players}
+            phase={pelada.phase}
+            roundId={pelada.roundId}
+            matchDurationMinutes={pelada.matchDurationMinutes}
+            drawPreview={pelada.drawPreview}
+            readOnly={!canEdit}
+            onDurationChange={pelada.setMatchDuration}
+            onStart={pelada.startMatch}
+            onWinner={pelada.declareWinner}
+            onDraw={pelada.declareDraw}
+            onRedraw={pelada.drawTeams}
+          />
+        ) : null}
+
+        <HistoryStrip history={pelada.history} />
+      </div>
+    </main>
+  )
+}

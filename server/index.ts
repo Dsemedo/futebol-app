@@ -154,6 +154,7 @@ app.post('/api/rachas', requireAuth, (req, res) => {
       id: racha.id,
       code: racha.code,
       title: racha.title,
+      ownerId: racha.ownerId,
       rev: racha.rev,
       state: racha.state,
       updatedAt: racha.updatedAt,
@@ -168,20 +169,39 @@ app.get('/api/rachas/:code', (req, res) => {
     return
   }
   const owner = findUserById(racha.ownerId)
+  const auth = readAuth(req)
   res.json({
     racha: {
       id: racha.id,
       code: racha.code,
       title: racha.title,
+      ownerId: racha.ownerId,
       rev: racha.rev,
       state: racha.state,
       updatedAt: racha.updatedAt,
       ownerName: owner?.name ?? 'Organizador',
+      canEdit: Boolean(auth && auth.sub === racha.ownerId),
     },
   })
 })
 
 app.put('/api/rachas/:code/state', (req, res) => {
+  const auth = readAuth(req)
+  if (!auth) {
+    res.status(401).json({ error: 'Faça login para editar o racha.' })
+    return
+  }
+
+  const existing = findRachaByCode(req.params.code)
+  if (!existing) {
+    res.status(404).json({ error: 'Racha não encontrado.' })
+    return
+  }
+  if (existing.ownerId !== auth.sub) {
+    res.status(403).json({ error: 'Só o organizador pode editar este racha.' })
+    return
+  }
+
   const state = req.body?.state
   const expectedRev =
     typeof req.body?.rev === 'number' ? (req.body.rev as number) : undefined

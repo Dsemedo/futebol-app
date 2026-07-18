@@ -17,6 +17,7 @@ type Props = {
   roundId: string | null
   matchDurationMinutes: number
   drawPreview: DrawPreview | null
+  readOnly?: boolean
   onDurationChange: (minutes: number) => void
   onStart: () => void
   onWinner: (side: 'A' | 'B') => void
@@ -32,6 +33,7 @@ export function MatchArena({
   roundId,
   matchDurationMinutes,
   drawPreview,
+  readOnly = false,
   onDurationChange,
   onStart,
   onWinner,
@@ -49,9 +51,11 @@ export function MatchArena({
       <div className="panel-head">
         <h2 id="arena-title">{phase === 'playing' ? 'Em campo' : 'Times sorteados'}</h2>
         <p>
-          {phase === 'playing'
-            ? 'Empate: quem jogou menos vira o próximo. Se um time já tinha ganhado e empatou, ele vai pro fim — os dois saem.'
-            : 'Confere os times e manda o apito.'}
+          {readOnly
+            ? 'Atualiza em tempo real com o organizador.'
+            : phase === 'playing'
+              ? 'Empate: quem jogou menos vira o próximo. Se um time já tinha ganhado e empatou, ele vai pro fim — os dois saem.'
+              : 'Confere os times e manda o apito.'}
         </p>
       </div>
 
@@ -59,6 +63,7 @@ export function MatchArena({
         durationMinutes={matchDurationMinutes}
         roundId={roundId}
         playing={phase === 'playing'}
+        readOnly={readOnly}
         onDurationChange={onDurationChange}
       />
 
@@ -84,7 +89,7 @@ export function MatchArena({
           />
         </div>
 
-        {phase === 'ready' ? (
+        {!readOnly && phase === 'ready' ? (
           <div className="arena-actions">
             <button
               type="button"
@@ -100,7 +105,9 @@ export function MatchArena({
               Sortear de novo
             </button>
           </div>
-        ) : (
+        ) : null}
+
+        {!readOnly && phase === 'playing' ? (
           <div className="result-actions">
             <div className="winner-actions">
               <button
@@ -130,7 +137,7 @@ export function MatchArena({
             </button>
             {drawHint ? <p className="hint">{drawHint}</p> : null}
           </div>
-        )}
+        ) : null}
       </div>
 
       <div className="queue-block">

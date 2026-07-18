@@ -12,6 +12,7 @@ type Props = {
   durationMinutes: number
   roundId: string | null
   playing: boolean
+  readOnly?: boolean
   onDurationChange: (minutes: number) => void
 }
 
@@ -19,6 +20,7 @@ export const MatchTimer = memo(function MatchTimer({
   durationMinutes,
   roundId,
   playing,
+  readOnly = false,
   onDurationChange,
 }: Props) {
   const timer = useMatchTimer({
@@ -41,7 +43,9 @@ export const MatchTimer = memo(function MatchTimer({
               : timer.status === 'paused'
                 ? 'Pausado'
                 : 'Partida em andamento'
-            : 'Define o tempo e começa quando estiver pronto'}
+            : readOnly
+              ? 'Aguardando o organizador começar'
+              : 'Define o tempo e começa quando estiver pronto'}
         </p>
       </div>
 
@@ -50,42 +54,44 @@ export const MatchTimer = memo(function MatchTimer({
         <span className="timer-cap">{durationMinutes} min</span>
       </div>
 
-      <div className="timer-duration">
-        <span>Duração</span>
-        <div className="stepper">
-          <button
-            type="button"
-            className="btn btn-ghost"
-            onClick={() => onDurationChange(durationMinutes - 1)}
-            disabled={durationMinutes <= MIN_MATCH_MINUTES}
-            aria-label="Diminuir duração"
-          >
-            −
-          </button>
-          <input
-            type="number"
-            min={MIN_MATCH_MINUTES}
-            max={MAX_MATCH_MINUTES}
-            value={durationMinutes}
-            onChange={(event) =>
-              onDurationChange(Number(event.target.value) || DEFAULT_MATCH_MINUTES)
-            }
-            aria-label="Minutos por partida"
-          />
-          <button
-            type="button"
-            className="btn btn-ghost"
-            onClick={() => onDurationChange(durationMinutes + 1)}
-            disabled={durationMinutes >= MAX_MATCH_MINUTES}
-            aria-label="Aumentar duração"
-          >
-            +
-          </button>
+      {!readOnly ? (
+        <div className="timer-duration">
+          <span>Duração</span>
+          <div className="stepper">
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => onDurationChange(durationMinutes - 1)}
+              disabled={durationMinutes <= MIN_MATCH_MINUTES}
+              aria-label="Diminuir duração"
+            >
+              −
+            </button>
+            <input
+              type="number"
+              min={MIN_MATCH_MINUTES}
+              max={MAX_MATCH_MINUTES}
+              value={durationMinutes}
+              onChange={(event) =>
+                onDurationChange(Number(event.target.value) || DEFAULT_MATCH_MINUTES)
+              }
+              aria-label="Minutos por partida"
+            />
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => onDurationChange(durationMinutes + 1)}
+              disabled={durationMinutes >= MAX_MATCH_MINUTES}
+              aria-label="Aumentar duração"
+            >
+              +
+            </button>
+          </div>
         </div>
-      </div>
+      ) : null}
 
       <div className="timer-controls">
-        {playing ? (
+        {!readOnly && playing ? (
           <>
             {timer.status === 'running' ? (
               <button
@@ -145,6 +151,8 @@ export const MatchTimer = memo(function MatchTimer({
               Testar apito (3x)
             </button>
           </>
+        ) : readOnly ? (
+          <p className="hint">Só o organizador controla o cronômetro.</p>
         ) : (
           <p className="hint">
             O cronômetro começa ao tocar em “Começar pelada”. No fim do tempo, o apito toca.
