@@ -6,6 +6,7 @@ import {
   formatClock,
 } from '../lib/pelada'
 import { useMatchTimer } from '../hooks/useMatchTimer'
+import { playWhistle, unlockAudio } from '../lib/whistle'
 
 type Props = {
   durationMinutes: number
@@ -87,15 +88,36 @@ export const MatchTimer = memo(function MatchTimer({
         {playing ? (
           <>
             {timer.status === 'running' ? (
-              <button type="button" className="btn btn-ghost" onClick={timer.pause}>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => {
+                  void unlockAudio()
+                  timer.pause()
+                }}
+              >
                 Pausar
               </button>
             ) : (
-              <button type="button" className="btn btn-primary" onClick={timer.resume}>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => {
+                  void unlockAudio()
+                  timer.resume()
+                }}
+              >
                 {finished ? 'Recomeçar' : 'Continuar'}
               </button>
             )}
-            <button type="button" className="btn btn-ghost" onClick={timer.reset}>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => {
+                void unlockAudio()
+                timer.reset()
+              }}
+            >
               Reiniciar
             </button>
             <button
@@ -113,9 +135,20 @@ export const MatchTimer = memo(function MatchTimer({
             >
               −1 min
             </button>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => {
+                void playWhistle()
+              }}
+            >
+              Testar apito
+            </button>
           </>
         ) : (
-          <p className="hint">O cronômetro começa ao tocar em “Começar pelada”.</p>
+          <p className="hint">
+            O cronômetro começa ao tocar em “Começar pelada”. No fim do tempo, o apito toca.
+          </p>
         )}
       </div>
     </div>

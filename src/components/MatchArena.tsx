@@ -1,6 +1,7 @@
 import type { Match, Player, Team } from '../types'
 import { TeamBoard } from './TeamBoard'
 import { MatchTimer } from './MatchTimer'
+import { unlockAudio } from '../lib/whistle'
 
 type DrawPreview = {
   lessPlayed: Team
@@ -85,7 +86,14 @@ export function MatchArena({
 
         {phase === 'ready' ? (
           <div className="arena-actions">
-            <button type="button" className="btn btn-primary btn-lg" onClick={onStart}>
+            <button
+              type="button"
+              className="btn btn-primary btn-lg"
+              onClick={() => {
+                void unlockAudio()
+                onStart()
+              }}
+            >
               Começar pelada
             </button>
             <button type="button" className="btn btn-ghost" onClick={onRedraw}>

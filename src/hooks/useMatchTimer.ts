@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { playWhistle } from '../lib/whistle'
 
 export type TimerStatus = 'idle' | 'running' | 'paused' | 'finished'
 
@@ -22,6 +23,8 @@ export function useMatchTimer({ durationMinutes, roundId, enabled }: Options) {
   const durationRef = useRef(durationSeconds)
   const statusRef = useRef<TimerStatus>('idle')
   const prevDurationRef = useRef(durationSeconds)
+  const prevStatusRef = useRef<TimerStatus>('idle')
+  const whistleForRoundRef = useRef<string | null>(null)
 
   durationRef.current = durationSeconds
   statusRef.current = status
@@ -33,6 +36,7 @@ export function useMatchTimer({ durationMinutes, roundId, enabled }: Options) {
       endAtRef.current = null
       setRemainingSeconds(durationRef.current)
       setStatus('idle')
+      whistleForRoundRef.current = null
       return
     }
 
@@ -40,7 +44,18 @@ export function useMatchTimer({ durationMinutes, roundId, enabled }: Options) {
     endAtRef.current = Date.now() + full * 1000
     setRemainingSeconds(full)
     setStatus('running')
+    whistleForRoundRef.current = null
   }, [enabled, roundId])
+
+  // Whistle once when the clock hits finished for this round.
+  useEffect(() => {
+    const wasFinished = prevStatusRef.current === 'finished'
+    prevStatusRef.current = status
+    if (status !== 'finished' || wasFinished || !roundId) return
+    if (whistleForRoundRef.current === roundId) return
+    whistleForRoundRef.current = roundId
+    void playWhistle()
+  }, [status, roundId])
 
   // Duration setting changes apply only when the clock is idle (not mid-match),
   // or when the user explicitly changes minutes while paused — never on pause itself.
