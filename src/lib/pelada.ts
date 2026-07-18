@@ -21,23 +21,27 @@ export function shuffle<T>(items: T[]): T[] {
   return copy
 }
 
-const TEAM_LABELS = [
-  'Time A',
-  'Time B',
-  'Time C',
-  'Time D',
-  'Time E',
-  'Time F',
-  'Time G',
-  'Time H',
-  'Time I',
-  'Time J',
-  'Time K',
-  'Time L',
-]
+/** Team label from the first player on the roster, e.g. "Time Luis". */
+export function teamNameFromCaptain(
+  players: Player[],
+  playerIds: string[],
+): string {
+  const firstId = playerIds[0]
+  if (!firstId) return 'Time'
+  const captain = players.find((player) => player.id === firstId)
+  return captain?.name?.trim() ? `Time ${captain.name.trim()}` : 'Time'
+}
 
+export function withCaptainName(team: Team, players: Player[]): Team {
+  return {
+    ...team,
+    name: teamNameFromCaptain(players, team.playerIds),
+  }
+}
+
+/** @deprecated Prefer teamNameFromCaptain — letter labels collide after rotations. */
 export function teamLabel(index: number): string {
-  return TEAM_LABELS[index] ?? `Time ${index + 1}`
+  return `Time ${index + 1}`
 }
 
 export function queueTeam(id: string, name: string, playerIds: string[]): Team {
@@ -49,6 +53,14 @@ export function queueTeam(id: string, name: string, playerIds: string[]): Team {
     stintGames: 0,
     fieldEnteredAt: 0,
   }
+}
+
+export function queueTeamFromPlayers(
+  id: string,
+  players: Player[],
+  playerIds: string[],
+): Team {
+  return queueTeam(id, teamNameFromCaptain(players, playerIds), playerIds)
 }
 
 export function enterField(team: Team, fieldEnteredAt: number): Team {
@@ -73,7 +85,7 @@ export function toQueue(team: Team): Team {
  * Initial draw at the start of the racha:
  * - only the first (playersPerTeam * 2) names on the list enter the raffle
  *   (e.g. times of 5 → first 10; times of 6 → first 12)
- * - those are shuffled into Time A and Time B
+ * - those are shuffled into two field teams named after the first player
  * - everyone after that goes to the queue in arrival order (no raffle)
  */
 export function formTeams(players: Player[], playersPerTeam: number): Team[] {
@@ -90,26 +102,20 @@ export function formTeams(players: Player[], playersPerTeam: number): Team[] {
   }
 
   const shuffled = shuffle(fieldPool)
+  const sideAIds = shuffled.slice(0, playersPerTeam).map((player) => player.id)
+  const sideBIds = shuffled.slice(playersPerTeam, fieldSize).map((player) => player.id)
   const teams: Team[] = [
-    queueTeam(
-      createId(),
-      teamLabel(0),
-      shuffled.slice(0, playersPerTeam).map((player) => player.id),
-    ),
-    queueTeam(
-      createId(),
-      teamLabel(1),
-      shuffled.slice(playersPerTeam, fieldSize).map((player) => player.id),
-    ),
+    queueTeamFromPlayers(createId(), players, sideAIds),
+    queueTeamFromPlayers(createId(), players, sideBIds),
   ]
 
   for (let i = 0; i < waiting.length; i += playersPerTeam) {
     const chunk = waiting.slice(i, i + playersPerTeam)
     if (chunk.length === 0) break
     teams.push(
-      queueTeam(
+      queueTeamFromPlayers(
         createId(),
-        teamLabel(teams.length),
+        players,
         chunk.map((player) => player.id),
       ),
     )
@@ -127,34 +133,30 @@ export function canDrawTeams(playerCount: number, playersPerTeam: number): boole
   return playerCount >= playersPerTeam * 2
 }
 
-export function nextTeamName(existingTeams: Team[]): string {
-  return teamLabel(existingTeams.length)
-}
-
 /** Put a late joiner into the first incomplete queue team, or open a new one. */
 export function assignToQueue(
   queue: Team[],
   allTeams: Team[],
   playerId: string,
   playersPerTeam: number,
+  players: Player[] = [],
 ): { queue: Team[]; teams: Team[]; targetName: string; created: boolean } {
   const nextQueue = queue.map((team) => ({ ...team, playerIds: [...team.playerIds] }))
   const openIndex = nextQueue.findIndex((team) => team.playerIds.length < playersPerTeam)
 
   if (openIndex >= 0) {
     nextQueue[openIndex].playerIds.push(playerId)
-    const target = nextQueue[openIndex]
+    const target = withCaptainName(nextQueue[openIndex], players)
+    nextQueue[openIndex] = target
     return {
       queue: nextQueue,
-      teams: allTeams.map((team) =>
-        team.id === target.id ? { ...team, playerIds: [...target.playerIds] } : team,
-      ),
+      teams: allTeams.map((team) => (team.id === target.id ? target : team)),
       targetName: target.name,
       created: false,
     }
   }
 
-  const newTeam = queueTeam(createId(), nextTeamName(allTeams), [playerId])
+  const newTeam = queueTeamFromPlayers(createId(), players, [playerId])
 
   return {
     queue: [...nextQueue, newTeam],
@@ -162,6 +164,11 @@ export function assignToQueue(
     targetName: newTeam.name,
     created: true,
   }
+}
+
+/** @deprecated Use teamNameFromCaptain / withCaptainName. */
+export function nextTeamName(existingTeams: Team[]): string {
+  return teamLabel(existingTeams.length)
 }
 
 export function formatClock(totalSeconds: number): string {
@@ -175,16 +182,15 @@ export function isCompleteTeam(team: Team, playersPerTeam: number): boolean {
   return team.playerIds.length >= playersPerTeam
 }
 
-function chunkPlayers(playerIds: string[], playersPerTeam: number, nameOffset: number): Team[] {
+function chunkPlayers(
+  playerIds: string[],
+  playersPerTeam: number,
+  players: Player[] = [],
+): Team[] {
   const teams: Team[] = []
   for (let i = 0; i < playerIds.length; i += playersPerTeam) {
-    teams.push(
-      queueTeam(
-        createId(),
-        teamLabel(nameOffset + teams.length),
-        playerIds.slice(i, i + playersPerTeam),
-      ),
-    )
+    const ids = playerIds.slice(i, i + playersPerTeam)
+    teams.push(queueTeamFromPlayers(createId(), players, ids))
   }
   return teams
 }
@@ -206,11 +212,12 @@ export function placeTeamAtFront(
   queue: Team[],
   incoming: Team,
   playersPerTeam: number,
+  players: Player[] = [],
 ): Team[] {
-  if (queue.length === 0) return [incoming]
+  if (queue.length === 0) return [withCaptainName(incoming, players)]
 
   if (isCompleteTeam(queue[0], playersPerTeam)) {
-    return [incoming, ...queue]
+    return [withCaptainName(incoming, players), ...queue]
   }
 
   const firstCompleteIdx = queue.findIndex((team) => isCompleteTeam(team, playersPerTeam))
@@ -224,15 +231,11 @@ export function placeTeamAtFront(
   const leftoverIds = incoming.playerIds.slice(needed)
 
   const mergedIds = [...outsidePlayers, ...taken]
-  const merged = queueTeam(
-    createId(),
-    outsideTeams[0]?.name ?? incoming.name,
-    mergedIds,
-  )
+  const merged = queueTeamFromPlayers(createId(), players, mergedIds)
 
   const leftover =
     leftoverIds.length > 0
-      ? [queueTeam(createId(), incoming.name, leftoverIds)]
+      ? [queueTeamFromPlayers(createId(), players, leftoverIds)]
       : []
 
   return [merged, ...leftover, ...rest]
@@ -241,17 +244,12 @@ export function placeTeamAtFront(
 function chunkPlayerIdsToTeams(
   playerIds: string[],
   playersPerTeam: number,
-  nameForIndex: (index: number) => string,
+  players: Player[],
 ): Team[] {
   const teams: Team[] = []
   for (let i = 0; i < playerIds.length; i += playersPerTeam) {
-    teams.push(
-      queueTeam(
-        createId(),
-        nameForIndex(teams.length),
-        playerIds.slice(i, i + playersPerTeam),
-      ),
-    )
+    const ids = playerIds.slice(i, i + playersPerTeam)
+    teams.push(queueTeamFromPlayers(createId(), players, ids))
   }
   return teams
 }
@@ -269,13 +267,14 @@ export function resolveDrawTeams(
   firstUp: Team,
   secondUp: Team,
   playersPerTeam: number,
+  players: Player[] = [],
 ):
   | { ok: true; sideA: Team; sideB: Team; queue: Team[] }
   | { ok: false; queue: Team[] } {
   let index = 0
   const leadingComplete: Team[] = []
   while (index < queue.length && isCompleteTeam(queue[index], playersPerTeam)) {
-    leadingComplete.push(queue[index])
+    leadingComplete.push(withCaptainName(queue[index], players))
     index += 1
   }
 
@@ -284,7 +283,7 @@ export function resolveDrawTeams(
     incompleteRun.push(queue[index])
     index += 1
   }
-  const remainder = queue.slice(index)
+  const remainder = queue.slice(index).map((team) => withCaptainName(team, players))
 
   const stream = [
     ...incompleteRun.flatMap((team) => team.playerIds),
@@ -292,11 +291,7 @@ export function resolveDrawTeams(
     ...secondUp.playerIds,
   ]
 
-  const formed = chunkPlayerIdsToTeams(stream, playersPerTeam, (formedIndex) => {
-    if (formedIndex === 0 && incompleteRun[0]) return incompleteRun[0].name
-    if (formedIndex === 0) return firstUp.name
-    return teamLabel(leadingComplete.length + formedIndex)
-  })
+  const formed = chunkPlayerIdsToTeams(stream, playersPerTeam, players)
 
   const sequence = [...leadingComplete, ...formed, ...remainder]
   const field: Team[] = []
@@ -326,19 +321,20 @@ export function resolveDrawTeams(
 export function pullChallenger(
   queue: Team[],
   playersPerTeam: number,
-  teamCount: number,
+  _teamCount: number,
   filler?: Team,
+  players: Player[] = [],
 ): { next: Team | null; queue: Team[]; usedFiller: boolean } {
   if (queue.length === 0) {
     if (filler && filler.playerIds.length > 0) {
-      return { next: filler, queue: [], usedFiller: true }
+      return { next: withCaptainName(filler, players), queue: [], usedFiller: true }
     }
     return { next: null, queue: [], usedFiller: false }
   }
 
   if (isCompleteTeam(queue[0], playersPerTeam)) {
     const [next, ...rest] = queue
-    return { next, queue: rest, usedFiller: false }
+    return { next: withCaptainName(next, players), queue: rest, usedFiller: false }
   }
 
   const firstCompleteIdx = queue.findIndex((team) => isCompleteTeam(team, playersPerTeam))
@@ -366,12 +362,8 @@ export function pullChallenger(
 
   const nextIds = pool.slice(0, playersPerTeam)
   const leftoverIds = pool.slice(playersPerTeam)
-  const next = queueTeam(
-    createId(),
-    outsideTeams[0]?.name ?? teamLabel(teamCount),
-    nextIds,
-  )
-  const leftoverTeams = chunkPlayers(leftoverIds, playersPerTeam, teamCount + 1)
+  const next = queueTeamFromPlayers(createId(), players, nextIds)
+  const leftoverTeams = chunkPlayers(leftoverIds, playersPerTeam, players)
 
   return {
     next,
@@ -394,17 +386,18 @@ export function takeNextChallenger(
   playersPerTeam: number,
   teamCount: number,
   departingPlacement: DepartingPlacement = 'end',
+  players: Player[] = [],
 ): { next: Team | null; queue: Team[]; usedDeparting: boolean } {
   if (departingPlacement === 'front') {
-    const withFront = placeTeamAtFront(queue, departing, playersPerTeam)
-    const pulled = pullChallenger(withFront, playersPerTeam, teamCount)
+    const withFront = placeTeamAtFront(queue, departing, playersPerTeam, players)
+    const pulled = pullChallenger(withFront, playersPerTeam, teamCount, undefined, players)
     if (!pulled.next) {
       return { next: null, queue: withFront, usedDeparting: true }
     }
     return { next: pulled.next, queue: pulled.queue, usedDeparting: true }
   }
 
-  const pulled = pullChallenger(queue, playersPerTeam, teamCount, departing)
+  const pulled = pullChallenger(queue, playersPerTeam, teamCount, departing, players)
   if (!pulled.next) {
     return {
       next: null,
@@ -549,14 +542,21 @@ export function returnFieldLoans(
   match: Match,
   queue: Team[],
   loans: FieldLoan[],
+  players: Player[] = [],
 ): { match: Match; queue: Team[]; loans: FieldLoan[] } {
   if (loans.length === 0) return { match, queue, loans }
 
   const loanIds = new Set(loans.map((loan) => loan.playerId))
   const strip = (ids: string[]) => ids.filter((id) => !loanIds.has(id))
   const nextMatch: Match = {
-    sideA: { ...match.sideA, playerIds: strip(match.sideA.playerIds) },
-    sideB: { ...match.sideB, playerIds: strip(match.sideB.playerIds) },
+    sideA: withCaptainName(
+      { ...match.sideA, playerIds: strip(match.sideA.playerIds) },
+      players,
+    ),
+    sideB: withCaptainName(
+      { ...match.sideB, playerIds: strip(match.sideB.playerIds) },
+      players,
+    ),
   }
 
   const nextQueue = queue.map((team) => ({
@@ -571,11 +571,17 @@ export function returnFieldLoans(
         home.playerIds.push(loan.playerId)
       }
     } else {
-      nextQueue.push(queueTeam(loan.homeTeamId, teamLabel(nextQueue.length + 2), [loan.playerId]))
+      nextQueue.push(
+        queueTeamFromPlayers(loan.homeTeamId, players, [loan.playerId]),
+      )
     }
   }
 
-  return { match: nextMatch, queue: nextQueue, loans: [] }
+  return {
+    match: nextMatch,
+    queue: nextQueue.map((team) => withCaptainName(team, players)),
+    loans: [],
+  }
 }
 
 /**
@@ -628,17 +634,26 @@ export function removeFieldPlayer(
 
   if (destination === 'leave') {
     const players = input.players.filter((player) => player.id !== outId)
+    const namedMatch = {
+      sideA: withCaptainName(match.sideA, players),
+      sideB: withCaptainName(match.sideB, players),
+    }
     const queue = input.queue
-      .map((team) => ({
-        ...team,
-        playerIds: team.playerIds.filter((id) => id !== outId),
-      }))
+      .map((team) =>
+        withCaptainName(
+          {
+            ...team,
+            playerIds: team.playerIds.filter((id) => id !== outId),
+          },
+          players,
+        ),
+      )
       .filter((team) => team.playerIds.length > 0)
-    const teams = [match.sideA, match.sideB, ...queue]
+    const teams = [namedMatch.sideA, namedMatch.sideB, ...queue]
     return {
       ok: true,
       players,
-      match,
+      match: namedMatch,
       queue,
       teams,
       loans,
@@ -650,12 +665,17 @@ export function removeFieldPlayer(
 
   // Temporary: back to outside queue (loan already has a home team — don't double-add).
   if (wasLoan) {
-    const teams = [match.sideA, match.sideB, ...input.queue]
+    const namedMatch = {
+      sideA: withCaptainName(match.sideA, input.players),
+      sideB: withCaptainName(match.sideB, input.players),
+    }
+    const queue = input.queue.map((team) => withCaptainName(team, input.players))
+    const teams = [namedMatch.sideA, namedMatch.sideB, ...queue]
     return {
       ok: true,
       players: input.players,
-      match,
-      queue: input.queue,
+      match: namedMatch,
+      queue,
       teams,
       loans,
       outName: outPlayer.name,
@@ -669,14 +689,20 @@ export function removeFieldPlayer(
     [match.sideA, match.sideB, ...input.queue],
     outId,
     input.playersPerTeam,
+    input.players,
   )
-  const teams = [match.sideA, match.sideB, ...assigned.queue]
+  const namedMatch = {
+    sideA: withCaptainName(match.sideA, input.players),
+    sideB: withCaptainName(match.sideB, input.players),
+  }
+  const queue = assigned.queue.map((team) => withCaptainName(team, input.players))
+  const teams = [namedMatch.sideA, namedMatch.sideB, ...queue]
 
   return {
     ok: true,
     players: input.players,
-    match,
-    queue: assigned.queue,
+    match: namedMatch,
+    queue,
     teams,
     loans,
     outName: outPlayer.name,
@@ -798,14 +824,20 @@ export function enterFieldSlot(
     ]
   }
 
-  const teams = [match.sideA, match.sideB, ...queue]
-  const teamName = side === 'A' ? match.sideA.name : match.sideB.name
+  const namedMatch = {
+    sideA: withCaptainName(match.sideA, input.players),
+    sideB: withCaptainName(match.sideB, input.players),
+  }
+  const namedQueue = queue.map((team) => withCaptainName(team, input.players))
+  const teams = [namedMatch.sideA, namedMatch.sideB, ...namedQueue]
+  const teamName =
+    side === 'A' ? namedMatch.sideA.name : namedMatch.sideB.name
 
   return {
     ok: true,
     players: input.players,
-    match,
-    queue,
+    match: namedMatch,
+    queue: namedQueue,
     teams,
     loans,
     inName: inPlayer.name,

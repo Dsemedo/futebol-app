@@ -3,6 +3,7 @@ import type { Match, Player, Team } from '../types'
 import type { TimerStatus } from '../hooks/useMatchTimer'
 import { TeamBoard } from './TeamBoard'
 import { MatchTimer } from './MatchTimer'
+import { teamNameFromCaptain } from '../lib/pelada'
 import { unlockAudio } from '../lib/whistle'
 
 type Props = {
@@ -38,6 +39,8 @@ export function MatchArena({
 }: Props) {
   const [pickingNext, setPickingNext] = useState(false)
   const matchKey = `${match.sideA.id}:${match.sideA.playerIds.join(',')}|${match.sideB.id}:${match.sideB.playerIds.join(',')}`
+  const sideAName = teamNameFromCaptain(players, match.sideA.playerIds)
+  const sideBName = teamNameFromCaptain(players, match.sideB.playerIds)
 
   useEffect(() => {
     setPickingNext(false)
@@ -113,7 +116,7 @@ export function MatchArena({
                 className="btn btn-win btn-win-a"
                 onClick={() => onWinner('A')}
               >
-                {match.sideA.name} ganhou
+                {sideAName} ganhou
                 {match.sideA.consecutiveWins === 2 ? ' (3ª → sai)' : ''}
               </button>
               <button
@@ -121,7 +124,7 @@ export function MatchArena({
                 className="btn btn-win btn-win-b"
                 onClick={() => onWinner('B')}
               >
-                {match.sideB.name} ganhou
+                {sideBName} ganhou
                 {match.sideB.consecutiveWins === 2 ? ' (3ª → sai)' : ''}
               </button>
             </div>
@@ -155,7 +158,7 @@ export function MatchArena({
                   onDraw('A')
                 }}
               >
-                {match.sideA.name} próximo
+                {sideAName} próximo
               </button>
               <button
                 type="button"
@@ -165,7 +168,7 @@ export function MatchArena({
                   onDraw('B')
                 }}
               >
-                {match.sideB.name} próximo
+                {sideBName} próximo
               </button>
             </div>
             <button

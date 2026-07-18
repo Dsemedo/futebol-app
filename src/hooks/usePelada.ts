@@ -25,6 +25,7 @@ import {
   resolveWin,
   returnFieldLoans,
   takeNextChallenger,
+  withCaptainName,
   type RoundResolution,
 } from '../lib/pelada'
 import { clearPeladaState, loadPeladaState, savePeladaState } from '../lib/storage'
@@ -82,11 +83,19 @@ function createInitialState(): State {
   if (!saved) return emptyState
 
   const restoredPlaying = saved.phase === 'playing' && saved.match
+  const players = saved.players ?? []
+  const rawMatch = saved.phase === 'setup' ? null : (saved.match ?? null)
+  const match = rawMatch ? namedMatch(rawMatch, players) : null
+  const queue = (saved.queue ?? []).map((team) => withCaptainName(team, players))
+  const teams = (saved.teams ?? []).map((team) => withCaptainName(team, players))
 
   return {
     ...emptyState,
     ...saved,
-    match: saved.phase === 'setup' ? null : saved.match,
+    players,
+    match,
+    queue,
+    teams: match ? syncTeams(match, queue, teams, players) : teams,
     // Fresh clock round after reload; names/teams/queue stay.
     roundId: restoredPlaying ? createId() : null,
     // Don't toast on the home screen — players show only inside a racha.
@@ -101,7 +110,12 @@ function fieldPlayerIds(match: Match | null): Set<string> {
   return new Set([...match.sideA.playerIds, ...match.sideB.playerIds])
 }
 
-function syncTeams(match: Match, queue: Team[], previous: Team[]): Team[] {
+function syncTeams(
+  match: Match,
+  queue: Team[],
+  previous: Team[],
+  players: Player[],
+): Team[] {
   const byId = new Map<string, Team>()
   for (const team of previous) byId.set(team.id, team)
   byId.set(match.sideA.id, match.sideA)
@@ -114,9 +128,16 @@ function syncTeams(match: Match, queue: Team[], previous: Team[]): Team[] {
   for (const team of ordered) {
     if (seen.has(team.id)) continue
     seen.add(team.id)
-    next.push(byId.get(team.id) ?? team)
+    next.push(withCaptainName(byId.get(team.id) ?? team, players))
   }
   return next
+}
+
+function namedMatch(match: Match, players: Player[]): Match {
+  return {
+    sideA: withCaptainName(match.sideA, players),
+    sideB: withCaptainName(match.sideB, players),
+  }
 }
 
 function pushHistory(
@@ -148,13 +169,14 @@ function applyDoubleRotate(
     resolution.frontDeparting,
     resolution.endDeparting,
     state.playersPerTeam,
+    state.players,
   )
 
   if (!result.ok) {
     return {
       ...state,
-      queue: result.queue,
-      teams: syncTeams(state.match, result.queue, state.teams),
+      queue: result.queue.map((team) => withCaptainName(team, state.players)),
+      teams: syncTeams(state.match, result.queue, state.teams, state.players),
       roundId: null,
       history: pushHistory(state, resolution.history, null),
       lastMessage: resolution.emptyMessage,
@@ -162,16 +184,16 @@ function applyDoubleRotate(
   }
 
   const entryBase = state.entrySeq + 1
-  const sideA = enterField(result.sideA, entryBase)
-  const sideB = enterField(result.sideB, entryBase + 1)
+  const sideA = withCaptainName(enterField(result.sideA, entryBase), state.players)
+  const sideB = withCaptainName(enterField(result.sideB, entryBase + 1), state.players)
   const match: Match = { sideA, sideB }
-  const queue = result.queue
+  const queue = result.queue.map((team) => withCaptainName(team, state.players))
 
   return {
     ...state,
     match,
     queue,
-    teams: syncTeams(match, queue, state.teams),
+    teams: syncTeams(match, queue, state.teams, state.players),
     entrySeq: entryBase + 1,
     roundId: createId(),
     history: pushHistory(state, resolution.history, `${sideA.name} / ${sideB.name}`),
@@ -189,13 +211,16 @@ function applyRotation(state: State, resolution: RoundResolution): State {
   // 3rd-win with nobody waiting: winner is "next", so they come right back in.
   if (state.queue.length === 0 && resolution.departingPlacement === 'front') {
     const entrySeq = state.entrySeq + 1
-    const incoming = enterField(resolution.departing, entrySeq)
-    const match: Match = { sideA: resolution.staying, sideB: incoming }
+    const incoming = withCaptainName(enterField(resolution.departing, entrySeq), state.players)
+    const match: Match = namedMatch(
+      { sideA: resolution.staying, sideB: incoming },
+      state.players,
+    )
     return {
       ...state,
       match,
       queue: [],
-      teams: syncTeams(match, [], state.teams),
+      teams: syncTeams(match, [], state.teams, state.players),
       entrySeq,
       roundId: createId(),
       history: pushHistory(state, resolution.history, incoming.name),
@@ -209,6 +234,7 @@ function applyRotation(state: State, resolution: RoundResolution): State {
     state.playersPerTeam,
     state.teams.length,
     resolution.departingPlacement,
+    state.players,
   )
 
   if (!promoted.next) {
@@ -216,18 +242,21 @@ function applyRotation(state: State, resolution: RoundResolution): State {
       state.match.sideA.id === resolution.staying.id
         ? state.match.sideB
         : state.match.sideA
-    const match: Match = {
-      sideA: resolution.staying,
-      sideB: {
-        ...other,
-        consecutiveWins: 0,
-        stintGames: other.stintGames + 1,
+    const match = namedMatch(
+      {
+        sideA: resolution.staying,
+        sideB: {
+          ...other,
+          consecutiveWins: 0,
+          stintGames: other.stintGames + 1,
+        },
       },
-    }
+      state.players,
+    )
     return {
       ...state,
       match,
-      teams: syncTeams(match, state.queue, state.teams),
+      teams: syncTeams(match, state.queue, state.teams, state.players),
       roundId: null,
       history: pushHistory(state, resolution.history, null),
       lastMessage: resolution.emptyMessage,
@@ -235,15 +264,18 @@ function applyRotation(state: State, resolution: RoundResolution): State {
   }
 
   const entrySeq = state.entrySeq + 1
-  const incoming = enterField(promoted.next, entrySeq)
-  const match: Match = { sideA: resolution.staying, sideB: incoming }
-  const queue = promoted.queue
+  const incoming = withCaptainName(enterField(promoted.next, entrySeq), state.players)
+  const match = namedMatch(
+    { sideA: resolution.staying, sideB: incoming },
+    state.players,
+  )
+  const queue = promoted.queue.map((team) => withCaptainName(team, state.players))
 
   return {
     ...state,
     match,
     queue,
-    teams: syncTeams(match, queue, state.teams),
+    teams: syncTeams(match, queue, state.teams, state.players),
     entrySeq,
     roundId: createId(),
     history: pushHistory(state, resolution.history, incoming.name),
@@ -276,6 +308,7 @@ function reducer(state: State, action: Action): State {
         state.teams,
         player.id,
         state.playersPerTeam,
+        players,
       )
 
       return {
@@ -314,10 +347,14 @@ function reducer(state: State, action: Action): State {
       }
 
       const players = state.players.filter((p) => p.id !== action.id)
-      const strip = (team: Team): Team => ({
-        ...team,
-        playerIds: team.playerIds.filter((id) => id !== action.id),
-      })
+      const strip = (team: Team): Team =>
+        withCaptainName(
+          {
+            ...team,
+            playerIds: team.playerIds.filter((id) => id !== action.id),
+          },
+          players,
+        )
 
       const queue = state.queue.map(strip).filter((team) => team.playerIds.length > 0)
       const teams = state.teams
@@ -360,12 +397,14 @@ function reducer(state: State, action: Action): State {
       if (!result.ok) {
         return { ...state, lastMessage: result.reason }
       }
+      const match = namedMatch(result.match, result.players)
+      const queue = result.queue.map((team) => withCaptainName(team, result.players))
       return {
         ...state,
         players: result.players,
-        match: result.match,
-        queue: result.queue,
-        teams: result.teams,
+        match,
+        queue,
+        teams: syncTeams(match, queue, result.teams, result.players),
         loans: result.loans,
         openFieldSide: result.side,
         lastMessage:
@@ -397,15 +436,17 @@ function reducer(state: State, action: Action): State {
       if (!result.ok) {
         return { ...state, lastMessage: result.reason }
       }
+      const match = namedMatch(result.match, result.players)
+      const queue = result.queue.map((team) => withCaptainName(team, result.players))
       const stillOpen =
-        result.match.sideA.playerIds.length < state.playersPerTeam ||
-        result.match.sideB.playerIds.length < state.playersPerTeam
+        match.sideA.playerIds.length < state.playersPerTeam ||
+        match.sideB.playerIds.length < state.playersPerTeam
       return {
         ...state,
         players: result.players,
-        match: result.match,
-        queue: result.queue,
-        teams: result.teams,
+        match,
+        queue,
+        teams: syncTeams(match, queue, result.teams, result.players),
         loans: result.loans,
         openFieldSide: stillOpen ? state.openFieldSide : null,
         lastMessage:
@@ -463,14 +504,14 @@ function reducer(state: State, action: Action): State {
         }
       }
       const formed = formTeams(state.players, state.playersPerTeam)
-      const sideA = enterField(formed[0], 1)
-      const sideB = enterField(formed[1], 2)
-      const queue = formed.slice(2)
+      const sideA = withCaptainName(enterField(formed[0], 1), state.players)
+      const sideB = withCaptainName(enterField(formed[1], 2), state.players)
+      const queue = formed.slice(2).map((team) => withCaptainName(team, state.players))
       const match = { sideA, sideB }
       const waiting = state.players.length - needed
       return {
         ...state,
-        teams: syncTeams(match, queue, formed),
+        teams: syncTeams(match, queue, formed, state.players),
         match,
         queue,
         phase: 'ready',
@@ -500,13 +541,20 @@ function reducer(state: State, action: Action): State {
 
     case 'DECLARE_WINNER': {
       if (!state.match || state.phase !== 'playing') return state
-      const cleaned = returnFieldLoans(state.match, state.queue, state.loans)
+      const cleaned = returnFieldLoans(
+        state.match,
+        state.queue,
+        state.loans,
+        state.players,
+      )
+      const match = namedMatch(cleaned.match, state.players)
+      const queue = cleaned.queue.map((team) => withCaptainName(team, state.players))
       const base: State = {
         ...state,
-        match: cleaned.match,
-        queue: cleaned.queue,
+        match,
+        queue,
         loans: cleaned.loans,
-        teams: syncTeams(cleaned.match, cleaned.queue, state.teams),
+        teams: syncTeams(match, queue, state.teams, state.players),
       }
       const winner = action.side === 'A' ? base.match!.sideA : base.match!.sideB
       const loser = action.side === 'A' ? base.match!.sideB : base.match!.sideA
@@ -515,13 +563,20 @@ function reducer(state: State, action: Action): State {
 
     case 'DECLARE_DRAW': {
       if (!state.match || state.phase !== 'playing') return state
-      const cleaned = returnFieldLoans(state.match, state.queue, state.loans)
+      const cleaned = returnFieldLoans(
+        state.match,
+        state.queue,
+        state.loans,
+        state.players,
+      )
+      const match = namedMatch(cleaned.match, state.players)
+      const queue = cleaned.queue.map((team) => withCaptainName(team, state.players))
       const base: State = {
         ...state,
-        match: cleaned.match,
-        queue: cleaned.queue,
+        match,
+        queue,
         loans: cleaned.loans,
-        teams: syncTeams(cleaned.match, cleaned.queue, state.teams),
+        teams: syncTeams(match, queue, state.teams, state.players),
       }
       return {
         ...applyRotation(
@@ -576,14 +631,19 @@ function reducer(state: State, action: Action): State {
       } else if (matchChanged && playing) {
         lastMessage = state.lastMessage
       }
+      const rawMatch = payload.match ?? null
+      const rawQueue = payload.queue ?? []
+      const match = rawMatch ? namedMatch(rawMatch, players) : null
+      const queue = rawQueue.map((team) => withCaptainName(team, players))
+      const teams = (payload.teams ?? []).map((team) => withCaptainName(team, players))
       return {
         ...emptyState,
         players,
         playersPerTeam: payload.playersPerTeam ?? 5,
         matchDurationMinutes: payload.matchDurationMinutes ?? DEFAULT_MATCH_MINUTES,
-        teams: payload.teams ?? [],
-        match: payload.match ?? null,
-        queue: payload.queue ?? [],
+        teams: match ? syncTeams(match, queue, teams, players) : teams,
+        match,
+        queue,
         phase: payload.phase ?? 'setup',
         history: payload.history ?? [],
         entrySeq: payload.entrySeq ?? 0,

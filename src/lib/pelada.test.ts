@@ -7,7 +7,6 @@ import {
   formatClock,
   formTeams,
   hasFieldVacancy,
-  nextTeamName,
   pickDrawLeaving,
   placeTeamAtFront,
   queueTeam,
@@ -18,6 +17,7 @@ import {
   returnFieldLoans,
   shuffle,
   takeNextChallenger,
+  teamNameFromCaptain,
   toQueue,
   whoPlayedLess,
 } from './pelada'
@@ -36,6 +36,11 @@ assert.equal(teams.length, 3)
 assert.equal(teams[0].playerIds.length, 5)
 assert.equal(teams[1].playerIds.length, 5)
 assert.deepEqual(teams[2].playerIds, ['p10', 'p11'])
+assert.equal(teams[2].name, 'Time Jogador 11')
+assert.equal(
+  teamNameFromCaptain(players, teams[0].playerIds),
+  `Time ${players.find((p) => p.id === teams[0].playerIds[0])!.name}`,
+)
 
 const sixAside = formTeams(
   Array.from({ length: 14 }, (_, i) => ({ id: `s${i}`, name: `S${i}` })),
@@ -55,9 +60,19 @@ const baseTeams: Team[] = [
   queueTeam('b', 'Time B', ['6', '7', '8', '9', '10']),
   queueTeam('c', 'Time C', ['11', '12']),
 ]
-const fill = assignToQueue([baseTeams[2]], baseTeams, '13', 5)
+const fillPlayers: Player[] = [
+  { id: '11', name: 'Onze' },
+  { id: '12', name: 'Doze' },
+  { id: '13', name: 'Treze' },
+  { id: '99', name: 'Nove Nove' },
+]
+const fill = assignToQueue([baseTeams[2]], baseTeams, '13', 5, fillPlayers)
 assert.equal(fill.queue[0].playerIds.length, 3)
-assert.equal(assignToQueue([], fill.teams, '99', 5).targetName, nextTeamName(fill.teams))
+assert.equal(fill.queue[0].name, 'Time Onze')
+assert.equal(
+  assignToQueue([], fill.teams, '99', 5, fillPlayers).targetName,
+  'Time Nove Nove',
+)
 
 const departing = queueTeam('dep', 'Time A', ['a1', 'a2', 'a3', 'a4', 'a5'])
 const completeQueue = [queueTeam('c1', 'Time C', ['c1', 'c2', 'c3', 'c4', 'c5'])]

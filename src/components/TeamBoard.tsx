@@ -1,5 +1,5 @@
 import type { Player, Team } from '../types'
-import { playerNames } from '../lib/pelada'
+import { playerNames, teamNameFromCaptain } from '../lib/pelada'
 
 type Props = {
   team: Team
@@ -17,11 +17,12 @@ export function TeamBoard({
   showStreak = false,
 }: Props) {
   const names = playerNames(players, team.playerIds)
+  const displayName = teamNameFromCaptain(players, team.playerIds)
 
   return (
     <article className={`team-board tone-${tone}`}>
       <header>
-        <h3>{team.name}</h3>
+        <h3>{displayName}</h3>
         {badge ? <span className="badge">{badge}</span> : null}
       </header>
       {showStreak && team.consecutiveWins > 0 ? (
