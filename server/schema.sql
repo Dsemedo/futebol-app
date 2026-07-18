@@ -1,4 +1,5 @@
--- Rode no SQL Editor do Supabase (uma vez).
+-- Rode no SQL Editor do Supabase se preferir criar as tabelas manualmente.
+-- O server também aplica isso no boot (ensureSchema).
 
 create table if not exists users (
   id text primary key,
@@ -21,3 +22,12 @@ create table if not exists rachas (
 
 create index if not exists rachas_owner_id_idx on rachas (owner_id);
 create index if not exists rachas_updated_at_idx on rachas (updated_at desc);
+
+alter table users enable row level security;
+alter table rachas enable row level security;
+
+drop policy if exists rachas_public_select on rachas;
+create policy rachas_public_select on rachas for select using (true);
+
+-- Necessário para sync ao vivo no browser (Supabase Realtime):
+alter publication supabase_realtime add table rachas;

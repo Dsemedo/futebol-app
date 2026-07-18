@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { RealtimeChannel } from '@supabase/supabase-js'
 import {
   ApiError,
   createRacha,
@@ -6,13 +7,13 @@ import {
   listRachas,
   pushRachaState,
   rachaShareUrl,
-  wsUrl,
   type RachaDetail,
   type RachaSummary,
 } from '../lib/api'
 import { getClientId } from '../lib/clientId'
 import { getUser } from '../lib/session'
 import type { PersistedPeladaState } from '../lib/storage'
+import { getSupabase } from '../lib/supabase'
 
 type Options = {
   snapshot: PersistedPeladaState
@@ -314,75 +315,87 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
     }
   }, [])
 
-  // WebSocket live updates (viewers + editors)
+  // Supabase Realtime: state sync + presence (online count)
   useEffect(() => {
     if (!code) return
     let closed = false
-    let socket: WebSocket | null = null
-    let retry: number | undefined
     const clientId = getClientId()
+    setStatus('connecting')
 
-    const connect = () => {
-      if (closed) return
-      socket = new WebSocket(wsUrl(code, clientId))
-      socket.onopen = () => {
-        if (!closed) setStatus('live')
-      }
-      socket.onmessage = (event) => {
-        try {
-          const msg = JSON.parse(String(event.data)) as {
-            type: string
-            peers?: number
-            rev?: number
-            state?: PersistedPeladaState
-          }
-          if (msg.type === 'peers' || msg.type === 'joined') {
-            if (typeof msg.peers === 'number') setPeers(msg.peers)
-          }
-          if (msg.type === 'state' && msg.state && typeof msg.rev === 'number') {
-            if (msg.rev <= revRef.current) return
+    let channel: RealtimeChannel | null = null
+    try {
+      const supabase = getSupabase()
+      channel = supabase
+        .channel(`racha:${code}`, {
+          config: { presence: { key: clientId } },
+        })
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'rachas',
+            filter: `code=eq.${code}`,
+          },
+          (payload) => {
+            const row = payload.new as {
+              rev?: number
+              state?: PersistedPeladaState
+            } | null
+            if (!row || typeof row.rev !== 'number' || !row.state) return
+            if (row.rev <= revRef.current) return
 
             // Pending local edit (empate/result): never let a stale broadcast wipe it.
             if (canEditRef.current && localGenRef.current !== pushedGenRef.current) {
-              revRef.current = msg.rev
-              setRev(msg.rev)
+              revRef.current = row.rev
+              setRev(row.rev)
               void flushPush()
               return
             }
 
             if (
               canEditRef.current &&
-              isRemoteEmpty(msg.state) &&
+              isRemoteEmpty(row.state) &&
               playerCount(snapshotRef.current) > 0
             ) {
-              revRef.current = msg.rev
-              setRev(msg.rev)
+              revRef.current = row.rev
+              setRev(row.rev)
               void flushPush()
               return
             }
 
-            revRef.current = msg.rev
-            setRev(msg.rev)
-            applyRemoteState(msg.state)
+            revRef.current = row.rev
+            setRev(row.rev)
+            applyRemoteState(row.state)
+          },
+        )
+        .on('presence', { event: 'sync' }, () => {
+          if (closed || !channel) return
+          const state = channel.presenceState()
+          setPeers(Object.keys(state).length)
+        })
+        .subscribe(async (status) => {
+          if (closed) return
+          if (status === 'SUBSCRIBED') {
+            setStatus('live')
+            setError(null)
+            await channel?.track({ clientId, at: Date.now() })
+          } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+            setStatus('error')
+            setError('Falha na conexão ao vivo. Recarregue a página.')
           }
-        } catch {
-          // ignore malformed
-        }
-      }
-      socket.onclose = (event) => {
-        if (closed) return
-        // 4001 = replaced by a newer socket from this same tab — don't thrash reconnects.
-        if (event.code === 4001) return
-        setStatus('connecting')
-        retry = window.setTimeout(connect, 1500)
-      }
+        })
+    } catch (err) {
+      setStatus('error')
+      setError(err instanceof Error ? err.message : 'Realtime indisponível')
     }
 
-    connect()
     return () => {
       closed = true
-      if (retry) window.clearTimeout(retry)
-      socket?.close()
+      if (channel) {
+        void getSupabase().removeChannel(channel)
+      }
+      setPeers(0)
     }
   }, [code, applyRemoteState, flushPush])
 

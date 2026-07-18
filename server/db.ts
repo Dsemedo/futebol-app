@@ -1,11 +1,38 @@
-import { readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import pg from 'pg'
 
 const { Pool } = pg
 
 let pool: pg.Pool | null = null
+
+const SCHEMA_SQL = `
+create table if not exists users (
+  id text primary key,
+  email text not null unique,
+  name text not null,
+  password_hash text not null,
+  created_at bigint not null
+);
+
+create table if not exists rachas (
+  id text primary key,
+  code text not null unique,
+  title text not null,
+  owner_id text not null references users (id) on delete cascade,
+  state jsonb not null default '{}'::jsonb,
+  rev integer not null default 1,
+  created_at bigint not null,
+  updated_at bigint not null
+);
+
+create index if not exists rachas_owner_id_idx on rachas (owner_id);
+create index if not exists rachas_updated_at_idx on rachas (updated_at desc);
+
+alter table users enable row level security;
+alter table rachas enable row level security;
+
+drop policy if exists rachas_public_select on rachas;
+create policy rachas_public_select on rachas for select using (true);
+`
 
 export function getPool(): pg.Pool {
   if (pool) return pool
@@ -17,7 +44,8 @@ export function getPool(): pg.Pool {
   }
   pool = new Pool({
     connectionString,
-    // Supabase pooler / SSL
+    // Serverless-friendly: few connections per isolate
+    max: process.env.VERCEL ? 1 : 10,
     ssl: connectionString.includes('localhost')
       ? undefined
       : { rejectUnauthorized: false },
@@ -26,7 +54,11 @@ export function getPool(): pg.Pool {
 }
 
 export async function ensureSchema(): Promise<void> {
-  const __dirname = dirname(fileURLToPath(import.meta.url))
-  const sql = readFileSync(join(__dirname, 'schema.sql'), 'utf8')
-  await getPool().query(sql)
+  await getPool().query(SCHEMA_SQL)
+  // Realtime publication — ignore if already added.
+  try {
+    await getPool().query('alter publication supabase_realtime add table rachas')
+  } catch {
+    // already in publication or publication missing on local postgres
+  }
 }

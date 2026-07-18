@@ -102,12 +102,3 @@ export function rachaShareUrl(code: string): string {
   url.searchParams.set('racha', code.toUpperCase())
   return url.toString()
 }
-
-export function wsUrl(code: string, clientId: string): string {
-  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-  const params = new URLSearchParams({
-    code: code.toUpperCase(),
-    clientId,
-  })
-  return `${protocol}//${window.location.host}/ws?${params.toString()}`
-}

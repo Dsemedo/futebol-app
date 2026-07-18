@@ -8,44 +8,45 @@ App pra organizar racha/pelada:
 - marcar quem ganhou
 - subir o próximo time da fila automaticamente (vencedor fica)
 
-## Setup local (Supabase)
+## Stack
+
+- Frontend: Vite + React (Vercel)
+- API: Express em Vercel Serverless Functions (`/api`)
+- Banco + sync ao vivo: Supabase Postgres + Realtime (sem WebSocket próprio)
+
+## Setup local
 
 1. Crie um projeto no [Supabase](https://supabase.com).
-2. No dashboard, clique em **Connect** → **Session pooler** → copie a URI.
-3. Na raiz do projeto:
+2. **Connect → Transaction pooler** → copie a URI → `DATABASE_URL`.
+3. **Project Settings → API** → `Project URL` e `anon public` → `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`.
+4. Gere um `JWT_SECRET` longo.
+5. Na raiz:
 
 ```bash
 cp .env.example .env
 ```
 
-Edite `.env` e preencha `DATABASE_URL` e `JWT_SECRET`.
+Preencha as quatro variáveis.
 
 ```bash
 npm install
 npm run dev
 ```
 
-Build de produção (mesmo fluxo do Railway):
+Na primeira request o server cria tabelas, RLS e adiciona `rachas` à publication do Realtime. Se o sync ao vivo não funcionar, rode `server/schema.sql` no SQL Editor do Supabase.
 
-```bash
-npm run build
-npm start
-```
+## Deploy na Vercel (grátis)
 
-## Deploy no Railway
+1. Importe o repo `Dsemedo/futebol-app` na Vercel.
+2. Em **Settings → Environment Variables**, adicione (Production + Preview):
+   - `DATABASE_URL` — Transaction pooler (porta **6543**)
+   - `JWT_SECRET`
+   - `VITE_SUPABASE_URL`
+   - `VITE_SUPABASE_ANON_KEY`
+3. Deploy. O `vercel.json` já aponta o build Vite (`dist`) e as rotas `/api`.
+4. Abra a URL da Vercel e teste login + racha compartilhado.
 
-Este app é **Node completo** (Express + WebSocket + frontend). Não use só a Vercel — o backend não roda lá.
-
-1. Crie conta em [railway.app](https://railway.app) e faça login com GitHub.
-2. **New Project** → **Deploy from GitHub repo** → `Dsemedo/futebol-app`.
-3. Em **Variables**, adicione as mesmas do `.env` local:
-   - `DATABASE_URL` — connection string do Supabase (Session pooler)
-   - `JWT_SECRET` — o mesmo segredo do local (ou um novo, forte)
-4. Railway define `PORT` automaticamente. O `railway.toml` já configura build (`npm run build`), start (`npm start`) e healthcheck (`/api/health`).
-5. Em **Settings → Networking → Generate Domain**, gere a URL pública (ex.: `https://futebol-app-production.up.railway.app`).
-6. Abra a URL: login, criar racha e sync ao vivo devem funcionar.
-
-Redeploy automático: cada push na `main` dispara um novo deploy.
+As variáveis `VITE_*` entram no **build** — se mudar depois, faça Redeploy.
 
 ## Fluxo
 
