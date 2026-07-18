@@ -8,12 +8,11 @@ App pra organizar racha/pelada:
 - marcar quem ganhou
 - subir o próximo time da fila automaticamente (vencedor fica)
 
-## Setup (Supabase + local)
+## Setup local (Supabase)
 
 1. Crie um projeto no [Supabase](https://supabase.com).
-2. Em **Project Settings → Database → Connection string → URI**, copie a URL.
-3. No SQL Editor, rode o conteúdo de `server/schema.sql` (ou deixe o server criar as tabelas no boot).
-4. Na raiz do projeto:
+2. No dashboard, clique em **Connect** → **Session pooler** → copie a URI.
+3. Na raiz do projeto:
 
 ```bash
 cp .env.example .env
@@ -26,12 +25,27 @@ npm install
 npm run dev
 ```
 
-Build de produção:
+Build de produção (mesmo fluxo do Railway):
 
 ```bash
 npm run build
 npm start
 ```
+
+## Deploy no Railway
+
+Este app é **Node completo** (Express + WebSocket + frontend). Não use só a Vercel — o backend não roda lá.
+
+1. Crie conta em [railway.app](https://railway.app) e faça login com GitHub.
+2. **New Project** → **Deploy from GitHub repo** → `Dsemedo/futebol-app`.
+3. Em **Variables**, adicione as mesmas do `.env` local:
+   - `DATABASE_URL` — connection string do Supabase (Session pooler)
+   - `JWT_SECRET` — o mesmo segredo do local (ou um novo, forte)
+4. Railway define `PORT` automaticamente. O `railway.toml` já configura build (`npm run build`), start (`npm start`) e healthcheck (`/api/health`).
+5. Em **Settings → Networking → Generate Domain**, gere a URL pública (ex.: `https://futebol-app-production.up.railway.app`).
+6. Abra a URL: login, criar racha e sync ao vivo devem funcionar.
+
+Redeploy automático: cada push na `main` dispara um novo deploy.
 
 ## Fluxo
 
