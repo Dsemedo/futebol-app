@@ -9,9 +9,8 @@ import {
   createId,
   enterField,
   formTeams,
-  placeTeamAtFront,
-  pullChallenger,
   resolveDraw,
+  resolveDrawTeams,
   resolveWin,
   takeNextChallenger,
   type RoundResolution,
@@ -123,64 +122,29 @@ function applyDoubleRotate(
 ): State {
   if (!state.match) return state
 
-  // Team chosen as "próximo" goes to the front; if outside is incomplete,
-  // outside players stay first and fill from that team in list order.
-  const queueWithFront = placeTeamAtFront(
+  const result = resolveDrawTeams(
     state.queue,
     resolution.frontDeparting,
+    resolution.endDeparting,
     state.playersPerTeam,
   )
 
-  const firstPull = pullChallenger(
-    queueWithFront,
-    state.playersPerTeam,
-    state.teams.length,
-  )
-
-  if (!firstPull.next) {
-    const waiting = [...queueWithFront, resolution.endDeparting]
+  if (!result.ok) {
     return {
       ...state,
-      queue: waiting,
-      teams: syncTeams(state.match, waiting, state.teams),
+      queue: result.queue,
+      teams: syncTeams(state.match, result.queue, state.teams),
       roundId: null,
       history: pushHistory(state, resolution.history, null),
       lastMessage: resolution.emptyMessage,
     }
   }
 
-  const secondPull = pullChallenger(
-    firstPull.queue,
-    state.playersPerTeam,
-    state.teams.length + 1,
-    resolution.endDeparting,
-  )
-
   const entryBase = state.entrySeq + 1
-
-  if (!secondPull.next) {
-    const sideA = enterField(firstPull.next, entryBase)
-    const sideB = enterField(resolution.endDeparting, entryBase + 1)
-    const match: Match = { sideA, sideB }
-    const queue = secondPull.queue
-    return {
-      ...state,
-      match,
-      queue,
-      teams: syncTeams(match, queue, state.teams),
-      entrySeq: entryBase + 1,
-      roundId: createId(),
-      history: pushHistory(state, resolution.history, `${sideA.name} / ${sideB.name}`),
-      lastMessage: resolution.message(sideA.name, sideB.name),
-    }
-  }
-
-  const sideA = enterField(firstPull.next, entryBase)
-  const sideB = enterField(secondPull.next, entryBase + 1)
+  const sideA = enterField(result.sideA, entryBase)
+  const sideB = enterField(result.sideB, entryBase + 1)
   const match: Match = { sideA, sideB }
-  const queue = secondPull.usedFiller
-    ? secondPull.queue
-    : [...secondPull.queue, resolution.endDeparting]
+  const queue = result.queue
 
   return {
     ...state,

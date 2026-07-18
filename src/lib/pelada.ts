@@ -230,6 +230,90 @@ export function placeTeamAtFront(
   return [merged, ...leftover, ...rest]
 }
 
+function chunkPlayerIdsToTeams(
+  playerIds: string[],
+  playersPerTeam: number,
+  nameForIndex: (index: number) => string,
+): Team[] {
+  const teams: Team[] = []
+  for (let i = 0; i < playerIds.length; i += playersPerTeam) {
+    teams.push(
+      queueTeam(
+        createId(),
+        nameForIndex(teams.length),
+        playerIds.slice(i, i + playersPerTeam),
+      ),
+    )
+  }
+  return teams
+}
+
+/**
+ * Empate rotation:
+ * - Leading complete teams in the queue enter as-is.
+ * - Incomplete outside players stay first, then players from the team chosen
+ *   as "próximo", then players from the other team — packed into teams of
+ *   `playersPerTeam` in that order.
+ * - The first two complete teams become the new match; the rest stay in queue.
+ */
+export function resolveDrawTeams(
+  queue: Team[],
+  firstUp: Team,
+  secondUp: Team,
+  playersPerTeam: number,
+):
+  | { ok: true; sideA: Team; sideB: Team; queue: Team[] }
+  | { ok: false; queue: Team[] } {
+  let index = 0
+  const leadingComplete: Team[] = []
+  while (index < queue.length && isCompleteTeam(queue[index], playersPerTeam)) {
+    leadingComplete.push(queue[index])
+    index += 1
+  }
+
+  const incompleteRun: Team[] = []
+  while (index < queue.length && !isCompleteTeam(queue[index], playersPerTeam)) {
+    incompleteRun.push(queue[index])
+    index += 1
+  }
+  const remainder = queue.slice(index)
+
+  const stream = [
+    ...incompleteRun.flatMap((team) => team.playerIds),
+    ...firstUp.playerIds,
+    ...secondUp.playerIds,
+  ]
+
+  const formed = chunkPlayerIdsToTeams(stream, playersPerTeam, (formedIndex) => {
+    if (formedIndex === 0 && incompleteRun[0]) return incompleteRun[0].name
+    if (formedIndex === 0) return firstUp.name
+    return teamLabel(leadingComplete.length + formedIndex)
+  })
+
+  const sequence = [...leadingComplete, ...formed, ...remainder]
+  const field: Team[] = []
+  const waiting: Team[] = []
+
+  for (const team of sequence) {
+    if (field.length < 2 && isCompleteTeam(team, playersPerTeam)) {
+      field.push(team)
+    } else {
+      waiting.push(team)
+    }
+  }
+
+  if (field.length < 2) {
+    return { ok: false, queue: sequence }
+  }
+
+  return {
+    ok: true,
+    sideA: field[0],
+    sideB: field[1],
+    queue: waiting,
+  }
+}
+
 /** Pull the next challenger from the queue without placing a departing team. */
 export function pullChallenger(
   queue: Team[],
@@ -446,9 +530,9 @@ export function resolveDraw(
     frontDeparting,
     endDeparting,
     history,
-    emptyMessage: `Empate! ${front.name} fica como próximo na fila · ${end.name} vai pro fim. Faltam times pra subir.`,
+    emptyMessage: `Empate! Ordem: ${front.name} depois ${end.name}. Ainda faltam jogadores pra formar 2 times.`,
     message: (nextA, nextB) =>
-      `Empate! ${front.name} é o próximo na fila · ${end.name} foi pro fim · ${nextA} e ${nextB} subiram.`,
+      `Empate! Ordem ${front.name} → ${end.name}. Em campo: ${nextA} × ${nextB}.`,
   }
 }
 

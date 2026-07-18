@@ -10,6 +10,7 @@ import {
   placeTeamAtFront,
   queueTeam,
   resolveDraw,
+  resolveDrawTeams,
   resolveWin,
   shuffle,
   takeNextChallenger,
@@ -106,24 +107,51 @@ if (win3.kind === 'rotate') {
 
 assert.equal(toQueue(veteran).fieldEnteredAt, 0)
 
-// Incomplete outside + team going to front: outside first, then incoming order.
+// placeTeamAtFront still used for 3-win front placement.
 const incompleteOutside = queueTeam('out', 'Time C', ['c1', 'c2', 'c3'])
-const completeBehind = queueTeam('d', 'Time D', ['d1', 'd2', 'd3', 'd4', 'd5'])
 const fromField = queueTeam('a', 'Time A', ['a1', 'a2', 'a3', 'a4', 'a5'])
-const mergedQueue = placeTeamAtFront(
-  [incompleteOutside, completeBehind],
-  fromField,
-  5,
-)
-assert.equal(mergedQueue.length, 3)
+const mergedQueue = placeTeamAtFront([incompleteOutside], fromField, 5)
 assert.deepEqual(mergedQueue[0].playerIds, ['c1', 'c2', 'c3', 'a1', 'a2'])
 assert.deepEqual(mergedQueue[1].playerIds, ['a3', 'a4', 'a5'])
-assert.equal(mergedQueue[2].id, 'd')
 
-// Complete outside: whole incoming team goes first, no player shuffle.
-const fullOutside = queueTeam('full', 'Time C', ['c1', 'c2', 'c3', 'c4', 'c5'])
-const frontWhole = placeTeamAtFront([fullOutside], fromField, 5)
-assert.equal(frontWhole[0].id, 'a')
-assert.equal(frontWhole[1].id, 'full')
+// Empate: complete outside + incomplete(2), times of 6.
+// Chosen order A then B → field = complete C, then D(2)+A(4); queue = A(2)+B(4), B(2).
+const teamC = queueTeam('c', 'Time C', ['c1', 'c2', 'c3', 'c4', 'c5', 'c6'])
+const teamD = queueTeam('d', 'Time D', ['d1', 'd2'])
+const teamA = queueTeam('a', 'Time A', ['a1', 'a2', 'a3', 'a4', 'a5', 'a6'])
+const teamB = queueTeam('b', 'Time B', ['b1', 'b2', 'b3', 'b4', 'b5', 'b6'])
+const drawFull = resolveDrawTeams([teamC, teamD], teamA, teamB, 6)
+assert.equal(drawFull.ok, true)
+if (drawFull.ok) {
+  assert.deepEqual(drawFull.sideA.playerIds, ['c1', 'c2', 'c3', 'c4', 'c5', 'c6'])
+  assert.deepEqual(drawFull.sideB.playerIds, ['d1', 'd2', 'a1', 'a2', 'a3', 'a4'])
+  assert.equal(drawFull.queue.length, 2)
+  assert.deepEqual(drawFull.queue[0].playerIds, ['a5', 'a6', 'b1', 'b2', 'b3', 'b4'])
+  assert.deepEqual(drawFull.queue[1].playerIds, ['b5', 'b6'])
+}
+
+// Empate: only incomplete outside (2), times of 6.
+// Field1 = D(2)+A(4); Field2 = A(2)+B(4); queue = B(2).
+const drawOnlyIncomplete = resolveDrawTeams([teamD], teamA, teamB, 6)
+assert.equal(drawOnlyIncomplete.ok, true)
+if (drawOnlyIncomplete.ok) {
+  assert.deepEqual(drawOnlyIncomplete.sideA.playerIds, [
+    'd1',
+    'd2',
+    'a1',
+    'a2',
+    'a3',
+    'a4',
+  ])
+  assert.deepEqual(drawOnlyIncomplete.sideB.playerIds, [
+    'a5',
+    'a6',
+    'b1',
+    'b2',
+    'b3',
+    'b4',
+  ])
+  assert.deepEqual(drawOnlyIncomplete.queue[0].playerIds, ['b5', 'b6'])
+}
 
 console.log('pelada.test.ts: ok')
