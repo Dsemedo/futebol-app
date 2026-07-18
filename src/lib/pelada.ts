@@ -61,16 +61,42 @@ export function toQueue(team: Team): Team {
   }
 }
 
+/**
+ * Initial draw at the start of the racha:
+ * - only the first (playersPerTeam * 2) names on the list enter the raffle
+ *   (e.g. times of 5 → first 10; times of 6 → first 12)
+ * - those are shuffled into Time A and Time B
+ * - everyone after that goes to the queue in arrival order (no raffle)
+ */
 export function formTeams(players: Player[], playersPerTeam: number): Team[] {
   if (playersPerTeam < 1) {
     throw new Error('Jogadores por time deve ser pelo menos 1.')
   }
 
-  const shuffled = shuffle(players)
-  const teams: Team[] = []
+  const fieldSize = playersPerTeam * 2
+  const fieldPool = players.slice(0, fieldSize)
+  const waiting = players.slice(fieldSize)
 
-  for (let i = 0; i < shuffled.length; i += playersPerTeam) {
-    const chunk = shuffled.slice(i, i + playersPerTeam)
+  if (fieldPool.length < fieldSize) {
+    throw new Error(`Precisa de pelo menos ${fieldSize} jogadores para o sorteio inicial.`)
+  }
+
+  const shuffled = shuffle(fieldPool)
+  const teams: Team[] = [
+    queueTeam(
+      createId(),
+      teamLabel(0),
+      shuffled.slice(0, playersPerTeam).map((player) => player.id),
+    ),
+    queueTeam(
+      createId(),
+      teamLabel(1),
+      shuffled.slice(playersPerTeam, fieldSize).map((player) => player.id),
+    ),
+  ]
+
+  for (let i = 0; i < waiting.length; i += playersPerTeam) {
+    const chunk = waiting.slice(i, i + playersPerTeam)
     if (chunk.length === 0) break
     teams.push(
       queueTeam(

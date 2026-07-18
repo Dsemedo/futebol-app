@@ -25,9 +25,28 @@ const players: Player[] = Array.from({ length: 12 }, (_, i) => ({
 assert.equal(canDrawTeams(9, 5), false)
 assert.equal(canDrawTeams(10, 5), true)
 
+// Initial draw: only first 10 of 12 enter the raffle; last 2 wait in order.
 const teams = formTeams(players, 5)
 assert.equal(teams.length, 3)
 assert.equal(teams[0].playerIds.length, 5)
+assert.equal(teams[1].playerIds.length, 5)
+assert.deepEqual(teams[2].playerIds, ['p10', 'p11'])
+const fieldIds = new Set([...teams[0].playerIds, ...teams[1].playerIds])
+assert.equal(fieldIds.size, 10)
+for (const id of ['p0', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8', 'p9']) {
+  assert.ok(fieldIds.has(id))
+}
+assert.ok(!fieldIds.has('p10'))
+assert.ok(!fieldIds.has('p11'))
+
+const sixAside = formTeams(
+  Array.from({ length: 14 }, (_, i) => ({ id: `s${i}`, name: `S${i}` })),
+  6,
+)
+assert.equal(sixAside.length, 3)
+assert.equal(sixAside[0].playerIds.length, 6)
+assert.equal(sixAside[1].playerIds.length, 6)
+assert.deepEqual(sixAside[2].playerIds, ['s12', 's13'])
 
 assert.equal(formatClock(7 * 60), '07:00')
 assert.equal(formatClock(0), '00:00')

@@ -92,7 +92,10 @@ export function RachaScreen({
           <section className="panel actions-panel">
             <div className="panel-head">
               <h2>Sorteio</h2>
-              <p>Embaralha todo mundo e monta os times.</p>
+              <p>
+                Só no começo: sorteia os primeiros {pelada.playersPerTeam * 2} da lista
+                (2 times de {pelada.playersPerTeam}). O resto entra na fila na ordem.
+              </p>
             </div>
             <div className="action-stack">
               <button
@@ -105,12 +108,17 @@ export function RachaScreen({
               </button>
               {!pelada.canDraw ? (
                 <p className="hint">
-                  Faltam jogadores: precisa de pelo menos {pelada.playersPerTeam * 2} pra
-                  formar 2 times.
+                  Faltam nomes: precisa dos primeiros {pelada.playersPerTeam * 2} da lista
+                  pra sortear.
                 </p>
               ) : (
                 <p className="hint">
-                  Com {pelada.players.length} jogadores em times de {pelada.playersPerTeam}.
+                  Sorteio entre os {pelada.playersPerTeam * 2} primeiros ·{' '}
+                  {pelada.players.length} na lista
+                  {pelada.players.length > pelada.playersPerTeam * 2
+                    ? ` · ${pelada.players.length - pelada.playersPerTeam * 2} já vão pra fila`
+                    : ''}
+                  .
                 </p>
               )}
               <div className="secondary-actions">

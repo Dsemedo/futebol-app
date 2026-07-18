@@ -379,10 +379,18 @@ function reducer(state: State, action: Action): State {
     }
 
     case 'DRAW_TEAMS': {
+      // Only at the start (setup / before whistle). Never mid-match.
+      if (state.phase === 'playing') {
+        return {
+          ...state,
+          lastMessage: 'O sorteio só acontece no começo do racha.',
+        }
+      }
+      const needed = state.playersPerTeam * 2
       if (!canDrawTeams(state.players.length, state.playersPerTeam)) {
         return {
           ...state,
-          lastMessage: `Precisa de pelo menos ${state.playersPerTeam * 2} jogadores para formar 2 times.`,
+          lastMessage: `Precisa dos primeiros ${needed} da lista para sortear 2 times de ${state.playersPerTeam}.`,
         }
       }
       const formed = formTeams(state.players, state.playersPerTeam)
@@ -390,6 +398,7 @@ function reducer(state: State, action: Action): State {
       const sideB = enterField(formed[1], 2)
       const queue = formed.slice(2)
       const match = { sideA, sideB }
+      const waiting = state.players.length - needed
       return {
         ...state,
         teams: syncTeams(match, queue, formed),
@@ -398,7 +407,10 @@ function reducer(state: State, action: Action): State {
         phase: 'ready',
         roundId: null,
         entrySeq: 2,
-        lastMessage: `${formed.length} times sorteados. Quem chegar depois entra na fila.`,
+        lastMessage:
+          waiting > 0
+            ? `Sorteio entre os primeiros ${needed}. ${waiting} já na fila por ordem de chegada.`
+            : `Sorteio entre os primeiros ${needed} da lista.`,
       }
     }
 

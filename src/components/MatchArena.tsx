@@ -102,7 +102,7 @@ export function MatchArena({
               Começar pelada
             </button>
             <button type="button" className="btn btn-ghost" onClick={onRedraw}>
-              Sortear de novo
+              Sortear de novo (mesmos primeiros)
             </button>
           </div>
         ) : null}

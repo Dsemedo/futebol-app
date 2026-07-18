@@ -40,7 +40,7 @@ export function Participants({
             ? 'Lista ao vivo do racha.'
             : drawn
               ? 'Depois do sorteio, quem chegar entra no próximo time da fila.'
-              : 'Coloca o pessoal que vai jogar hoje.'}
+              : `Ordem de chegada importa: o sorteio usa só os primeiros ${playersPerTeam * 2}.`}
         </p>
       </div>
 
