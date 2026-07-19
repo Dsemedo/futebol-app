@@ -62,32 +62,37 @@ export function HomeScreen({
         </div>
       </header>
 
-      <section className="panel">
-        <div className="panel-head">
-          <h2>Novo racha</h2>
-          <p>Cria e depois compartilha o código com a galera (eles só visualizam).</p>
-        </div>
-        <form className="auth-form" onSubmit={(e) => void handleCreate(e)}>
-          <label>
-            Nome do racha
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              maxLength={60}
-              required
-            />
-          </label>
-          {(localError || error) && <p className="form-error">{localError || error}</p>}
-          <button type="submit" className="btn btn-accent btn-lg" disabled={creating || opening}>
-            {creating ? 'Criando…' : 'Criar racha'}
-          </button>
-        </form>
-      </section>
+      {rachas.length === 0 ? (
+        <section className="panel">
+          <div className="panel-head">
+            <h2>Criar pelada</h2>
+            <p>
+              Nesta versão, cada conta administra uma pelada. Depois, compartilhe o código
+              com a galera para acompanharem.
+            </p>
+          </div>
+          <form className="auth-form" onSubmit={(e) => void handleCreate(e)}>
+            <label>
+              Nome da pelada
+              <input
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                maxLength={60}
+                required
+              />
+            </label>
+            {(localError || error) && <p className="form-error">{localError || error}</p>}
+            <button type="submit" className="btn btn-accent btn-lg" disabled={creating || opening}>
+              {creating ? 'Criando…' : 'Criar pelada'}
+            </button>
+          </form>
+        </section>
+      ) : null}
 
       <section className="panel">
         <div className="panel-head">
-          <h2>Meus rachas</h2>
-          <p>Toque no nome do racha pra abrir e organizar.</p>
+          <h2>Minha pelada</h2>
+          <p>Toque no nome para abrir e organizar.</p>
         </div>
         {rachas.length === 0 ? (
           <p className="empty">Você ainda não criou nenhum racha.</p>

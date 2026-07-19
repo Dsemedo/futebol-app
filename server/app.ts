@@ -173,6 +173,13 @@ app.get('/api/rachas', requireAuth, async (req, res) => {
 app.post('/api/rachas', requireAuth, async (req, res) => {
   try {
     const auth = (req as express.Request & { auth: AuthPayload }).auth
+    const existing = await listRachasForUser(auth.sub)
+    if (existing.length > 0) {
+      res.status(409).json({
+        error: 'Nesta versão, cada conta pode administrar somente uma pelada.',
+      })
+      return
+    }
     const title = String(req.body?.title || 'Racha').trim()
     const state =
       req.body?.state && typeof req.body.state === 'object'
@@ -191,6 +198,17 @@ app.post('/api/rachas', requireAuth, async (req, res) => {
       },
     })
   } catch (err) {
+    if (
+      err &&
+      typeof err === 'object' &&
+      'code' in err &&
+      (err as { code?: string }).code === '23505'
+    ) {
+      res.status(409).json({
+        error: 'Nesta versão, cada conta pode administrar somente uma pelada.',
+      })
+      return
+    }
     console.error(err)
     res.status(500).json({ error: 'Falha ao criar racha.' })
   }

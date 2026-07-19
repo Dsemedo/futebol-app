@@ -185,12 +185,12 @@ function pushHistory(
     at: Date.now(),
   }
 
-  if ('drawSides' in history && history.drawSides) {
+  if (history.drawSides) {
     entry.drawTeams = history.drawSides.map((side) => ({
       name: side.name,
       players: namesForIds(side.playerIds, state.players),
     }))
-  } else if ('winnerPlayerIds' in history) {
+  } else if (history.winnerPlayerIds && history.loserPlayerIds) {
     entry.winnerTeam = {
       name: history.winnerName,
       players: namesForIds(history.winnerPlayerIds, state.players),

@@ -441,6 +441,15 @@ export function pickDrawLeaving(
   return { lessPlayed, other, bothLeave }
 }
 
+export type ResolutionHistory = {
+  winnerName: string
+  loserName: string
+  isDraw?: boolean
+  winnerPlayerIds?: string[]
+  loserPlayerIds?: string[]
+  drawSides?: { name: string; playerIds: string[] }[]
+}
+
 export type RotateResolution = {
   kind: 'rotate'
   staying: Team
@@ -448,13 +457,7 @@ export type RotateResolution = {
   departingPlacement: DepartingPlacement
   message: (nextName: string) => string
   emptyMessage: string
-  history: {
-    winnerName: string
-    loserName: string
-    isDraw?: boolean
-    winnerPlayerIds: string[]
-    loserPlayerIds: string[]
-  }
+  history: ResolutionHistory
 }
 
 export type DoubleRotateResolution = {
@@ -463,17 +466,12 @@ export type DoubleRotateResolution = {
   endDeparting: Team
   message: (nextA: string, nextB: string) => string
   emptyMessage: string
-  history: {
-    winnerName: string
-    loserName: string
-    isDraw?: boolean
-    drawSides: { name: string; playerIds: string[] }[]
-  }
+  history: ResolutionHistory
 }
 
 export type RoundResolution = RotateResolution | DoubleRotateResolution
 
-export function resolveWin(winner: Team, loser: Team): RotateResolution {
+export function resolveWin(winner: Team, loser: Team): RoundResolution {
   const winnerAfter: Team = {
     ...winner,
     consecutiveWins: winner.consecutiveWins + 1,
@@ -485,21 +483,23 @@ export function resolveWin(winner: Team, loser: Team): RotateResolution {
     stintGames: loser.stintGames + 1,
   }
 
+  // 3rd straight win: BOTH leave. Winner queues ahead of the loser, so an
+  // incomplete outside team completes with the winner's players first,
+  // then the list follows its normal order.
   if (winnerAfter.consecutiveWins >= 3) {
     return {
-      kind: 'rotate',
-      staying: { ...loserAfter, consecutiveWins: 0 },
-      departing: toQueue(winnerAfter),
-      departingPlacement: 'front',
+      kind: 'double-rotate',
+      frontDeparting: toQueue(winnerAfter),
+      endDeparting: toQueue(loserAfter),
       history: {
         winnerName: winner.name,
         loserName: loser.name,
         winnerPlayerIds: [...winner.playerIds],
         loserPlayerIds: [...loser.playerIds],
       },
-      emptyMessage: `${winner.name} fez 3 seguidas e sairia pra ser o próximo, mas não há time na fila.`,
-      message: (nextName) =>
-        `${winner.name} ganhou a 3ª seguida e saiu — fica como próximo na fila. ${loser.name} ficou · ${nextName} subiu.`,
+      emptyMessage: `${winner.name} fez 3 seguidas e saiu como próximo da fila, mas ainda faltam jogadores pra formar 2 times.`,
+      message: (nextA, nextB) =>
+        `${winner.name} fez a 3ª seguida e saiu — é o próximo da fila. ${loser.name} saiu atrás. Em campo: ${nextA} × ${nextB}.`,
     }
   }
 

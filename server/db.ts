@@ -26,6 +26,7 @@ create table if not exists rachas (
 
 create index if not exists rachas_owner_id_idx on rachas (owner_id);
 create index if not exists rachas_updated_at_idx on rachas (updated_at desc);
+create unique index if not exists rachas_single_owner_idx on rachas (owner_id);
 
 alter table users enable row level security;
 alter table rachas enable row level security;
