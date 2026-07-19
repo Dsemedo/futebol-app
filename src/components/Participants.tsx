@@ -58,10 +58,10 @@ export function Participants({
           {readOnly
             ? 'Lista ao vivo do racha.'
             : canSubstitute
-              ? 'Pause OK: tire alguém de campo (fila ou sair do racha) e depois Entrar em quem vem de fora.'
+              ? 'Tire alguém de campo e coloque outro no lugar.'
               : drawn
-                ? 'Durante o jogo, pause o cronômetro pra tirar alguém de campo e pôr outro no lugar.'
-                : `Ordem de chegada importa: o sorteio usa só os primeiros ${playersPerTeam * 2}. Use ↑ ↓ pra ajustar.`}
+                ? 'Pra substituir, pause o cronômetro.'
+                : `O sorteio usa os primeiros ${playersPerTeam * 2} da lista.`}
         </p>
       </div>
 

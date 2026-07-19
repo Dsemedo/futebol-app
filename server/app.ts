@@ -2,7 +2,7 @@ import bcrypt from 'bcryptjs'
 import cors from 'cors'
 import express from 'express'
 import jwt from 'jsonwebtoken'
-import { ensureSchema } from './db.ts'
+import { ensureSchema } from './db.js'
 import {
   createRacha,
   createUser,
@@ -12,7 +12,7 @@ import {
   listRachasForUser,
   updateRachaState,
   type RachaState,
-} from './store.ts'
+} from './store.js'
 
 const JWT_SECRET = process.env.JWT_SECRET || 'pelada-dev-secret-change-me'
 
@@ -251,24 +251,23 @@ app.put('/api/rachas/:code/state', async (req, res) => {
     }
 
     const result = await updateRachaState(req.params.code, state as RachaState, expectedRev)
-    if (!result.ok && result.reason === 'not_found') {
-      res.status(404).json({ error: 'Racha não encontrado.' })
-      return
-    }
-    if (!result.ok && result.reason === 'conflict' && result.racha) {
-      res.status(409).json({
-        error: 'Estado desatualizado.',
-        racha: {
-          code: result.racha.code,
-          rev: result.racha.rev,
-          state: result.racha.state,
-          updatedAt: result.racha.updatedAt,
-        },
-      })
-      return
-    }
-
-    if (!result.ok) {
+    if (result.ok === false) {
+      if (result.reason === 'not_found') {
+        res.status(404).json({ error: 'Racha não encontrado.' })
+        return
+      }
+      if (result.reason === 'conflict' && result.racha) {
+        res.status(409).json({
+          error: 'Estado desatualizado.',
+          racha: {
+            code: result.racha.code,
+            rev: result.racha.rev,
+            state: result.racha.state,
+            updatedAt: result.racha.updatedAt,
+          },
+        })
+        return
+      }
       res.status(500).json({ error: 'Falha ao salvar.' })
       return
     }

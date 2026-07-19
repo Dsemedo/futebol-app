@@ -1,5 +1,5 @@
 import { randomBytes, randomInt } from 'node:crypto'
-import { getPool } from './db.ts'
+import { getPool } from './db.js'
 
 export type UserRecord = {
   id: string

@@ -62,7 +62,7 @@ export function MatchArena({
           {readOnly
             ? 'Atualiza em tempo real com o organizador.'
             : phase === 'playing'
-              ? 'No empate, os dois saem; você define a ordem. Times completos de fora sobem; incompleto completa com essa ordem.'
+              ? 'No fim, marca quem ganhou — ou empate.'
               : 'Confere os times e manda o apito.'}
         </p>
       </div>
@@ -147,7 +147,6 @@ export function MatchArena({
             >
               Empate
             </button>
-            <p className="hint">Empate: os dois saem — depois você escolhe o próximo da fila.</p>
           </div>
         ) : null}
 
@@ -155,11 +154,7 @@ export function MatchArena({
           <div className="result-actions draw-pick">
             <div className="panel-head compact">
               <h3>Empate — quem é o próximo?</h3>
-              <p>
-                Escolhe quem entra primeiro na ordem de preenchimento. Times completos de
-                fora sobem intactos; o incompleto completa com o 1º, e o que sobrar + o 2º
-                formam o outro lado.
-              </p>
+              <p>Os dois saem; escolhe quem tem prioridade na volta.</p>
             </div>
             <div className="winner-actions">
               <button
@@ -197,10 +192,7 @@ export function MatchArena({
       <div className="queue-block">
         <div className="panel-head compact">
           <h3>Fila</h3>
-          <p>
-            Completo de fora sobe inteiro. Incompleto: jogadores de fora primeiro, depois o
-            time escolhido como 1º, depois o 2º.
-          </p>
+          <p>Ordem de entrada pro próximo jogo.</p>
         </div>
         {queue.length === 0 ? (
           <p className="empty">

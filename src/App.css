@@ -100,6 +100,45 @@
   margin-bottom: 0.5rem;
 }
 
+.racha-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.racha-topbar .back-btn {
+  margin-bottom: 0;
+  padding: 0.5rem 0.8rem;
+  font-size: 0.9rem;
+}
+
+.brand.brand-compact {
+  font-size: 1.6rem;
+  line-height: 1;
+  text-shadow: 0 1px 10px rgba(240, 199, 94, 0.2);
+}
+
+.racha-hero {
+  padding-top: clamp(1rem, 3vw, 1.5rem);
+  padding-bottom: 0.5rem;
+}
+
+.racha-hero h1 {
+  margin-top: 0.85rem;
+  font-size: clamp(1.35rem, 4vw, 1.75rem);
+  max-width: none;
+}
+
+.racha-hero .lede {
+  margin-top: 0.35rem;
+  font-size: 0.9rem;
+}
+
+.racha-hero .secondary-actions {
+  margin-top: 0.75rem;
+}
+
 .racha-list {
   list-style: none;
   margin: 0.75rem 0 0;

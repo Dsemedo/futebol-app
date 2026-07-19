@@ -2,7 +2,7 @@ import 'dotenv/config'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import express from 'express'
-import app from './app.ts'
+import app from './app.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const PORT = Number(process.env.PORT || 8787)

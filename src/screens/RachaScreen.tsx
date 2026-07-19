@@ -64,10 +64,12 @@ export function RachaScreen({
   return (
     <main className="screen racha-screen">
       <header className="hero racha-hero">
-        <button type="button" className="btn btn-ghost back-btn" onClick={onBack}>
-          ← Voltar
-        </button>
-        <p className="brand">Pelada</p>
+        <div className="racha-topbar">
+          <button type="button" className="btn btn-ghost back-btn" onClick={onBack}>
+            ← Voltar
+          </button>
+          <p className="brand brand-compact">Pelada</p>
+        </div>
         <h1>{title}</h1>
         <p className="lede">
           Código <strong>{code}</strong>
@@ -92,6 +94,28 @@ export function RachaScreen({
       ) : null}
 
       <div className="layout">
+        {pelada.match && (pelada.phase === 'ready' || pelada.phase === 'playing') ? (
+          <MatchArena
+            match={pelada.match}
+            queue={pelada.queue}
+            players={pelada.players}
+            phase={pelada.phase}
+            clock={pelada.clock}
+            matchDurationMinutes={pelada.matchDurationMinutes}
+            readOnly={!canEdit}
+            onDurationChange={pelada.setMatchDuration}
+            onStart={pelada.startMatch}
+            onWinner={pelada.declareWinner}
+            onDraw={pelada.declareDraw}
+            onRedraw={pelada.drawTeams}
+            onClockPause={pelada.pauseClock}
+            onClockResume={pelada.resumeClock}
+            onClockReset={pelada.resetClock}
+            onClockAdjust={pelada.adjustClock}
+            onTimerStatusChange={onTimerStatusChange}
+          />
+        ) : null}
+
         <Participants
           players={pelada.players}
           playersPerTeam={pelada.playersPerTeam}
@@ -114,8 +138,8 @@ export function RachaScreen({
             <div className="panel-head">
               <h2>Sorteio</h2>
               <p>
-                Só no começo: sorteia os primeiros {pelada.playersPerTeam * 2} da lista
-                (2 times de {pelada.playersPerTeam}). O resto entra na fila na ordem.
+                2 times de {pelada.playersPerTeam} com os primeiros da lista; o resto vai
+                pra fila.
               </p>
             </div>
             <div className="action-stack">
@@ -129,19 +153,9 @@ export function RachaScreen({
               </button>
               {!pelada.canDraw ? (
                 <p className="hint">
-                  Faltam nomes: precisa dos primeiros {pelada.playersPerTeam * 2} da lista
-                  pra sortear.
+                  Precisa de {pelada.playersPerTeam * 2} nomes na lista pra sortear.
                 </p>
-              ) : (
-                <p className="hint">
-                  Sorteio entre os {pelada.playersPerTeam * 2} primeiros ·{' '}
-                  {pelada.players.length} na lista
-                  {pelada.players.length > pelada.playersPerTeam * 2
-                    ? ` · ${pelada.players.length - pelada.playersPerTeam * 2} já vão pra fila`
-                    : ''}
-                  .
-                </p>
-              )}
+              ) : null}
               <div className="secondary-actions">
                 <button
                   type="button"
@@ -169,28 +183,6 @@ export function RachaScreen({
             </div>
           </section>
         )}
-
-        {pelada.match && (pelada.phase === 'ready' || pelada.phase === 'playing') ? (
-          <MatchArena
-            match={pelada.match}
-            queue={pelada.queue}
-            players={pelada.players}
-            phase={pelada.phase}
-            clock={pelada.clock}
-            matchDurationMinutes={pelada.matchDurationMinutes}
-            readOnly={!canEdit}
-            onDurationChange={pelada.setMatchDuration}
-            onStart={pelada.startMatch}
-            onWinner={pelada.declareWinner}
-            onDraw={pelada.declareDraw}
-            onRedraw={pelada.drawTeams}
-            onClockPause={pelada.pauseClock}
-            onClockResume={pelada.resumeClock}
-            onClockReset={pelada.resetClock}
-            onClockAdjust={pelada.adjustClock}
-            onTimerStatusChange={onTimerStatusChange}
-          />
-        ) : null}
 
         <HistoryStrip history={pelada.history} />
       </div>
