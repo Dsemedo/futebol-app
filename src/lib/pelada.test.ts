@@ -6,11 +6,13 @@ import {
   enterFieldSlot,
   formatClock,
   formTeams,
+  flattenQueuePlayerIds,
   hasFieldVacancy,
   pickDrawLeaving,
   placeTeamAtFront,
   queueTeam,
   removeFieldPlayer,
+  reorderQueuePlayerIds,
   resolveDraw,
   resolveDrawTeams,
   resolveWin,
@@ -114,6 +116,67 @@ if (win3.kind === 'double-rotate') {
     assert.deepEqual(rotated.queue.flatMap((t) => t.playerIds), ['8', '9', '10'])
   }
 }
+
+// Incomplete leftovers from packing must not sit ahead of a complete team that
+// was already waiting (the "próximo incompleto / Time PH completo" bug).
+const outsideTwo = queueTeam('out', 'Time Gabriel H', ['g1', 'g2'])
+const waitingPh = queueTeam('ph', 'Time PH', ['ph1', 'ph2', 'ph3', 'ph4', 'ph5', 'ph6'])
+const sideW = queueTeam('w', 'Time W', ['w1', 'w2', 'w3', 'w4', 'w5', 'w6'])
+const sideL = queueTeam('l', 'Time L', ['l1', 'l2', 'l3', 'l4', 'l5', 'l6'])
+const noBlock = resolveDrawTeams([outsideTwo, waitingPh], sideW, sideL, 6)
+assert.equal(noBlock.ok, true)
+if (noBlock.ok) {
+  assert.equal(noBlock.queue[0]?.id, 'ph')
+  assert.equal(noBlock.queue[0]?.playerIds.length, 6)
+  assert.ok(noBlock.queue.some((team) => team.playerIds.length < 6))
+}
+
+// Same rule after a normal win fills outside players from the next team.
+const winPull = takeNextChallenger(
+  [
+    queueTeam('out', 'Fora', ['o1', 'o2']),
+    queueTeam('ph', 'Time PH', ['ph1', 'ph2', 'ph3', 'ph4', 'ph5', 'ph6']),
+    queueTeam('x', 'Time X', ['x1', 'x2', 'x3', 'x4', 'x5', 'x6']),
+  ],
+  queueTeam('dep', 'Saiu', ['d1', 'd2', 'd3', 'd4', 'd5', 'd6']),
+  6,
+  4,
+  'end',
+)
+assert.equal(winPull.next?.playerIds.length, 6)
+assert.equal(winPull.queue[0]?.id, 'x')
+assert.equal(winPull.queue[0]?.playerIds.length, 6)
+assert.ok(winPull.queue.some((team) => team.playerIds.length === 2))
+
+// Departing loser must not sit behind an incomplete leftover as "2º" while
+// leftover is "próximo" — completes always wait first.
+const afterWin = takeNextChallenger(
+  [
+    queueTeam('out', 'Fora', ['o1', 'o2']),
+    queueTeam('ph', 'Time PH', ['ph1', 'ph2', 'ph3', 'ph4', 'ph5', 'ph6']),
+  ],
+  queueTeam('loser', 'Time Loser', ['l1', 'l2', 'l3', 'l4', 'l5', 'l6']),
+  6,
+  3,
+  'end',
+)
+assert.equal(afterWin.next?.playerIds.length, 6)
+assert.equal(afterWin.queue[0]?.id, 'loser')
+assert.equal(afterWin.queue[0]?.playerIds.length, 6)
+assert.ok(afterWin.queue[afterWin.queue.length - 1]?.playerIds.length < 6)
+
+const outsideQueue = [
+  queueTeam('q1', 'Time A', ['a1', 'a2', 'a3', 'a4', 'a5', 'a6']),
+  queueTeam('q2', 'Time B', ['b1', 'b2']),
+]
+assert.deepEqual(flattenQueuePlayerIds(outsideQueue), [
+  'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'b1', 'b2',
+])
+const lateToFront = reorderQueuePlayerIds(outsideQueue, 6, 0, 6)
+assert.ok(lateToFront)
+assert.equal(lateToFront![0].playerIds[0], 'b1')
+assert.equal(lateToFront![0].playerIds.length, 6)
+
 assert.equal(toQueue(veteran).fieldEnteredAt, 0)
 
 // Normal win (1st/2nd): winner stays, loser goes to the end of the queue.

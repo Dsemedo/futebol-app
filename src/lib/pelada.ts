@@ -195,6 +195,24 @@ function chunkPlayers(
   return teams
 }
 
+/**
+ * Complete teams always wait ahead of incomplete ones. Prevents "próximo"
+ * showing a leftover scrap while a full team sits behind (e.g. after the
+ * departing side is appended to the end of the queue).
+ */
+export function prioritizeCompleteTeams(
+  queue: Team[],
+  playersPerTeam: number,
+): Team[] {
+  const complete: Team[] = []
+  const incomplete: Team[] = []
+  for (const team of queue) {
+    if (isCompleteTeam(team, playersPerTeam)) complete.push(team)
+    else incomplete.push(team)
+  }
+  return [...complete, ...incomplete]
+}
+
 function placeDeparting(
   rest: Team[],
   departing: Team,
@@ -238,7 +256,7 @@ export function placeTeamAtFront(
       ? [queueTeamFromPlayers(createId(), players, leftoverIds)]
       : []
 
-  return [merged, ...leftover, ...rest]
+  return prioritizeCompleteTeams([merged, ...leftover, ...rest], playersPerTeam)
 }
 
 function chunkPlayerIdsToTeams(
@@ -252,6 +270,47 @@ function chunkPlayerIdsToTeams(
     teams.push(queueTeamFromPlayers(createId(), players, ids))
   }
   return teams
+}
+
+/** Flat order of everyone waiting outside (queue teams, left to right). */
+export function flattenQueuePlayerIds(queue: Team[]): string[] {
+  return queue.flatMap((team) => team.playerIds)
+}
+
+/**
+ * Rebuild the waiting queue from an explicit player order. Used when the
+ * organizer reshuffles who is "próximo" among people outside the match.
+ */
+export function rebuildQueueFromPlayerIds(
+  playerIds: string[],
+  playersPerTeam: number,
+  players: Player[] = [],
+): Team[] {
+  if (playerIds.length === 0) return []
+  return chunkPlayerIdsToTeams(playerIds, playersPerTeam, players)
+}
+
+export function reorderQueuePlayerIds(
+  queue: Team[],
+  fromIndex: number,
+  toIndex: number,
+  playersPerTeam: number,
+  players: Player[] = [],
+): Team[] | null {
+  const flat = flattenQueuePlayerIds(queue)
+  if (
+    fromIndex === toIndex ||
+    fromIndex < 0 ||
+    toIndex < 0 ||
+    fromIndex >= flat.length ||
+    toIndex >= flat.length
+  ) {
+    return null
+  }
+  const next = [...flat]
+  const [moved] = next.splice(fromIndex, 1)
+  next.splice(toIndex, 0, moved)
+  return rebuildQueueFromPlayerIds(next, playersPerTeam, players)
 }
 
 /**
@@ -293,20 +352,24 @@ export function resolveDrawTeams(
 
   const formed = chunkPlayerIdsToTeams(stream, playersPerTeam, players)
 
-  const sequence = [...leadingComplete, ...formed, ...remainder]
   const field: Team[] = []
-  const waiting: Team[] = []
+  const unusedFromPack: Team[] = []
 
-  for (const team of sequence) {
+  for (const team of [...leadingComplete, ...formed]) {
     if (field.length < 2 && isCompleteTeam(team, playersPerTeam)) {
       field.push(team)
     } else {
-      waiting.push(team)
+      unusedFromPack.push(team)
     }
   }
 
+  const waiting = prioritizeCompleteTeams(
+    [...unusedFromPack, ...remainder],
+    playersPerTeam,
+  )
+
   if (field.length < 2) {
-    return { ok: false, queue: sequence }
+    return { ok: false, queue: prioritizeCompleteTeams([...field, ...waiting], playersPerTeam) }
   }
 
   return {
@@ -367,7 +430,10 @@ export function pullChallenger(
 
   return {
     next,
-    queue: [...leftoverTeams, ...remainingAfter],
+    queue: prioritizeCompleteTeams(
+      [...leftoverTeams, ...remainingAfter],
+      playersPerTeam,
+    ),
     usedFiller,
   }
 }
@@ -392,25 +458,38 @@ export function takeNextChallenger(
     const withFront = placeTeamAtFront(queue, departing, playersPerTeam, players)
     const pulled = pullChallenger(withFront, playersPerTeam, teamCount, undefined, players)
     if (!pulled.next) {
-      return { next: null, queue: withFront, usedDeparting: true }
+      return {
+        next: null,
+        queue: prioritizeCompleteTeams(withFront, playersPerTeam),
+        usedDeparting: true,
+      }
     }
-    return { next: pulled.next, queue: pulled.queue, usedDeparting: true }
+    return {
+      next: pulled.next,
+      queue: prioritizeCompleteTeams(pulled.queue, playersPerTeam),
+      usedDeparting: true,
+    }
   }
 
   const pulled = pullChallenger(queue, playersPerTeam, teamCount, departing, players)
   if (!pulled.next) {
     return {
       next: null,
-      queue: placeDeparting([...queue], departing, 'end'),
+      queue: prioritizeCompleteTeams(
+        placeDeparting([...queue], departing, 'end'),
+        playersPerTeam,
+      ),
       usedDeparting: false,
     }
   }
 
+  const rawQueue = pulled.usedFiller
+    ? pulled.queue
+    : placeDeparting(pulled.queue, departing, 'end')
+
   return {
     next: pulled.next,
-    queue: pulled.usedFiller
-      ? pulled.queue
-      : placeDeparting(pulled.queue, departing, 'end'),
+    queue: prioritizeCompleteTeams(rawQueue, playersPerTeam),
     usedDeparting: pulled.usedFiller,
   }
 }

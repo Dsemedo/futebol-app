@@ -674,6 +674,37 @@
   font-size: 0.95rem;
 }
 
+.team-board ul.is-editable li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem 0.6rem;
+  padding: 0.2rem 0;
+}
+
+.team-player-name {
+  color: inherit;
+}
+
+.queue-player-order {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.queue-player-order .btn-icon {
+  width: 1.7rem;
+  height: 1.7rem;
+  font-size: 0.95rem;
+}
+
+.btn-queue-next {
+  padding: 0.3rem 0.55rem;
+  font-size: 0.75rem;
+}
+
 .tone-a {
   border-color: rgba(126, 207, 154, 0.35);
 }

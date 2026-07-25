@@ -26,6 +26,7 @@ import {
   resolveWin,
   returnFieldLoans,
   takeNextChallenger,
+  reorderQueuePlayerIds,
   withCaptainName,
   type RoundResolution,
 } from '../lib/pelada'
@@ -56,6 +57,7 @@ type Action =
   | { type: 'ADD_PLAYER'; name: string }
   | { type: 'REMOVE_PLAYER'; id: string }
   | { type: 'REORDER_PLAYERS'; fromIndex: number; toIndex: number }
+  | { type: 'REORDER_QUEUE_PLAYERS'; fromIndex: number; toIndex: number }
   | { type: 'REMOVE_FIELD_PLAYER'; id: string; destination: FieldExitDestination }
   | { type: 'ENTER_FIELD_SLOT'; id: string; mode: FieldEnterMode }
   | { type: 'SET_PLAYERS_PER_TEAM'; value: number }
@@ -446,6 +448,39 @@ function reducer(state: State, action: Action): State {
       return { ...state, players, lastMessage: null }
     }
 
+    case 'REORDER_QUEUE_PLAYERS': {
+      if (state.phase === 'setup' || !state.match) {
+        return {
+          ...state,
+          lastMessage: 'A fila de fora só existe depois do sorteio.',
+        }
+      }
+      const rebuilt = reorderQueuePlayerIds(
+        state.queue,
+        action.fromIndex,
+        action.toIndex,
+        state.playersPerTeam,
+        state.players,
+      )
+      if (!rebuilt) return state
+      const queue = rebuilt.map((team) => withCaptainName(team, state.players))
+      const movedName =
+        state.players.find(
+          (player) =>
+            player.id ===
+            state.queue.flatMap((team) => team.playerIds)[action.fromIndex],
+        )?.name ?? 'Jogador'
+      return {
+        ...state,
+        queue,
+        teams: syncTeams(state.match, queue, state.teams, state.players),
+        lastMessage:
+          action.toIndex === 0
+            ? `${movedName} é o próximo de fora.`
+            : `${movedName} mudou de lugar na fila de fora.`,
+      }
+    }
+
     case 'REMOVE_FIELD_PLAYER': {
       if (state.phase !== 'playing' || !state.match) {
         return {
@@ -823,6 +858,10 @@ export function usePelada() {
     dispatch({ type: 'REORDER_PLAYERS', fromIndex, toIndex })
   }, [])
 
+  const reorderQueuePlayers = useCallback((fromIndex: number, toIndex: number) => {
+    dispatch({ type: 'REORDER_QUEUE_PLAYERS', fromIndex, toIndex })
+  }, [])
+
   const removeFieldPlayer = useCallback(
     (id: string, destination: FieldExitDestination) => {
       dispatch({ type: 'REMOVE_FIELD_PLAYER', id, destination })
@@ -906,6 +945,7 @@ export function usePelada() {
     addPlayer,
     removePlayer,
     reorderPlayers,
+    reorderQueuePlayers,
     removeFieldPlayer,
     enterFieldSlot: enterFieldSlotPlayer,
     setPlayersPerTeam,

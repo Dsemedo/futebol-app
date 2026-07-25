@@ -23,6 +23,7 @@ type Props = {
   onClockResume: () => void
   onClockReset: () => void
   onClockAdjust: (deltaSeconds: number) => void
+  onReorderQueuePlayers?: (fromIndex: number, toIndex: number) => void
   onTimerStatusChange?: (status: TimerStatus) => void
 }
 
@@ -43,12 +44,15 @@ export function MatchArena({
   onClockResume,
   onClockReset,
   onClockAdjust,
+  onReorderQueuePlayers,
   onTimerStatusChange,
 }: Props) {
   const [pickingNext, setPickingNext] = useState(false)
   const matchKey = `${match.sideA.id}:${match.sideA.playerIds.join(',')}|${match.sideB.id}:${match.sideB.playerIds.join(',')}`
   const sideAName = teamNameFromCaptain(players, match.sideA.playerIds)
   const sideBName = teamNameFromCaptain(players, match.sideB.playerIds)
+  const canEditQueue = !readOnly && Boolean(onReorderQueuePlayers)
+  const totalOutside = queue.reduce((sum, team) => sum + team.playerIds.length, 0)
 
   useEffect(() => {
     setPickingNext(false)
@@ -192,7 +196,11 @@ export function MatchArena({
       <div className="queue-block">
         <div className="panel-head compact">
           <h3>Fila</h3>
-          <p>Ordem de entrada pro próximo jogo.</p>
+          <p>
+            {canEditQueue
+              ? 'Ordem dos jogadores de fora. Use ↑ ↓ ou “Próximo” pra quem chegou atrasado subir.'
+              : 'Ordem de entrada pro próximo jogo.'}
+          </p>
         </div>
         {queue.length === 0 ? (
           <p className="empty">
@@ -200,17 +208,31 @@ export function MatchArena({
           </p>
         ) : (
           <ol className="queue-list">
-            {queue.map((team, index) => (
-              <li key={team.id}>
-                <span className="queue-pos">{index === 0 ? 'Próximo' : `${index + 1}º`}</span>
-                <TeamBoard
-                  team={team}
-                  players={players}
-                  tone="queue"
-                  badge={index === 0 ? 'Na porta' : undefined}
-                />
-              </li>
-            ))}
+            {queue.map((team, index) => {
+              const flatOffset = queue
+                .slice(0, index)
+                .reduce((sum, item) => sum + item.playerIds.length, 0)
+              return (
+                <li key={team.id}>
+                  <span className="queue-pos">{index === 0 ? 'Próximo' : `${index + 1}º`}</span>
+                  <TeamBoard
+                    team={team}
+                    players={players}
+                    tone="queue"
+                    badge={index === 0 ? 'Na porta' : undefined}
+                    editablePlayers={
+                      canEditQueue && onReorderQueuePlayers
+                        ? {
+                            flatOffset,
+                            totalOutside,
+                            onMove: onReorderQueuePlayers,
+                          }
+                        : undefined
+                    }
+                  />
+                </li>
+              )
+            })}
           </ol>
         )}
       </div>

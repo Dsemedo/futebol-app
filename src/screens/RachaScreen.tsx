@@ -112,6 +112,7 @@ export function RachaScreen({
             onClockResume={pelada.resumeClock}
             onClockReset={pelada.resetClock}
             onClockAdjust={pelada.adjustClock}
+            onReorderQueuePlayers={pelada.reorderQueuePlayers}
             onTimerStatusChange={onTimerStatusChange}
           />
         ) : null}
