@@ -61,20 +61,23 @@ function pickOwnerState(
 }
 
 function resolveEditable(
-  _canEditFlag: boolean | undefined,
+  canEditFlag: boolean | undefined,
   ownerId: string | undefined,
   forceViewOnly: boolean,
 ): boolean {
   if (forceViewOnly) return false
   const user = getUser()
-  // Only the logged-in owner can edit — never trust a share link alone.
-  return Boolean(user && ownerId && user.id === ownerId)
+  if (!user) return false
+  // Server is authoritative (owner or co-organizer).
+  if (typeof canEditFlag === 'boolean') return canEditFlag
+  return Boolean(ownerId && user.id === ownerId)
 }
 
 export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
   const [code, setCode] = useState<string | null>(null)
   const [title, setTitle] = useState('Racha')
   const [ownerId, setOwnerId] = useState<string | null>(null)
+  const [isOwner, setIsOwner] = useState(false)
   const [canEdit, setCanEdit] = useState(false)
   const [rev, setRev] = useState(0)
   const [peers, setPeers] = useState(0)
@@ -120,6 +123,7 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
       rev?: number
       ownerId?: string
       canEdit: boolean
+      isOwner?: boolean
       forceViewOnly?: boolean
       state?: PersistedPeladaState
     }) => {
@@ -135,6 +139,11 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
         revRef.current = input.rev
       }
       setOwnerId(input.ownerId ?? null)
+      const owner =
+        typeof input.isOwner === 'boolean'
+          ? input.isOwner
+          : Boolean(getUser() && input.ownerId && getUser()?.id === input.ownerId)
+      setIsOwner(owner)
       setCanEdit(input.canEdit)
       canEditRef.current = input.canEdit
       if (input.state) {
@@ -155,6 +164,7 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
     pushedGenRef.current = 0
     setCode(null)
     setOwnerId(null)
+    setIsOwner(false)
     setCanEdit(false)
     canEditRef.current = false
     forceViewOnlyRef.current = false
@@ -172,7 +182,7 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
     if (!loggedIn) {
       setMyRachas([])
       setMyRachasLoading(false)
-      return
+      return [] as RachaSummary[]
     }
     setMyRachasLoading(true)
     const maxAttempts = 6
@@ -221,6 +231,7 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
         rev: data.racha.rev,
         ownerId: data.racha.ownerId,
         canEdit: editable,
+        isOwner: Boolean(data.racha.isOwner),
         forceViewOnly: options.forceViewOnly,
         state: chosen.state,
       })
@@ -230,8 +241,7 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
     [attachRacha],
   )
 
-  // Share link / deep link: always view-only unless the logged-in user owns the racha.
-  // (Entering a code on the landing screen also forces view-only.)
+  // Share / deep link: logged-in owner or co-organizer can edit; guests stay view-only.
   useEffect(() => {
     const fromUrl = new URLSearchParams(window.location.search).get('racha')
     if (!fromUrl) return
@@ -243,11 +253,7 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
     void fetchRacha(fromUrl)
       .then((data) => {
         if (cancelled) return
-        const user = getUser()
-        const isOwner = Boolean(
-          user && data.racha.ownerId && user.id === data.racha.ownerId,
-        )
-        openFromDetail(data, { forceViewOnly: !isOwner })
+        openFromDetail(data, { forceViewOnly: !data.racha.canEdit })
       })
       .catch((err: Error) => {
         if (!cancelled) setError(err.message)
@@ -262,19 +268,32 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
     }
   }, [openFromDetail])
 
-  // Keep canEdit in sync when login changes — share/code entry stays view-only.
+  // Re-check edit rights when login changes.
   useEffect(() => {
     if (!code) return
-    if (forceViewOnlyRef.current || !ownerId) {
+    if (forceViewOnlyRef.current) {
       setCanEdit(false)
       canEditRef.current = false
+      setIsOwner(false)
       return
     }
-    const user = getUser()
-    const editable = Boolean(user && user.id === ownerId)
-    setCanEdit(editable)
-    canEditRef.current = editable
-  }, [loggedIn, code, ownerId])
+    let cancelled = false
+    void fetchRacha(code)
+      .then((data) => {
+        if (cancelled) return
+        const editable = Boolean(data.racha.canEdit)
+        setCanEdit(editable)
+        canEditRef.current = editable
+        setIsOwner(Boolean(data.racha.isOwner))
+        if (data.racha.ownerId) setOwnerId(data.racha.ownerId)
+      })
+      .catch(() => {
+        // keep current flags on transient errors
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [loggedIn, code])
 
   // Track organizer edits so stale websocket/push replies can't undo empate/results.
   useEffect(() => {
@@ -465,6 +484,7 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
           rev: data.racha.rev,
           ownerId: data.racha.ownerId ?? user?.id,
           canEdit: true,
+          isOwner: true,
           forceViewOnly: false,
           state: data.racha.state,
         })
@@ -489,14 +509,14 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
     [attachRacha, refreshMine, openOwned],
   )
 
-  /** Entrada por código na tela inicial: sempre só visualização. */
+  /** Entrada por código: co-organizador logado edita; demais só visualizam. */
   const joinAsViewer = useCallback(
     async (joinCode: string) => {
       setOpening(true)
       setError(null)
       try {
         const data = await fetchRacha(joinCode)
-        openFromDetail(data, { forceViewOnly: true })
+        openFromDetail(data, { forceViewOnly: !data.racha.canEdit })
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Falha ao entrar no racha')
         throw err
@@ -511,6 +531,7 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
     code,
     title,
     ownerId,
+    isOwner,
     canEdit,
     rev,
     peers,

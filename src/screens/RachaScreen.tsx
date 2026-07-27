@@ -1,8 +1,14 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Participants } from '../components/Participants'
 import { MatchArena } from '../components/MatchArena'
 import { HistoryStrip } from '../components/HistoryStrip'
 import type { TimerStatus } from '../hooks/useMatchTimer'
+import {
+  addRachaEditor,
+  listRachaEditors,
+  removeRachaEditor,
+  type RachaEditor,
+} from '../lib/api'
 import { hasFieldVacancy } from '../lib/pelada'
 import type { usePelada } from '../hooks/usePelada'
 
@@ -13,6 +19,7 @@ type Props = {
   title: string
   code: string
   canEdit: boolean
+  isOwner: boolean
   peers: number
   shareUrl: string | null
   status: string
@@ -24,6 +31,7 @@ export function RachaScreen({
   title,
   code,
   canEdit,
+  isOwner,
   peers,
   shareUrl,
   status,
@@ -31,6 +39,10 @@ export function RachaScreen({
 }: Props) {
   const [copied, setCopied] = useState(false)
   const [timerStatus, setTimerStatus] = useState<TimerStatus>('idle')
+  const [editors, setEditors] = useState<RachaEditor[]>([])
+  const [editorEmail, setEditorEmail] = useState('')
+  const [editorsBusy, setEditorsBusy] = useState(false)
+  const [editorsError, setEditorsError] = useState<string | null>(null)
   const inMatch = pelada.phase === 'ready' || pelada.phase === 'playing'
   const fieldPlayerIds = new Set(
     pelada.match
@@ -50,6 +62,24 @@ export function RachaScreen({
     setTimerStatus(status)
   }, [])
 
+  const refreshEditors = useCallback(async () => {
+    if (!canEdit) {
+      setEditors([])
+      return
+    }
+    try {
+      const data = await listRachaEditors(code)
+      setEditors(data.editors)
+      setEditorsError(null)
+    } catch (err) {
+      setEditorsError(err instanceof Error ? err.message : 'Falha ao carregar co-organizadores')
+    }
+  }, [canEdit, code])
+
+  useEffect(() => {
+    void refreshEditors()
+  }, [refreshEditors])
+
   async function copyShare() {
     if (!shareUrl) return
     try {
@@ -58,6 +88,36 @@ export function RachaScreen({
       window.setTimeout(() => setCopied(false), 2000)
     } catch {
       window.prompt('Copie o link:', shareUrl)
+    }
+  }
+
+  async function handleAddEditor(event: FormEvent) {
+    event.preventDefault()
+    if (!isOwner) return
+    setEditorsBusy(true)
+    setEditorsError(null)
+    try {
+      await addRachaEditor(code, editorEmail.trim())
+      setEditorEmail('')
+      await refreshEditors()
+    } catch (err) {
+      setEditorsError(err instanceof Error ? err.message : 'Não deu pra adicionar')
+    } finally {
+      setEditorsBusy(false)
+    }
+  }
+
+  async function handleRemoveEditor(userId: string) {
+    if (!isOwner) return
+    setEditorsBusy(true)
+    setEditorsError(null)
+    try {
+      await removeRachaEditor(code, userId)
+      await refreshEditors()
+    } catch (err) {
+      setEditorsError(err instanceof Error ? err.message : 'Não deu pra remover')
+    } finally {
+      setEditorsBusy(false)
     }
   }
 
@@ -74,12 +134,13 @@ export function RachaScreen({
         <p className="lede">
           Código <strong>{code}</strong>
           {status === 'live' ? ' · ao vivo' : ''}
-          {peers > 1 ? ` · ${peers - 1} assistindo` : ''}
+          {peers > 1 ? ` · ${peers - 1} online` : ''}
+          {canEdit && !isOwner ? ' · co-organizador' : ''}
         </p>
         {canEdit ? (
           <div className="secondary-actions">
             <button type="button" className="btn btn-accent" onClick={() => void copyShare()}>
-              {copied ? 'Link copiado!' : 'Compartilhar (só visualização)'}
+              {copied ? 'Link copiado!' : 'Link pra galera (só ver)'}
             </button>
           </div>
         ) : (
@@ -184,6 +245,60 @@ export function RachaScreen({
             </div>
           </section>
         )}
+
+        {isOwner ? (
+          <section className="panel">
+            <div className="panel-head">
+              <h2>Co-organizadores</h2>
+              <p>
+                Convide por e-mail (a pessoa precisa já ter conta). Ela poderá editar a
+                pelada junto com você.
+              </p>
+            </div>
+            <form className="auth-form" onSubmit={(e) => void handleAddEditor(e)}>
+              <label>
+                E-mail do co-organizador
+                <input
+                  type="email"
+                  value={editorEmail}
+                  onChange={(e) => setEditorEmail(e.target.value)}
+                  placeholder="amigo@email.com"
+                  required
+                />
+              </label>
+              {editorsError ? <p className="form-error">{editorsError}</p> : null}
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={editorsBusy || !editorEmail.trim()}
+              >
+                {editorsBusy ? 'Salvando…' : 'Adicionar'}
+              </button>
+            </form>
+            {editors.length === 0 ? (
+              <p className="empty">Nenhum co-organizador ainda.</p>
+            ) : (
+              <ul className="editor-list">
+                {editors.map((editor) => (
+                  <li key={editor.userId} className="editor-list-item">
+                    <div>
+                      <strong>{editor.name}</strong>
+                      <span>{editor.email}</span>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-ghost danger"
+                      disabled={editorsBusy}
+                      onClick={() => void handleRemoveEditor(editor.userId)}
+                    >
+                      Remover
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        ) : null}
 
         <HistoryStrip history={pelada.history} />
       </div>

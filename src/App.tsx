@@ -52,6 +52,7 @@ export default function App() {
           title={sync.title}
           code={sync.code}
           canEdit={sync.canEdit}
+          isOwner={sync.isOwner}
           peers={sync.peers}
           shareUrl={sync.shareUrl}
           status={sync.status}
@@ -81,7 +82,7 @@ export default function App() {
       <footer className="footer">
         <p>
           Vencedor fica · empate: você escolhe o próximo · 3 vitórias sai ·
-          código = só ver.
+          link = só ver · co-organizador edita.
         </p>
       </footer>
     </div>

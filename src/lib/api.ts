@@ -8,6 +8,7 @@ export type RachaSummary = {
   rev: number
   updatedAt: number
   createdAt?: number
+  role?: 'owner' | 'editor'
 }
 
 export type RachaDetail = {
@@ -20,6 +21,14 @@ export type RachaDetail = {
   updatedAt: number
   ownerName?: string
   canEdit?: boolean
+  isOwner?: boolean
+}
+
+export type RachaEditor = {
+  userId: string
+  email: string
+  name: string
+  createdAt: number
 }
 
 export class ApiError extends Error {
@@ -94,6 +103,26 @@ export function pushRachaState(
       method: 'PUT',
       body: JSON.stringify({ state, rev }),
     },
+  )
+}
+
+export function listRachaEditors(code: string) {
+  return request<{ isOwner: boolean; editors: RachaEditor[] }>(
+    `/api/rachas/${code.toUpperCase()}/editors`,
+  )
+}
+
+export function addRachaEditor(code: string, email: string) {
+  return request<{ editor: RachaEditor }>(`/api/rachas/${code.toUpperCase()}/editors`, {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  })
+}
+
+export function removeRachaEditor(code: string, userId: string) {
+  return request<{ ok: boolean }>(
+    `/api/rachas/${code.toUpperCase()}/editors/${encodeURIComponent(userId)}`,
+    { method: 'DELETE' },
   )
 }
 

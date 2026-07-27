@@ -22,6 +22,16 @@ create table if not exists rachas (
 
 create index if not exists rachas_owner_id_idx on rachas (owner_id);
 create index if not exists rachas_updated_at_idx on rachas (updated_at desc);
+create unique index if not exists rachas_single_owner_idx on rachas (owner_id);
+
+create table if not exists racha_editors (
+  racha_id text not null references rachas (id) on delete cascade,
+  user_id text not null references users (id) on delete cascade,
+  created_at bigint not null,
+  primary key (racha_id, user_id)
+);
+
+create index if not exists racha_editors_user_id_idx on racha_editors (user_id);
 
 alter table users enable row level security;
 alter table rachas enable row level security;

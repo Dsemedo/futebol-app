@@ -51,7 +51,8 @@ export function HomeScreen({
     }
   }
 
-  const showCreate = !rachasLoading && rachas.length === 0
+  const ownedCount = rachas.filter((r) => r.role !== 'editor').length
+  const showCreate = !rachasLoading && ownedCount === 0
 
   return (
     <main className="screen home-screen">
@@ -71,8 +72,8 @@ export function HomeScreen({
           <div className="panel-head">
             <h2>Criar pelada</h2>
             <p>
-              Nesta versão, cada conta administra uma pelada. Depois, compartilhe o código
-              com a galera para acompanharem.
+              Cada conta cria uma pelada. Você pode convidar outro usuário pra editar
+              junto.
             </p>
           </div>
           <form className="auth-form" onSubmit={(e) => void handleCreate(e)}>
@@ -95,21 +96,22 @@ export function HomeScreen({
 
       <section className="panel">
         <div className="panel-head">
-          <h2>Minha pelada</h2>
+          <h2>Peladas</h2>
           <p>
             {rachasLoading
-              ? 'Buscando sua pelada…'
-              : 'Toque no nome para abrir e organizar.'}
+              ? 'Buscando suas peladas…'
+              : 'As que você criou ou em que é co-organizador.'}
           </p>
         </div>
         {rachasLoading ? (
           <p className="empty">Carregando…</p>
         ) : rachas.length === 0 ? (
-          <p className="empty">Você ainda não criou nenhum racha.</p>
+          <p className="empty">Você ainda não tem nenhuma pelada.</p>
         ) : (
           <ul className="racha-list">
             {rachas.map((racha) => {
               const isOpening = opening && openingCode === racha.code
+              const roleLabel = racha.role === 'editor' ? 'Co-organizador' : 'Dono'
               return (
                 <li key={racha.id}>
                   <button
@@ -122,7 +124,7 @@ export function HomeScreen({
                     <span className="racha-list-meta">
                       {isOpening
                         ? 'Abrindo…'
-                        : `Código ${racha.code}${
+                        : `${roleLabel} · Código ${racha.code}${
                             racha.updatedAt
                               ? ` · ${new Date(racha.updatedAt).toLocaleString('pt-BR', {
                                   day: '2-digit',

@@ -127,15 +127,100 @@ export async function createUser(input: {
   return user
 }
 
-export async function listRachasForUser(userId: string): Promise<RachaRecord[]> {
-  const result = await getPool().query<RachaRow>(
-    `select id, code, title, owner_id, state, rev, created_at, updated_at
-     from rachas
-     where owner_id = $1
+export type RachaAccessRole = 'owner' | 'editor'
+
+export type RachaWithRole = RachaRecord & { role: RachaAccessRole }
+
+export type EditorRecord = {
+  userId: string
+  email: string
+  name: string
+  createdAt: number
+}
+
+export async function countOwnedRachas(userId: string): Promise<number> {
+  const result = await getPool().query<{ count: string }>(
+    'select count(*)::text as count from rachas where owner_id = $1',
+    [userId],
+  )
+  return Number(result.rows[0]?.count ?? 0)
+}
+
+export async function listRachasForUser(userId: string): Promise<RachaWithRole[]> {
+  const result = await getPool().query<RachaRow & { role: RachaAccessRole }>(
+    `select * from (
+       select id, code, title, owner_id, state, rev, created_at, updated_at, 'owner'::text as role
+       from rachas
+       where owner_id = $1
+       union all
+       select r.id, r.code, r.title, r.owner_id, r.state, r.rev, r.created_at, r.updated_at, 'editor'::text as role
+       from rachas r
+       inner join racha_editors e on e.racha_id = r.id
+       where e.user_id = $1
+     ) t
      order by updated_at desc`,
     [userId],
   )
-  return result.rows.map(mapRacha)
+  return result.rows.map((row) => ({ ...mapRacha(row), role: row.role }))
+}
+
+export async function userCanEditRacha(
+  racha: RachaRecord,
+  userId: string,
+): Promise<boolean> {
+  if (racha.ownerId === userId) return true
+  const result = await getPool().query(
+    'select 1 from racha_editors where racha_id = $1 and user_id = $2 limit 1',
+    [racha.id, userId],
+  )
+  return (result.rowCount ?? 0) > 0
+}
+
+export async function listEditors(rachaId: string): Promise<EditorRecord[]> {
+  const result = await getPool().query<{
+    user_id: string
+    email: string
+    name: string
+    created_at: string | number
+  }>(
+    `select e.user_id, u.email, u.name, e.created_at
+     from racha_editors e
+     inner join users u on u.id = e.user_id
+     where e.racha_id = $1
+     order by e.created_at asc`,
+    [rachaId],
+  )
+  return result.rows.map((row) => ({
+    userId: row.user_id,
+    email: row.email,
+    name: row.name,
+    createdAt: toMs(row.created_at),
+  }))
+}
+
+export async function addEditor(input: {
+  rachaId: string
+  userId: string
+}): Promise<EditorRecord> {
+  const now = Date.now()
+  await getPool().query(
+    `insert into racha_editors (racha_id, user_id, created_at)
+     values ($1, $2, $3)
+     on conflict (racha_id, user_id) do nothing`,
+    [input.rachaId, input.userId, now],
+  )
+  const editors = await listEditors(input.rachaId)
+  const added = editors.find((e) => e.userId === input.userId)
+  if (!added) throw new Error('Falha ao adicionar co-organizador.')
+  return added
+}
+
+export async function removeEditor(rachaId: string, userId: string): Promise<boolean> {
+  const result = await getPool().query(
+    'delete from racha_editors where racha_id = $1 and user_id = $2',
+    [rachaId, userId],
+  )
+  return (result.rowCount ?? 0) > 0
 }
 
 export async function findRachaByCode(code: string): Promise<RachaRecord | undefined> {

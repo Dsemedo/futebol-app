@@ -4,13 +4,18 @@ import express from 'express'
 import jwt from 'jsonwebtoken'
 import { ensureSchema } from './db.js'
 import {
+  addEditor,
+  countOwnedRachas,
   createRacha,
   createUser,
   findRachaByCode,
   findUserByEmail,
   findUserById,
+  listEditors,
   listRachasForUser,
+  removeEditor,
   updateRachaState,
+  userCanEditRacha,
   type RachaState,
 } from './store.js'
 
@@ -162,6 +167,7 @@ app.get('/api/rachas', requireAuth, async (req, res) => {
       rev: r.rev,
       updatedAt: r.updatedAt,
       createdAt: r.createdAt,
+      role: r.role,
     }))
     res.json({ rachas })
   } catch (err) {
@@ -173,10 +179,10 @@ app.get('/api/rachas', requireAuth, async (req, res) => {
 app.post('/api/rachas', requireAuth, async (req, res) => {
   try {
     const auth = (req as express.Request & { auth: AuthPayload }).auth
-    const existing = await listRachasForUser(auth.sub)
-    if (existing.length > 0) {
+    const ownedCount = await countOwnedRachas(auth.sub)
+    if (ownedCount > 0) {
       res.status(409).json({
-        error: 'Nesta versão, cada conta pode administrar somente uma pelada.',
+        error: 'Nesta versão, cada conta pode criar somente uma pelada.',
       })
       return
     }
@@ -195,6 +201,7 @@ app.post('/api/rachas', requireAuth, async (req, res) => {
         rev: racha.rev,
         state: racha.state,
         updatedAt: racha.updatedAt,
+        canEdit: true,
       },
     })
   } catch (err) {
@@ -205,7 +212,7 @@ app.post('/api/rachas', requireAuth, async (req, res) => {
       (err as { code?: string }).code === '23505'
     ) {
       res.status(409).json({
-        error: 'Nesta versão, cada conta pode administrar somente uma pelada.',
+        error: 'Nesta versão, cada conta pode criar somente uma pelada.',
       })
       return
     }
@@ -223,6 +230,7 @@ app.get('/api/rachas/:code', async (req, res) => {
     }
     const owner = await findUserById(racha.ownerId)
     const auth = readAuth(req)
+    const canEdit = Boolean(auth && (await userCanEditRacha(racha, auth.sub)))
     res.json({
       racha: {
         id: racha.id,
@@ -233,7 +241,8 @@ app.get('/api/rachas/:code', async (req, res) => {
         state: racha.state,
         updatedAt: racha.updatedAt,
         ownerName: owner?.name ?? 'Organizador',
-        canEdit: Boolean(auth && auth.sub === racha.ownerId),
+        canEdit,
+        isOwner: Boolean(auth && auth.sub === racha.ownerId),
       },
     })
   } catch (err) {
@@ -255,8 +264,8 @@ app.put('/api/rachas/:code/state', async (req, res) => {
       res.status(404).json({ error: 'Racha não encontrado.' })
       return
     }
-    if (existing.ownerId !== auth.sub) {
-      res.status(403).json({ error: 'Só o organizador pode editar este racha.' })
+    if (!(await userCanEditRacha(existing, auth.sub))) {
+      res.status(403).json({ error: 'Você não tem permissão para editar este racha.' })
       return
     }
 
@@ -302,6 +311,95 @@ app.put('/api/rachas/:code/state', async (req, res) => {
   } catch (err) {
     console.error(err)
     res.status(500).json({ error: 'Falha ao salvar racha.' })
+  }
+})
+
+app.get('/api/rachas/:code/editors', requireAuth, async (req, res) => {
+  try {
+    const auth = (req as express.Request & { auth: AuthPayload }).auth
+    const racha = await findRachaByCode(req.params.code)
+    if (!racha) {
+      res.status(404).json({ error: 'Racha não encontrado.' })
+      return
+    }
+    if (!(await userCanEditRacha(racha, auth.sub))) {
+      res.status(403).json({ error: 'Sem permissão para ver co-organizadores.' })
+      return
+    }
+    const editors = await listEditors(racha.id)
+    res.json({
+      isOwner: auth.sub === racha.ownerId,
+      editors,
+    })
+  } catch (err) {
+    console.error(err)
+    res.status(500).json({ error: 'Falha ao listar co-organizadores.' })
+  }
+})
+
+app.post('/api/rachas/:code/editors', requireAuth, async (req, res) => {
+  try {
+    const auth = (req as express.Request & { auth: AuthPayload }).auth
+    const racha = await findRachaByCode(req.params.code)
+    if (!racha) {
+      res.status(404).json({ error: 'Racha não encontrado.' })
+      return
+    }
+    if (racha.ownerId !== auth.sub) {
+      res.status(403).json({ error: 'Só o dono pode adicionar co-organizadores.' })
+      return
+    }
+
+    const email = String(req.body?.email || '')
+      .trim()
+      .toLowerCase()
+    if (!email) {
+      res.status(400).json({ error: 'Informe o e-mail da conta.' })
+      return
+    }
+
+    const user = await findUserByEmail(email)
+    if (!user) {
+      res.status(404).json({
+        error: 'Não achamos conta com esse e-mail. A pessoa precisa se cadastrar antes.',
+      })
+      return
+    }
+    if (user.id === racha.ownerId) {
+      res.status(400).json({ error: 'Esse e-mail já é o dono da pelada.' })
+      return
+    }
+
+    const editor = await addEditor({ rachaId: racha.id, userId: user.id })
+    res.status(201).json({ editor })
+  } catch (err) {
+    console.error(err)
+    res.status(500).json({ error: 'Falha ao adicionar co-organizador.' })
+  }
+})
+
+app.delete('/api/rachas/:code/editors/:userId', requireAuth, async (req, res) => {
+  try {
+    const auth = (req as express.Request & { auth: AuthPayload }).auth
+    const racha = await findRachaByCode(req.params.code)
+    if (!racha) {
+      res.status(404).json({ error: 'Racha não encontrado.' })
+      return
+    }
+    if (racha.ownerId !== auth.sub) {
+      res.status(403).json({ error: 'Só o dono pode remover co-organizadores.' })
+      return
+    }
+
+    const removed = await removeEditor(racha.id, req.params.userId)
+    if (!removed) {
+      res.status(404).json({ error: 'Co-organizador não encontrado.' })
+      return
+    }
+    res.json({ ok: true })
+  } catch (err) {
+    console.error(err)
+    res.status(500).json({ error: 'Falha ao remover co-organizador.' })
   }
 })
 
