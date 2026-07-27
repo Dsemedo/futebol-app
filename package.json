@@ -7,7 +7,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "dev": "concurrently -k \"npm:server\" \"npm:client\"",
+    "dev": "concurrently -k \"npm:server\" \"node scripts/wait-port.mjs 8787 && npm run client\"",
     "client": "vite",
     "server": "tsx server/index.ts",
     "build": "tsc -b && vite build",

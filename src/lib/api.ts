@@ -98,7 +98,7 @@ export function pushRachaState(
 }
 
 export function rachaShareUrl(code: string): string {
-  const url = new URL(window.location.href)
+  const url = new URL(window.location.origin + window.location.pathname)
   url.searchParams.set('racha', code.toUpperCase())
   return url.toString()
 }

@@ -61,6 +61,7 @@ export default function App() {
         <HomeScreen
           user={user}
           rachas={sync.myRachas}
+          rachasLoading={sync.myRachasLoading}
           creating={sync.creating}
           opening={sync.opening}
           error={sync.error}

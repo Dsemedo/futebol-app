@@ -5,6 +5,7 @@ import type { RachaSummary } from '../lib/api'
 type Props = {
   user: SessionUser
   rachas: RachaSummary[]
+  rachasLoading?: boolean
   creating?: boolean
   opening?: boolean
   error?: string | null
@@ -16,6 +17,7 @@ type Props = {
 export function HomeScreen({
   user,
   rachas,
+  rachasLoading = false,
   creating,
   opening,
   error,
@@ -49,6 +51,8 @@ export function HomeScreen({
     }
   }
 
+  const showCreate = !rachasLoading && rachas.length === 0
+
   return (
     <main className="screen home-screen">
       <header className="hero home-hero">
@@ -62,7 +66,7 @@ export function HomeScreen({
         </div>
       </header>
 
-      {rachas.length === 0 ? (
+      {showCreate ? (
         <section className="panel">
           <div className="panel-head">
             <h2>Criar pelada</h2>
@@ -83,7 +87,7 @@ export function HomeScreen({
             </label>
             {(localError || error) && <p className="form-error">{localError || error}</p>}
             <button type="submit" className="btn btn-accent btn-lg" disabled={creating || opening}>
-              {creating ? 'Criando…' : 'Criar pelada'}
+              {creating ? 'Abrindo…' : 'Criar pelada'}
             </button>
           </form>
         </section>
@@ -92,9 +96,15 @@ export function HomeScreen({
       <section className="panel">
         <div className="panel-head">
           <h2>Minha pelada</h2>
-          <p>Toque no nome para abrir e organizar.</p>
+          <p>
+            {rachasLoading
+              ? 'Buscando sua pelada…'
+              : 'Toque no nome para abrir e organizar.'}
+          </p>
         </div>
-        {rachas.length === 0 ? (
+        {rachasLoading ? (
+          <p className="empty">Carregando…</p>
+        ) : rachas.length === 0 ? (
           <p className="empty">Você ainda não criou nenhum racha.</p>
         ) : (
           <ul className="racha-list">
@@ -129,6 +139,9 @@ export function HomeScreen({
             })}
           </ul>
         )}
+        {(localError || error) && !showCreate ? (
+          <p className="form-error">{localError || error}</p>
+        ) : null}
       </section>
     </main>
   )

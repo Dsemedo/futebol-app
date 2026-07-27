@@ -61,13 +61,14 @@ function pickOwnerState(
 }
 
 function resolveEditable(
-  canEditFlag: boolean | undefined,
+  _canEditFlag: boolean | undefined,
   ownerId: string | undefined,
   forceViewOnly: boolean,
 ): boolean {
   if (forceViewOnly) return false
   const user = getUser()
-  return Boolean(canEditFlag || (user && ownerId && user.id === ownerId))
+  // Only the logged-in owner can edit — never trust a share link alone.
+  return Boolean(user && ownerId && user.id === ownerId)
 }
 
 export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
@@ -81,6 +82,7 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
   const [opening, setOpening] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [myRachas, setMyRachas] = useState<RachaSummary[]>([])
+  const [myRachasLoading, setMyRachasLoading] = useState(loggedIn)
   const [status, setStatus] = useState<'idle' | 'connecting' | 'live' | 'error'>('idle')
 
   const revRef = useRef(0)
@@ -169,14 +171,30 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
   const refreshMine = useCallback(async () => {
     if (!loggedIn) {
       setMyRachas([])
+      setMyRachasLoading(false)
       return
     }
-    try {
-      const data = await listRachas()
-      setMyRachas(data.rachas)
-    } catch {
-      setMyRachas([])
+    setMyRachasLoading(true)
+    const maxAttempts = 6
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      try {
+        const data = await listRachas()
+        setMyRachas(data.rachas)
+        setMyRachasLoading(false)
+        return data.rachas
+      } catch {
+        // Dev boot race: Vite can call /api before the local server is listening.
+        if (attempt < maxAttempts - 1) {
+          await new Promise((resolve) => window.setTimeout(resolve, 350 * (attempt + 1)))
+          continue
+        }
+        setMyRachas([])
+        setMyRachasLoading(false)
+        return []
+      }
     }
+    setMyRachasLoading(false)
+    return []
   }, [loggedIn])
 
   useEffect(() => {
@@ -212,8 +230,8 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
     [attachRacha],
   )
 
-  // Open from share link once (owner can edit; guests view-only).
-  // Clear opening on cleanup so React Strict Mode can't leave the UI stuck.
+  // Share link / deep link: always view-only unless the logged-in user owns the racha.
+  // (Entering a code on the landing screen also forces view-only.)
   useEffect(() => {
     const fromUrl = new URLSearchParams(window.location.search).get('racha')
     if (!fromUrl) return
@@ -225,7 +243,11 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
     void fetchRacha(fromUrl)
       .then((data) => {
         if (cancelled) return
-        openFromDetail(data, { forceViewOnly: false })
+        const user = getUser()
+        const isOwner = Boolean(
+          user && data.racha.ownerId && user.id === data.racha.ownerId,
+        )
+        openFromDetail(data, { forceViewOnly: !isOwner })
       })
       .catch((err: Error) => {
         if (!cancelled) setError(err.message)
@@ -240,10 +262,10 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
     }
   }, [openFromDetail])
 
-  // Keep canEdit in sync when login changes — unless code entry forced view-only.
+  // Keep canEdit in sync when login changes — share/code entry stays view-only.
   useEffect(() => {
-    if (!code || !ownerId) return
-    if (forceViewOnlyRef.current) {
+    if (!code) return
+    if (forceViewOnlyRef.current || !ownerId) {
       setCanEdit(false)
       canEditRef.current = false
       return
@@ -408,6 +430,23 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
     return () => window.clearTimeout(handle)
   }, [snapshot, code, status, canEdit, flushPush])
 
+  const openOwned = useCallback(
+    async (rachaCode: string) => {
+      setOpening(true)
+      setError(null)
+      try {
+        const data = await fetchRacha(rachaCode)
+        openFromDetail(data, { forceViewOnly: false })
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Falha ao abrir racha')
+        throw err
+      } finally {
+        setOpening(false)
+      }
+    },
+    [openFromDetail],
+  )
+
   const createShared = useCallback(
     async (rachaTitle: string) => {
       setCreating(true)
@@ -431,13 +470,23 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
         })
         void refreshMine()
       } catch (err) {
+        // One pelada per account: if it already exists, open that instead of
+        // leaving the home screen looking empty / broken.
+        if (err instanceof ApiError && err.status === 409) {
+          const mine = await refreshMine()
+          const existing = mine[0]
+          if (existing) {
+            await openOwned(existing.code)
+            return
+          }
+        }
         setError(err instanceof Error ? err.message : 'Falha ao criar racha')
         throw err
       } finally {
         setCreating(false)
       }
     },
-    [attachRacha, refreshMine],
+    [attachRacha, refreshMine, openOwned],
   )
 
   /** Entrada por código na tela inicial: sempre só visualização. */
@@ -450,23 +499,6 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
         openFromDetail(data, { forceViewOnly: true })
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Falha ao entrar no racha')
-        throw err
-      } finally {
-        setOpening(false)
-      }
-    },
-    [openFromDetail],
-  )
-
-  const openOwned = useCallback(
-    async (rachaCode: string) => {
-      setOpening(true)
-      setError(null)
-      try {
-        const data = await fetchRacha(rachaCode)
-        openFromDetail(data, { forceViewOnly: false })
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Falha ao abrir racha')
         throw err
       } finally {
         setOpening(false)
@@ -488,6 +520,7 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
     error,
     status,
     myRachas,
+    myRachasLoading,
     shareUrl: code ? rachaShareUrl(code) : null,
     createShared,
     joinAsViewer,
