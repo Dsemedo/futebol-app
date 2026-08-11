@@ -35,9 +35,20 @@ create index if not exists racha_editors_user_id_idx on racha_editors (user_id);
 
 alter table users enable row level security;
 alter table rachas enable row level security;
+alter table racha_editors enable row level security;
+
+-- Client (anon key) must not read users / editors. Backend uses DATABASE_URL (bypasses RLS).
+drop policy if exists users_no_client_access on users;
+create policy users_no_client_access on users for all using (false) with check (false);
+
+drop policy if exists racha_editors_no_client_access on racha_editors;
+create policy racha_editors_no_client_access on racha_editors for all using (false) with check (false);
 
 drop policy if exists rachas_public_select on rachas;
 create policy rachas_public_select on rachas for select using (true);
+
+revoke all on table users from anon, authenticated;
+revoke all on table racha_editors from anon, authenticated;
 
 -- Necessário para sync ao vivo no browser (Supabase Realtime):
 alter publication supabase_realtime add table rachas;
