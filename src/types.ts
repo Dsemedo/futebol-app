@@ -20,7 +20,7 @@ export type Match = {
   sideB: Team
 }
 
-export type PeladaPhase = 'setup' | 'ready' | 'playing'
+export type RachaPhase = 'setup' | 'ready' | 'playing'
 
 export type HistoryTeamSnapshot = {
   name: string

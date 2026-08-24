@@ -57,7 +57,7 @@ export function HomeScreen({
   return (
     <main className="screen home-screen">
       <header className="hero home-hero">
-        <p className="brand">Pelada</p>
+        <p className="brand">Meu Racha</p>
         <h1>Olá, {user.name}.</h1>
         <p className="lede">Seus rachas pra organizar times, tempo e fila.</p>
         <div className="secondary-actions">
@@ -70,15 +70,15 @@ export function HomeScreen({
       {showCreate ? (
         <section className="panel">
           <div className="panel-head">
-            <h2>Criar pelada</h2>
+            <h2>Criar racha</h2>
             <p>
-              Cada conta cria uma pelada. Você pode convidar outro usuário pra editar
+              Cada conta cria um racha. Você pode convidar outro usuário pra editar
               junto.
             </p>
           </div>
           <form className="auth-form" onSubmit={(e) => void handleCreate(e)}>
             <label>
-              Nome da pelada
+              Nome do racha
               <input
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
@@ -88,7 +88,7 @@ export function HomeScreen({
             </label>
             {(localError || error) && <p className="form-error">{localError || error}</p>}
             <button type="submit" className="btn btn-accent btn-lg" disabled={creating || opening}>
-              {creating ? 'Abrindo…' : 'Criar pelada'}
+              {creating ? 'Abrindo…' : 'Criar racha'}
             </button>
           </form>
         </section>
@@ -96,17 +96,17 @@ export function HomeScreen({
 
       <section className="panel">
         <div className="panel-head">
-          <h2>Peladas</h2>
+          <h2>Rachas</h2>
           <p>
             {rachasLoading
-              ? 'Buscando suas peladas…'
-              : 'As que você criou ou em que é co-organizador.'}
+              ? 'Buscando seus rachas…'
+              : 'Os que você criou ou em que é co-organizador.'}
           </p>
         </div>
         {rachasLoading ? (
           <p className="empty">Carregando…</p>
         ) : rachas.length === 0 ? (
-          <p className="empty">Você ainda não tem nenhuma pelada.</p>
+          <p className="empty">Você ainda não tem nenhum racha.</p>
         ) : (
           <ul className="racha-list">
             {rachas.map((racha) => {

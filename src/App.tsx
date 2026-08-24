@@ -2,23 +2,23 @@ import { useCallback, useRef, useState } from 'react'
 import { LandingScreen } from './screens/LandingScreen'
 import { HomeScreen } from './screens/HomeScreen'
 import { RachaScreen } from './screens/RachaScreen'
-import { usePelada } from './hooks/usePelada'
+import { useRacha } from './hooks/useRacha'
 import { useRachaSync } from './hooks/useRachaSync'
 import { clearSession, getUser } from './lib/session'
-import type { PersistedPeladaState } from './lib/storage'
+import type { PersistedRachaState } from './lib/storage'
 import './App.css'
 
 export default function App() {
-  const pelada = usePelada()
+  const racha = useRacha()
   const [user, setUser] = useState(() => getUser())
-  const hydrateRef = useRef(pelada.hydrate)
-  hydrateRef.current = pelada.hydrate
-  const onRemoteState = useCallback((state: PersistedPeladaState) => {
+  const hydrateRef = useRef(racha.hydrate)
+  hydrateRef.current = racha.hydrate
+  const onRemoteState = useCallback((state: PersistedRachaState) => {
     hydrateRef.current(state)
   }, [])
 
   const sync = useRachaSync({
-    snapshot: pelada.snapshot,
+    snapshot: racha.snapshot,
     onRemoteState,
     loggedIn: Boolean(user),
   })
@@ -48,7 +48,7 @@ export default function App() {
 
       {sync.code ? (
         <RachaScreen
-          pelada={pelada}
+          racha={racha}
           title={sync.title}
           code={sync.code}
           canEdit={sync.canEdit}

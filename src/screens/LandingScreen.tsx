@@ -49,7 +49,7 @@ export function LandingScreen({ onLoggedIn, onJoinCode, busy, error }: Props) {
   return (
     <main className="screen landing-screen">
       <header className="hero landing-hero">
-        <p className="brand">Pelada</p>
+        <p className="brand">Meu Racha</p>
         <h1>Organize o racha.</h1>
         <p className="lede">Entre na conta, crie um racha ou só acompanhe com o código.</p>
       </header>

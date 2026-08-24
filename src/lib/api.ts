@@ -1,5 +1,5 @@
 import { getToken } from './session'
-import type { PersistedPeladaState } from './storage'
+import type { PersistedRachaState } from './storage'
 
 export type RachaSummary = {
   id: string
@@ -17,7 +17,7 @@ export type RachaDetail = {
   title: string
   ownerId?: string
   rev: number
-  state: PersistedPeladaState
+  state: PersistedRachaState
   updatedAt: number
   ownerName?: string
   canEdit?: boolean
@@ -81,7 +81,7 @@ export function listRachas() {
   return request<{ rachas: RachaSummary[] }>('/api/rachas')
 }
 
-export function createRacha(input: { title: string; state?: PersistedPeladaState }) {
+export function createRacha(input: { title: string; state?: PersistedRachaState }) {
   return request<{ racha: RachaDetail }>('/api/rachas', {
     method: 'POST',
     body: JSON.stringify(input),
@@ -94,10 +94,10 @@ export function fetchRacha(code: string) {
 
 export function pushRachaState(
   code: string,
-  state: PersistedPeladaState,
+  state: PersistedRachaState,
   rev: number,
 ) {
-  return request<{ racha: { code: string; rev: number; state: PersistedPeladaState; updatedAt: number } }>(
+  return request<{ racha: { code: string; rev: number; state: PersistedRachaState; updatedAt: number } }>(
     `/api/rachas/${code.toUpperCase()}/state`,
     {
       method: 'PUT',

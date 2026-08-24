@@ -22,7 +22,7 @@ import {
   teamNameFromCaptain,
   toQueue,
   whoPlayedLess,
-} from './pelada'
+} from './racha'
 import type { Player, Team } from '../types'
 
 const players: Player[] = Array.from({ length: 12 }, (_, i) => ({
@@ -277,4 +277,4 @@ if (loaned.ok) {
   assert.equal(returned.loans.length, 0)
 }
 
-console.log('pelada.test.ts: ok')
+console.log('racha.test.ts: ok')

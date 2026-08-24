@@ -9,13 +9,13 @@ import {
   removeRachaEditor,
   type RachaEditor,
 } from '../lib/api'
-import { hasFieldVacancy } from '../lib/pelada'
-import type { usePelada } from '../hooks/usePelada'
+import { hasFieldVacancy } from '../lib/racha'
+import type { useRacha } from '../hooks/useRacha'
 
-type PeladaApi = ReturnType<typeof usePelada>
+type RachaApi = ReturnType<typeof useRacha>
 
 type Props = {
-  pelada: PeladaApi
+  racha: RachaApi
   title: string
   code: string
   canEdit: boolean
@@ -27,7 +27,7 @@ type Props = {
 }
 
 export function RachaScreen({
-  pelada,
+  racha,
   title,
   code,
   canEdit,
@@ -43,20 +43,20 @@ export function RachaScreen({
   const [editorEmail, setEditorEmail] = useState('')
   const [editorsBusy, setEditorsBusy] = useState(false)
   const [editorsError, setEditorsError] = useState<string | null>(null)
-  const inMatch = pelada.phase === 'ready' || pelada.phase === 'playing'
+  const inMatch = racha.phase === 'ready' || racha.phase === 'playing'
   const fieldPlayerIds = new Set(
-    pelada.match
-      ? [...pelada.match.sideA.playerIds, ...pelada.match.sideB.playerIds]
+    racha.match
+      ? [...racha.match.sideA.playerIds, ...racha.match.sideB.playerIds]
       : [],
   )
   const canSubstitute =
     canEdit &&
-    pelada.phase === 'playing' &&
+    racha.phase === 'playing' &&
     (timerStatus === 'paused' || timerStatus === 'finished')
   const fieldVacancy = Boolean(
-    pelada.match && hasFieldVacancy(pelada.match, pelada.playersPerTeam),
+    racha.match && hasFieldVacancy(racha.match, racha.playersPerTeam),
   )
-  const loanPlayerIds = new Set(pelada.loans.map((loan) => loan.playerId))
+  const loanPlayerIds = new Set(racha.loans.map((loan) => loan.playerId))
 
   const onTimerStatusChange = useCallback((status: TimerStatus) => {
     setTimerStatus(status)
@@ -128,7 +128,7 @@ export function RachaScreen({
           <button type="button" className="btn btn-ghost back-btn" onClick={onBack}>
             ← Voltar
           </button>
-          <p className="brand brand-compact">Pelada</p>
+          <p className="brand brand-compact">Meu Racha</p>
         </div>
         <h1>{title}</h1>
         <p className="lede">
@@ -148,51 +148,51 @@ export function RachaScreen({
         )}
       </header>
 
-      {pelada.lastMessage ? (
+      {racha.lastMessage ? (
         <div className="toast" role="status">
-          {pelada.lastMessage}
+          {racha.lastMessage}
         </div>
       ) : null}
 
       <div className="layout">
-        {pelada.match && (pelada.phase === 'ready' || pelada.phase === 'playing') ? (
+        {racha.match && (racha.phase === 'ready' || racha.phase === 'playing') ? (
           <MatchArena
-            match={pelada.match}
-            queue={pelada.queue}
-            players={pelada.players}
-            phase={pelada.phase}
-            clock={pelada.clock}
-            matchDurationMinutes={pelada.matchDurationMinutes}
+            match={racha.match}
+            queue={racha.queue}
+            players={racha.players}
+            phase={racha.phase}
+            clock={racha.clock}
+            matchDurationMinutes={racha.matchDurationMinutes}
             readOnly={!canEdit}
-            onDurationChange={pelada.setMatchDuration}
-            onStart={pelada.startMatch}
-            onWinner={pelada.declareWinner}
-            onDraw={pelada.declareDraw}
-            onRedraw={pelada.drawTeams}
-            onClockPause={pelada.pauseClock}
-            onClockResume={pelada.resumeClock}
-            onClockReset={pelada.resetClock}
-            onClockAdjust={pelada.adjustClock}
-            onReorderQueuePlayers={pelada.reorderQueuePlayers}
+            onDurationChange={racha.setMatchDuration}
+            onStart={racha.startMatch}
+            onWinner={racha.declareWinner}
+            onDraw={racha.declareDraw}
+            onRedraw={racha.drawTeams}
+            onClockPause={racha.pauseClock}
+            onClockResume={racha.resumeClock}
+            onClockReset={racha.resetClock}
+            onClockAdjust={racha.adjustClock}
+            onReorderQueuePlayers={racha.reorderQueuePlayers}
             onTimerStatusChange={onTimerStatusChange}
           />
         ) : null}
 
         <Participants
-          players={pelada.players}
-          playersPerTeam={pelada.playersPerTeam}
-          drawn={pelada.drawn}
+          players={racha.players}
+          playersPerTeam={racha.playersPerTeam}
+          drawn={racha.drawn}
           fieldPlayerIds={fieldPlayerIds}
           readOnly={!canEdit}
           canSubstitute={canSubstitute}
           hasFieldVacancy={fieldVacancy}
           loanPlayerIds={loanPlayerIds}
-          onAdd={pelada.addPlayer}
-          onRemove={pelada.removePlayer}
-          onReorder={pelada.reorderPlayers}
-          onRemoveFieldPlayer={pelada.removeFieldPlayer}
-          onEnterField={pelada.enterFieldSlot}
-          onPlayersPerTeam={pelada.setPlayersPerTeam}
+          onAdd={racha.addPlayer}
+          onRemove={racha.removePlayer}
+          onReorder={racha.reorderPlayers}
+          onRemoveFieldPlayer={racha.removeFieldPlayer}
+          onEnterField={racha.enterFieldSlot}
+          onPlayersPerTeam={racha.setPlayersPerTeam}
         />
 
         {canEdit ? (
@@ -200,7 +200,7 @@ export function RachaScreen({
             <div className="panel-head">
               <h2>Sorteio</h2>
               <p>
-                2 times de {pelada.playersPerTeam} com os primeiros da lista; o resto vai
+                2 times de {racha.playersPerTeam} com os primeiros da lista; o resto vai
                 pra fila.
               </p>
             </div>
@@ -208,21 +208,21 @@ export function RachaScreen({
               <button
                 type="button"
                 className="btn btn-accent btn-lg"
-                onClick={pelada.drawTeams}
-                disabled={!pelada.canDraw || pelada.phase === 'playing'}
+                onClick={racha.drawTeams}
+                disabled={!racha.canDraw || racha.phase === 'playing'}
               >
                 Sortear times
               </button>
-              {!pelada.canDraw ? (
+              {!racha.canDraw ? (
                 <p className="hint">
-                  Precisa de {pelada.playersPerTeam * 2} nomes na lista pra sortear.
+                  Precisa de {racha.playersPerTeam * 2} nomes na lista pra sortear.
                 </p>
               ) : null}
               <div className="secondary-actions">
                 <button
                   type="button"
                   className="btn btn-ghost"
-                  onClick={pelada.resetMatch}
+                  onClick={racha.resetMatch}
                   disabled={!inMatch}
                 >
                   Limpar times
@@ -230,7 +230,7 @@ export function RachaScreen({
                 <button
                   type="button"
                   className="btn btn-ghost danger"
-                  onClick={pelada.fullReset}
+                  onClick={racha.fullReset}
                 >
                   Zerar racha
                 </button>
@@ -252,7 +252,7 @@ export function RachaScreen({
               <h2>Co-organizadores</h2>
               <p>
                 Convide por e-mail (a pessoa precisa já ter conta). Ela poderá editar a
-                pelada junto com você.
+                racha junto com você.
               </p>
             </div>
             <form className="auth-form" onSubmit={(e) => void handleAddEditor(e)}>
@@ -300,7 +300,7 @@ export function RachaScreen({
           </section>
         ) : null}
 
-        <HistoryStrip history={pelada.history} />
+        <HistoryStrip history={racha.history} />
       </div>
     </main>
   )

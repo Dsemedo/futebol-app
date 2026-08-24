@@ -1,5 +1,5 @@
 {
-  "name": "pelada",
+  "name": "meu-racha",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -14,7 +14,7 @@
     "start": "tsx server/index.ts",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "tsx src/lib/pelada.test.ts"
+    "test": "tsx src/lib/racha.test.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.110.7",

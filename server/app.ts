@@ -19,7 +19,7 @@ import {
   type RachaState,
 } from './store.js'
 
-const JWT_SECRET = process.env.JWT_SECRET || 'pelada-dev-secret-change-me'
+const JWT_SECRET = process.env.JWT_SECRET || 'meu-racha-dev-secret-change-me'
 
 type AuthPayload = { sub: string; email: string; name: string }
 
@@ -182,7 +182,7 @@ app.post('/api/rachas', requireAuth, async (req, res) => {
     const ownedCount = await countOwnedRachas(auth.sub)
     if (ownedCount > 0) {
       res.status(409).json({
-        error: 'Nesta versão, cada conta pode criar somente uma pelada.',
+        error: 'Nesta versão, cada conta pode criar somente um racha.',
       })
       return
     }
@@ -212,7 +212,7 @@ app.post('/api/rachas', requireAuth, async (req, res) => {
       (err as { code?: string }).code === '23505'
     ) {
       res.status(409).json({
-        error: 'Nesta versão, cada conta pode criar somente uma pelada.',
+        error: 'Nesta versão, cada conta pode criar somente um racha.',
       })
       return
     }
@@ -366,7 +366,7 @@ app.post('/api/rachas/:code/editors', requireAuth, async (req, res) => {
       return
     }
     if (user.id === racha.ownerId) {
-      res.status(400).json({ error: 'Esse e-mail já é o dono da pelada.' })
+      res.status(400).json({ error: 'Esse e-mail já é o dono do racha.' })
       return
     }
 

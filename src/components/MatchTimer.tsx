@@ -4,7 +4,7 @@ import {
   MAX_MATCH_MINUTES,
   MIN_MATCH_MINUTES,
   formatClock,
-} from '../lib/pelada'
+} from '../lib/racha'
 import { useMatchTimer, type TimerStatus } from '../hooks/useMatchTimer'
 import { unlockAudio } from '../lib/whistle'
 import type { MatchClock } from '../types'
@@ -164,7 +164,7 @@ export const MatchTimer = memo(function MatchTimer({
           <p className="hint">Só o organizador controla o cronômetro.</p>
         ) : (
           <p className="hint">
-            O cronômetro começa ao tocar em “Começar pelada”. No fim do tempo, o apito toca.
+            O cronômetro começa ao tocar em “Começar racha”. No fim do tempo, o apito toca.
           </p>
         )}
       </div>

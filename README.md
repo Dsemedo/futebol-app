@@ -1,6 +1,6 @@
-# Pelada
+# Meu Racha
 
-App pra organizar racha/pelada:
+App pra organizar racha:
 
 - cadastrar participantes
 - definir quantos jogadores por time
@@ -44,7 +44,7 @@ Na primeira request o server cria tabelas, RLS e adiciona `rachas` à publicatio
    - `VITE_SUPABASE_URL`
    - `VITE_SUPABASE_ANON_KEY`
 3. Deploy. O `vercel.json` já aponta o build Vite (`dist`) e as rotas `/api`.
-4. Abra a URL da Vercel e teste login + racha compartilhado.
+4. Abra **https://meu-racha-seven.vercel.app** e teste login + racha compartilhado.
 
 As variáveis `VITE_*` entram no **build** — se mudar depois, faça Redeploy.
 
@@ -53,5 +53,5 @@ As variáveis `VITE_*` entram no **build** — se mudar depois, faça Redeploy.
 1. Adicione os nomes dos jogadores.
 2. Ajuste o tamanho do time (ex.: 5).
 3. Toque em **Sortear times**.
-4. Confira e toque em **Começar pelada**.
+4. Confira e toque em **Começar racha**.
 5. Ao fim de cada partida, marque o vencedor: ele fica em campo, o perdedor vai pro fim da fila e o próximo sobe.

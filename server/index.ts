@@ -17,7 +17,7 @@ if (!process.env.VERCEL) {
   })
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Pelada API on http://0.0.0.0:${PORT}`)
+    console.log(`Meu Racha API on http://0.0.0.0:${PORT}`)
   })
 }
 

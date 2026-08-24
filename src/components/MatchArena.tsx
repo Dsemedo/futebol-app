@@ -3,7 +3,7 @@ import type { Match, MatchClock, Player, Team } from '../types'
 import type { TimerStatus } from '../hooks/useMatchTimer'
 import { TeamBoard } from './TeamBoard'
 import { MatchTimer } from './MatchTimer'
-import { teamNameFromCaptain } from '../lib/pelada'
+import { teamNameFromCaptain } from '../lib/racha'
 import { unlockAudio } from '../lib/whistle'
 
 type Props = {
@@ -116,7 +116,7 @@ export function MatchArena({
                 onStart()
               }}
             >
-              Começar pelada
+              Começar racha
             </button>
             <button type="button" className="btn btn-ghost" onClick={onRedraw}>
               Sortear de novo (mesmos primeiros)

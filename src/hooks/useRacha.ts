@@ -6,7 +6,7 @@ import type {
   HistoryEntry,
   Match,
   MatchClock,
-  PeladaPhase,
+  RachaPhase,
   Player,
   Team,
 } from '../types'
@@ -29,8 +29,8 @@ import {
   reorderQueuePlayerIds,
   withCaptainName,
   type RoundResolution,
-} from '../lib/pelada'
-import { clearPeladaState, loadPeladaState, savePeladaState } from '../lib/storage'
+} from '../lib/racha'
+import { clearRachaState, loadRachaState, saveRachaState } from '../lib/storage'
 
 type State = {
   players: Player[]
@@ -39,7 +39,7 @@ type State = {
   teams: Team[]
   match: Match | null
   queue: Team[]
-  phase: PeladaPhase
+  phase: RachaPhase
   history: HistoryEntry[]
   lastMessage: string | null
   /**
@@ -72,7 +72,7 @@ type Action =
   | { type: 'ADJUST_CLOCK'; deltaSeconds: number }
   | { type: 'RESET_MATCH' }
   | { type: 'FULL_RESET' }
-  | { type: 'HYDRATE'; payload: import('../lib/storage').PersistedPeladaState }
+  | { type: 'HYDRATE'; payload: import('../lib/storage').PersistedRachaState }
 
 const emptyState: State = {
   players: [],
@@ -105,7 +105,7 @@ function pausedClock(seconds: number): MatchClock {
 }
 
 function createInitialState(): State {
-  const saved = loadPeladaState()
+  const saved = loadRachaState()
   if (!saved) return emptyState
 
   const restoredPlaying = saved.phase === 'playing' && saved.match
@@ -758,7 +758,7 @@ function reducer(state: State, action: Action): State {
     }
 
     case 'FULL_RESET': {
-      clearPeladaState()
+      clearRachaState()
       return {
         ...emptyState,
         playersPerTeam: state.playersPerTeam,
@@ -815,11 +815,11 @@ function reducer(state: State, action: Action): State {
   }
 }
 
-export function usePelada() {
+export function useRacha() {
   const [state, dispatch] = useReducer(reducer, undefined, createInitialState)
 
   useEffect(() => {
-    savePeladaState({
+    saveRachaState({
       players: state.players,
       playersPerTeam: state.playersPerTeam,
       matchDurationMinutes: state.matchDurationMinutes,
@@ -921,7 +921,7 @@ export function usePelada() {
     dispatch({ type: 'FULL_RESET' })
   }, [])
 
-  const hydrate = useCallback((payload: import('../lib/storage').PersistedPeladaState) => {
+  const hydrate = useCallback((payload: import('../lib/storage').PersistedRachaState) => {
     dispatch({ type: 'HYDRATE', payload })
   }, [])
 

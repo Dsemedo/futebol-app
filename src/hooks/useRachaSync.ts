@@ -12,16 +12,16 @@ import {
 } from '../lib/api'
 import { getClientId } from '../lib/clientId'
 import { getUser } from '../lib/session'
-import type { PersistedPeladaState } from '../lib/storage'
+import type { PersistedRachaState } from '../lib/storage'
 import { getSupabase } from '../lib/supabase'
 
 type Options = {
-  snapshot: PersistedPeladaState
-  onRemoteState: (state: PersistedPeladaState) => void
+  snapshot: PersistedRachaState
+  onRemoteState: (state: PersistedRachaState) => void
   loggedIn: boolean
 }
 
-const emptyState = (): PersistedPeladaState => ({
+const emptyState = (): PersistedRachaState => ({
   players: [],
   playersPerTeam: 5,
   matchDurationMinutes: 7,
@@ -33,11 +33,11 @@ const emptyState = (): PersistedPeladaState => ({
   entrySeq: 0,
 })
 
-function playerCount(state: PersistedPeladaState | undefined | null): number {
+function playerCount(state: PersistedRachaState | undefined | null): number {
   return Array.isArray(state?.players) ? state.players.length : 0
 }
 
-function isRemoteEmpty(state: PersistedPeladaState): boolean {
+function isRemoteEmpty(state: PersistedRachaState): boolean {
   return (
     playerCount(state) === 0 &&
     (!state.teams || state.teams.length === 0) &&
@@ -48,9 +48,9 @@ function isRemoteEmpty(state: PersistedPeladaState): boolean {
 
 /** Prefer remote when it has data; otherwise keep local session so we don't wipe names. */
 function pickOwnerState(
-  remote: PersistedPeladaState,
-  local: PersistedPeladaState,
-): { state: PersistedPeladaState; seededFromLocal: boolean } {
+  remote: PersistedRachaState,
+  local: PersistedRachaState,
+): { state: PersistedRachaState; seededFromLocal: boolean } {
   if (!isRemoteEmpty(remote)) {
     return { state: remote, seededFromLocal: false }
   }
@@ -105,7 +105,7 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
   codeRef.current = code
 
   const applyRemoteState = useCallback(
-    (state: PersistedPeladaState) => {
+    (state: PersistedRachaState) => {
       ignoreLocalBumpRef.current = true
       applyingRemote.current = true
       onRemoteState(state)
@@ -125,7 +125,7 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
       canEdit: boolean
       isOwner?: boolean
       forceViewOnly?: boolean
-      state?: PersistedPeladaState
+      state?: PersistedRachaState
     }) => {
       const upper = input.code.toUpperCase()
       forceViewOnlyRef.current = Boolean(input.forceViewOnly)
@@ -327,7 +327,7 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
           break
         } catch (err) {
           if (err instanceof ApiError && err.status === 409) {
-            const body = err.body as { racha?: { rev: number; state: PersistedPeladaState } }
+            const body = err.body as { racha?: { rev: number; state: PersistedRachaState } }
             if (body.racha) {
               // Organizer keeps local match result and retries on the newer rev.
               rev = body.racha.rev
@@ -381,7 +381,7 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
           (payload) => {
             const row = payload.new as {
               rev?: number
-              state?: PersistedPeladaState
+              state?: PersistedRachaState
             } | null
             if (!row || typeof row.rev !== 'number' || !row.state) return
             if (row.rev <= revRef.current) return
@@ -490,7 +490,7 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
         })
         void refreshMine()
       } catch (err) {
-        // One pelada per account: if it already exists, open that instead of
+        // One racha per owned account: if it already exists, open that instead of
         // leaving the home screen looking empty / broken.
         if (err instanceof ApiError && err.status === 409) {
           const mine = await refreshMine()

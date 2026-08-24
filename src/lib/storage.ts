@@ -3,22 +3,23 @@ import type {
   HistoryEntry,
   Match,
   MatchClock,
-  PeladaPhase,
+  RachaPhase,
   Player,
   Team,
 } from '../types'
-import { DEFAULT_MATCH_MINUTES } from './pelada'
+import { DEFAULT_MATCH_MINUTES } from './racha'
 
-const STORAGE_KEY = 'pelada-state-v1'
+const STORAGE_KEY = 'meu-racha-state-v1'
+const LEGACY_STORAGE_KEY = 'pelada-state-v1'
 
-export type PersistedPeladaState = {
+export type PersistedRachaState = {
   players: Player[]
   playersPerTeam: number
   matchDurationMinutes: number
   teams: Team[]
   match: Match | null
   queue: Team[]
-  phase: PeladaPhase
+  phase: RachaPhase
   history: HistoryEntry[]
   entrySeq: number
   loans?: FieldLoan[]
@@ -67,11 +68,19 @@ function normalizeTeam(team: Team): Team {
   }
 }
 
-export function loadPeladaState(): PersistedPeladaState | null {
+function readStoredRaw(): string | null {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
+    return localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_STORAGE_KEY)
+  } catch {
+    return null
+  }
+}
+
+export function loadRachaState(): PersistedRachaState | null {
+  try {
+    const raw = readStoredRaw()
     if (!raw) return null
-    const parsed = JSON.parse(raw) as Partial<PersistedPeladaState>
+    const parsed = JSON.parse(raw) as Partial<PersistedRachaState>
     if (!Array.isArray(parsed.players) || !parsed.players.every(isPlayer)) {
       return null
     }
@@ -129,9 +138,9 @@ export function loadPeladaState(): PersistedPeladaState | null {
   }
 }
 
-export function savePeladaState(state: PersistedPeladaState): void {
+export function saveRachaState(state: PersistedRachaState): void {
   try {
-    const payload: PersistedPeladaState = {
+    const payload: PersistedRachaState = {
       players: state.players,
       playersPerTeam: state.playersPerTeam,
       matchDurationMinutes: state.matchDurationMinutes,
@@ -145,14 +154,16 @@ export function savePeladaState(state: PersistedPeladaState): void {
       clock: state.clock ?? null,
     }
     localStorage.setItem(STORAGE_KEY, JSON.stringify(payload))
+    localStorage.removeItem(LEGACY_STORAGE_KEY)
   } catch {
     // Ignore quota / private mode failures.
   }
 }
 
-export function clearPeladaState(): void {
+export function clearRachaState(): void {
   try {
     localStorage.removeItem(STORAGE_KEY)
+    localStorage.removeItem(LEGACY_STORAGE_KEY)
   } catch {
     // Ignore.
   }

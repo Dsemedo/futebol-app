@@ -1,5 +1,5 @@
 import type { Player, Team } from '../types'
-import { playerNames, teamNameFromCaptain } from '../lib/pelada'
+import { playerNames, teamNameFromCaptain } from '../lib/racha'
 
 type Props = {
   team: Team
