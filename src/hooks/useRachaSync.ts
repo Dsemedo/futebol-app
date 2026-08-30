@@ -99,6 +99,7 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
   const snapshotRef = useRef(snapshot)
   const attachedCodeRef = useRef<string | null>(null)
   const codeRef = useRef<string | null>(null)
+  const channelRef = useRef<RealtimeChannel | null>(null)
   snapshotRef.current = snapshot
   revRef.current = rev
   canEditRef.current = canEdit
@@ -115,6 +116,38 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
     },
     [onRemoteState],
   )
+
+  const ingestRemote = useCallback(
+    (incomingRev: number, state: PersistedRachaState) => {
+      if (incomingRev <= revRef.current) return
+
+      // Pending local edit: adopt newer rev and push our state on top.
+      if (canEditRef.current && localGenRef.current !== pushedGenRef.current) {
+        revRef.current = incomingRev
+        setRev(incomingRev)
+        void flushPushRef.current()
+        return
+      }
+
+      if (
+        canEditRef.current &&
+        isRemoteEmpty(state) &&
+        playerCount(snapshotRef.current) > 0
+      ) {
+        revRef.current = incomingRev
+        setRev(incomingRev)
+        void flushPushRef.current()
+        return
+      }
+
+      revRef.current = incomingRev
+      setRev(incomingRev)
+      applyRemoteState(state)
+    },
+    [applyRemoteState],
+  )
+
+  const flushPushRef = useRef<() => Promise<void>>(async () => {})
 
   const attachRacha = useCallback(
     (input: {
@@ -324,6 +357,20 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
             pushedGenRef.current = gen
           }
           setError(null)
+
+          // Fan-out immediately — postgres_changes alone is unreliable for viewers.
+          const channel = channelRef.current
+          if (channel) {
+            void channel.send({
+              type: 'broadcast',
+              event: 'racha_state',
+              payload: {
+                rev: data.racha.rev,
+                state: data.racha.state,
+                from: getClientId(),
+              },
+            })
+          }
           break
         } catch (err) {
           if (err instanceof ApiError && err.status === 409) {
@@ -356,7 +403,9 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
     }
   }, [])
 
-  // Supabase Realtime: state sync + presence (online count)
+  flushPushRef.current = flushPush
+
+  // Supabase Realtime: broadcast (primary) + postgres_changes (backup) + presence
   useEffect(() => {
     if (!code) return
     let closed = false
@@ -368,7 +417,20 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
       const supabase = getSupabase()
       channel = supabase
         .channel(`racha:${code}`, {
-          config: { presence: { key: clientId } },
+          config: {
+            presence: { key: clientId },
+            broadcast: { self: false },
+          },
+        })
+        .on('broadcast', { event: 'racha_state' }, ({ payload }) => {
+          const body = payload as {
+            rev?: number
+            state?: PersistedRachaState
+            from?: string
+          }
+          if (typeof body.rev !== 'number' || !body.state) return
+          if (body.from === clientId) return
+          ingestRemote(body.rev, body.state)
         })
         .on(
           'postgres_changes',
@@ -384,30 +446,7 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
               state?: PersistedRachaState
             } | null
             if (!row || typeof row.rev !== 'number' || !row.state) return
-            if (row.rev <= revRef.current) return
-
-            // Pending local edit (empate/result): never let a stale broadcast wipe it.
-            if (canEditRef.current && localGenRef.current !== pushedGenRef.current) {
-              revRef.current = row.rev
-              setRev(row.rev)
-              void flushPush()
-              return
-            }
-
-            if (
-              canEditRef.current &&
-              isRemoteEmpty(row.state) &&
-              playerCount(snapshotRef.current) > 0
-            ) {
-              revRef.current = row.rev
-              setRev(row.rev)
-              void flushPush()
-              return
-            }
-
-            revRef.current = row.rev
-            setRev(row.rev)
-            applyRemoteState(row.state)
+            ingestRemote(row.rev, row.state)
           },
         )
         .on('presence', { event: 'sync' }, () => {
@@ -415,39 +454,70 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
           const state = channel.presenceState()
           setPeers(Object.keys(state).length)
         })
-        .subscribe(async (status) => {
+        .subscribe(async (subStatus) => {
           if (closed) return
-          if (status === 'SUBSCRIBED') {
+          if (subStatus === 'SUBSCRIBED') {
+            channelRef.current = channel
             setStatus('live')
             setError(null)
             await channel?.track({ clientId, at: Date.now() })
-          } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-            setStatus('error')
-            setError('Falha na conexão ao vivo. Recarregue a página.')
+          } else if (subStatus === 'CHANNEL_ERROR' || subStatus === 'TIMED_OUT') {
+            channelRef.current = null
+            // Polling below still keeps viewers roughly in sync.
+            setStatus('live')
+            setError('Sync ao vivo instável — usando atualização periódica.')
           }
         })
+      channelRef.current = channel
     } catch (err) {
-      setStatus('error')
-      setError(err instanceof Error ? err.message : 'Realtime indisponível')
+      channelRef.current = null
+      setStatus('live')
+      setError(err instanceof Error ? err.message : 'Realtime indisponível — usando polling.')
     }
 
     return () => {
       closed = true
+      channelRef.current = null
       if (channel) {
         void getSupabase().removeChannel(channel)
       }
       setPeers(0)
     }
-  }, [code, applyRemoteState, flushPush])
+  }, [code, ingestRemote])
 
-  // Push local changes only when organizer can edit.
+  // Fallback poll so viewers never depend only on Realtime delivery.
   useEffect(() => {
-    if (!code || !canEdit || status !== 'live') return
+    if (!code) return
+    let cancelled = false
+
+    const pull = async () => {
+      try {
+        const data = await fetchRacha(code)
+        if (cancelled) return
+        ingestRemote(data.racha.rev, data.racha.state)
+      } catch {
+        // Transient network errors — next tick retries.
+      }
+    }
+
+    void pull()
+    const id = window.setInterval(() => {
+      void pull()
+    }, 2000)
+    return () => {
+      cancelled = true
+      window.clearInterval(id)
+    }
+  }, [code, ingestRemote])
+
+  // Push local changes whenever the organizer can edit (do not wait for Realtime).
+  useEffect(() => {
+    if (!code || !canEdit) return
     const handle = window.setTimeout(() => {
       void flushPush()
-    }, 200)
+    }, 150)
     return () => window.clearTimeout(handle)
-  }, [snapshot, code, status, canEdit, flushPush])
+  }, [snapshot, code, canEdit, flushPush])
 
   const openOwned = useCallback(
     async (rachaCode: string) => {

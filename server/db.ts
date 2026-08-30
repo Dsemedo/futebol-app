@@ -51,6 +51,10 @@ create policy racha_editors_no_client_access on racha_editors for all using (fal
 drop policy if exists rachas_public_select on rachas;
 create policy rachas_public_select on rachas for select using (true);
 
+-- Realtime (anon key) needs SELECT privilege + RLS policy to receive postgres_changes.
+grant select on table rachas to anon, authenticated;
+alter table rachas replica identity full;
+
 revoke all on table users from anon, authenticated;
 revoke all on table racha_editors from anon, authenticated;
 `
