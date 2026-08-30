@@ -1,5 +1,9 @@
+import { isAppleMobile } from './platform'
 import { formatClock } from './racha'
 import { unlockAudio } from './whistle'
+
+/** One hour of digital silence — long enough that iOS never restarts the track mid-match. */
+const KEEP_ALIVE_SRC = '/sounds/silence-long.m4a'
 
 export type LockScreenStatus = 'idle' | 'running' | 'paused' | 'finished'
 
@@ -25,7 +29,6 @@ export type LockScreenLiveState = {
 type Listener = (state: LockScreenLiveState) => void
 
 let keepAliveAudio: HTMLAudioElement | null = null
-let keepAliveUrl: string | null = null
 let handlersBound = false
 let visibilityBound = false
 let lastMetaKey = ''
@@ -41,51 +44,48 @@ const controls = {
   onResume: undefined as (() => void) | undefined,
 }
 
+let cachedArtwork: MediaImage[] | null = null
+
 function artwork(): MediaImage[] {
+  if (cachedArtwork) return cachedArtwork
   if (typeof window === 'undefined') return []
   const origin = window.location.origin
-  return [
+  cachedArtwork = [
     { src: `${origin}/icons/icon-192.png`, sizes: '192x192', type: 'image/png' },
     { src: `${origin}/icons/icon-512.png`, sizes: '512x512', type: 'image/png' },
   ]
-}
-
-function makeSilentWavBlob(durationSec = 2): Blob {
-  const sampleRate = 8000
-  const numFrames = sampleRate * durationSec
-  const dataSize = numFrames * 2
-  const buffer = new ArrayBuffer(44 + dataSize)
-  const view = new DataView(buffer)
-  const writeStr = (offset: number, str: string) => {
-    for (let i = 0; i < str.length; i += 1) {
-      view.setUint8(offset + i, str.charCodeAt(i))
-    }
-  }
-  writeStr(0, 'RIFF')
-  view.setUint32(4, 36 + dataSize, true)
-  writeStr(8, 'WAVE')
-  writeStr(12, 'fmt ')
-  view.setUint32(16, 16, true)
-  view.setUint16(20, 1, true)
-  view.setUint16(22, 1, true)
-  view.setUint32(24, sampleRate, true)
-  view.setUint32(28, sampleRate * 2, true)
-  view.setUint16(32, 2, true)
-  view.setUint16(34, 16, true)
-  writeStr(36, 'data')
-  view.setUint32(40, dataSize, true)
-  return new Blob([buffer], { type: 'audio/wav' })
+  return cachedArtwork
 }
 
 function getKeepAliveAudio(): HTMLAudioElement | null {
   if (typeof window === 'undefined') return null
   if (keepAliveAudio) return keepAliveAudio
-  const blob = makeSilentWavBlob(2)
-  keepAliveUrl = URL.createObjectURL(blob)
-  keepAliveAudio = new Audio(keepAliveUrl)
-  keepAliveAudio.loop = true
-  keepAliveAudio.preload = 'auto'
-  keepAliveAudio.volume = 0.01
+
+  const audio = new Audio(KEEP_ALIVE_SRC)
+  audio.preload = 'auto'
+  audio.volume = 0.01
+  audio.setAttribute('playsinline', 'true')
+  audio.setAttribute('webkit-playsinline', 'true')
+  audio.setAttribute('x-webkit-airplay', 'deny')
+  if ('disableRemotePlayback' in audio) {
+    audio.disableRemotePlayback = true
+  }
+
+  // A 2s looping clip made iOS post a new Now Playing banner on every restart.
+  // Use a 60-minute file instead. On iPhone, never set loop — iOS treats a
+  // loop wrap as a new track. Restart only if the hour actually ends.
+  audio.loop = !isAppleMobile()
+  audio.addEventListener('ended', () => {
+    if (!lastInput || lastInput.status !== 'running') return
+    try {
+      audio.currentTime = 0
+      void audio.play()
+    } catch {
+      // ignore
+    }
+  })
+
+  keepAliveAudio = audio
   return keepAliveAudio
 }
 
@@ -210,9 +210,10 @@ function applyMetadata(input: LockScreenTimerInput): void {
   const metaKey = `${title}|${artist}|${album}|${input.status}`
 
   try {
-    if (metaKey !== lastMetaKey || !navigator.mediaSession.metadata) {
+    const session = navigator.mediaSession
+    if (metaKey !== lastMetaKey || !session.metadata) {
       lastMetaKey = metaKey
-      navigator.mediaSession.metadata = new MediaMetadata({
+      session.metadata = new MediaMetadata({
         title,
         artist,
         album,
@@ -284,7 +285,7 @@ export async function syncLockScreenTimer(input: LockScreenTimerInput): Promise<
     return
   }
 
-  // Paused: keep metadata, stop the silent loop so the OS shows paused.
+  // Paused: keep metadata, stop keep-alive so the OS shows paused.
   stopKeepAlive()
   applyMetadata(input)
   setLiveState({ active: true, needsGesture: false })

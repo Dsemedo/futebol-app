@@ -8,3 +8,7 @@ License: Creative Commons Attribution-NonCommercial 4.0
 https://creativecommons.org/licenses/by-nc/4.0/
 
 Edited into three short end-of-match whistle blasts for the Pelada app.
+
+silence-long.m4a
+Generated digital silence (no source recording). Used only as a Media Session
+keep-alive so the match clock can stay on the iPhone lock screen.

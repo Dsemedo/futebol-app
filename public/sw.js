@@ -1,6 +1,14 @@
 /* Meu Racha — minimal service worker for installability + timer notifications. */
-const CACHE = 'meu-racha-shell-v1'
-const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/favicon.svg', '/icons/icon-192.png', '/icons/icon-512.png']
+const CACHE = 'meu-racha-shell-v2'
+const SHELL = [
+  '/',
+  '/index.html',
+  '/manifest.webmanifest',
+  '/favicon.svg',
+  '/icons/icon-192.png',
+  '/icons/icon-512.png',
+  '/sounds/silence-long.m4a',
+]
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
