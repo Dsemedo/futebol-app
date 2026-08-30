@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {
   LOCK_SCREEN_APP_TITLE,
-  makeSilentWavBlob,
+  keepAliveSrcForDuration,
   matchElapsedSeconds,
 } from './lockScreenTimer'
 
@@ -10,11 +10,14 @@ assert.equal(matchElapsedSeconds(7 * 60, 5 * 60), 2 * 60)
 assert.equal(matchElapsedSeconds(7 * 60, 0), 7 * 60)
 assert.equal(matchElapsedSeconds(7 * 60, -3), 7 * 60)
 assert.equal(LOCK_SCREEN_APP_TITLE, 'Meu Racha')
-assert.equal(LOCK_SCREEN_APP_TITLE.includes(':'), false, 'app title must not be a ticking clock')
+assert.equal(LOCK_SCREEN_APP_TITLE.includes(':'), false)
 
-const oneSecond = makeSilentWavBlob(1)
-assert.equal(oneSecond.type, 'audio/wav')
-assert.equal(oneSecond.size, 44 + 8000)
-
-const sevenMinutes = makeSilentWavBlob(7 * 60)
-assert.equal(sevenMinutes.size, 44 + 8000 * 7 * 60)
+assert.equal(keepAliveSrcForDuration(7 * 60), '/sounds/silence-7m.m4a')
+assert.equal(keepAliveSrcForDuration(60), '/sounds/silence-1m.m4a')
+assert.equal(keepAliveSrcForDuration(30 * 60), '/sounds/silence-30m.m4a')
+assert.equal(keepAliveSrcForDuration(0), '/sounds/silence-1m.m4a')
+assert.equal(
+  keepAliveSrcForDuration(7 * 60).startsWith('blob:'),
+  false,
+  'iOS must use a same-origin file, not a blob URL',
+)

@@ -9,6 +9,6 @@ https://creativecommons.org/licenses/by-nc/4.0/
 
 Edited into three short end-of-match whistle blasts for the Pelada app.
 
-silence-long.m4a
-Generated digital silence (no source recording). Used only as a Media Session
-keep-alive so the match clock can stay on the iPhone lock screen.
+silence-long.m4a / silence-1m.m4a … silence-30m.m4a
+Generated digital silence (no source recording). Same-origin keep-alive so
+iOS Now Playing stays tied to Meu Racha instead of another home-screen PWA.

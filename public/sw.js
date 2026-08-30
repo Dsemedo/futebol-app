@@ -1,5 +1,5 @@
 /* Meu Racha — minimal service worker for installability + timer notifications. */
-const CACHE = 'meu-racha-shell-v3'
+const CACHE = 'meu-racha-shell-v4'
 const SHELL = [
   '/',
   '/index.html',
@@ -7,6 +7,7 @@ const SHELL = [
   '/favicon.svg',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
+  '/sounds/silence-7m.m4a',
   '/sounds/silence-long.m4a',
 ]
 

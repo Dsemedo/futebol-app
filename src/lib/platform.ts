@@ -17,9 +17,8 @@ export function isAppleMobile(
 
 /**
  * iOS Now Playing stays bound to this home-screen icon only if we skip
- * MediaMetadata and avoid rewriting the page title every second. Either
- * change makes iOS drop the source app (tap opens Arena Ops / another PWA)
- * and blinks the lock-screen card.
+ * MediaMetadata, skip title rewrites, and play a same-origin audio file.
+ * Blob URLs or metadata make iOS drop the source app (tap opens Arena Ops).
  */
 export function shouldPublishLockScreenMediaMetadata(appleMobile: boolean): boolean {
   return !appleMobile
