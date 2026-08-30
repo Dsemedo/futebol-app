@@ -1,3 +1,4 @@
+import { isAppleMobile } from './platform'
 import { formatClock } from './racha'
 
 const NOTIFICATION_TAG = 'meu-racha-timer'
@@ -18,8 +19,24 @@ function supported(): boolean {
   return typeof window !== 'undefined' && 'Notification' in window
 }
 
+/** iOS has Notification, but cannot replace a single ongoing timer banner. */
+export function canUseWebTimerNotifications(): boolean {
+  return supported() && !isAppleMobile()
+}
+
+export function shouldPostWebTimerNotification(input: {
+  appleMobile: boolean
+  preferred: boolean
+  permission: NotificationPermission | 'unsupported'
+  status: TimerNotificationInput['status']
+}): boolean {
+  if (input.appleMobile) return false
+  if (!input.preferred || input.permission !== 'granted') return false
+  return input.status === 'running' || input.status === 'paused'
+}
+
 export function timerNotificationPermission(): NotificationPermission | 'unsupported' {
-  if (!supported()) return 'unsupported'
+  if (!canUseWebTimerNotifications()) return 'unsupported'
   return Notification.permission
 }
 
@@ -43,7 +60,7 @@ export function setTimerNotificationPreferred(on: boolean): void {
 export async function requestTimerNotificationPermission(): Promise<
   NotificationPermission | 'unsupported'
 > {
-  if (!supported()) return 'unsupported'
+  if (!canUseWebTimerNotifications()) return 'unsupported'
   if (Notification.permission === 'granted') {
     setTimerNotificationPreferred(true)
     return 'granted'
@@ -67,19 +84,33 @@ export function clearTimerNotification(): void {
   }
 }
 
+let appleNotificationsCleared = false
+
 /**
- * Android Chrome can keep an updating notification while the match runs.
- * iOS Safari does not support this well; we no-op when permission is missing.
+ * Android Chrome can keep one updating notification while the match runs.
+ * iPhone/iPad cannot: each showNotification() becomes a new banner, so we
+ * never post web notifications there. Lock-screen time uses Media Session.
  */
 export async function syncTimerNotification(input: TimerNotificationInput): Promise<void> {
   if (!supported()) return
-  if (!isTimerNotificationPreferred() || Notification.permission !== 'granted') {
-    if (input.status === 'idle' || input.status === 'finished') clearTimerNotification()
+
+  if (isAppleMobile()) {
+    if (!appleNotificationsCleared) {
+      appleNotificationsCleared = true
+      clearTimerNotification()
+    }
     return
   }
 
-  if (input.status !== 'running' && input.status !== 'paused') {
-    clearTimerNotification()
+  if (
+    !shouldPostWebTimerNotification({
+      appleMobile: false,
+      preferred: isTimerNotificationPreferred(),
+      permission: Notification.permission,
+      status: input.status,
+    })
+  ) {
+    if (input.status === 'idle' || input.status === 'finished') clearTimerNotification()
     return
   }
 

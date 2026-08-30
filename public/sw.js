@@ -1,6 +1,14 @@
 /* Meu Racha — minimal service worker for installability + timer notifications. */
-const CACHE = 'meu-racha-shell-v1'
-const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/favicon.svg', '/icons/icon-192.png', '/icons/icon-512.png']
+const CACHE = 'meu-racha-shell-v3'
+const SHELL = [
+  '/',
+  '/index.html',
+  '/manifest.webmanifest',
+  '/favicon.svg',
+  '/icons/icon-192.png',
+  '/icons/icon-512.png',
+  '/sounds/silence-long.m4a',
+]
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -55,14 +63,23 @@ self.addEventListener('fetch', (event) => {
   )
 })
 
+function isThisAppClient(client) {
+  try {
+    return new URL(client.url).origin === self.location.origin
+  } catch {
+    return false
+  }
+}
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
+  const home = new URL('./?source=pwa', self.registration.scope).href
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
       for (const client of clients) {
-        if ('focus' in client) return client.focus()
+        if (isThisAppClient(client) && 'focus' in client) return client.focus()
       }
-      if (self.clients.openWindow) return self.clients.openWindow('/')
+      if (self.clients.openWindow) return self.clients.openWindow(home)
       return undefined
     }),
   )

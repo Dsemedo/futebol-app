@@ -14,7 +14,7 @@
     "start": "tsx server/index.ts",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "tsx src/lib/racha.test.ts"
+    "test": "tsx src/lib/racha.test.ts && tsx src/lib/platform.test.ts && tsx src/lib/timerNotification.test.ts && tsx src/lib/lockScreenTimer.test.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.110.7",
