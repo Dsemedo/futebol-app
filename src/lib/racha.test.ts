@@ -147,9 +147,10 @@ assert.equal(winPull.next?.playerIds.length, 6)
 assert.equal(winPull.queue[0]?.id, 'x')
 assert.equal(winPull.queue[0]?.playerIds.length, 6)
 assert.ok(winPull.queue.some((team) => team.playerIds.length === 2))
+assert.equal(winPull.queue[winPull.queue.length - 1]?.id, 'dep')
 
-// Departing loser must not sit behind an incomplete leftover as "2º" while
-// leftover is "próximo" — completes always wait first.
+// Departing loser stays behind leftovers AND behind incomplete people who
+// were already waiting — never jumps to "próximo" just because the side is full.
 const afterWin = takeNextChallenger(
   [
     queueTeam('out', 'Fora', ['o1', 'o2']),
@@ -161,9 +162,49 @@ const afterWin = takeNextChallenger(
   'end',
 )
 assert.equal(afterWin.next?.playerIds.length, 6)
-assert.equal(afterWin.queue[0]?.id, 'loser')
-assert.equal(afterWin.queue[0]?.playerIds.length, 6)
-assert.ok(afterWin.queue[afterWin.queue.length - 1]?.playerIds.length < 6)
+assert.equal(afterWin.queue[afterWin.queue.length - 1]?.id, 'loser')
+assert.ok(afterWin.queue[0]?.playerIds.length < 6)
+
+// Complete challenger goes up; incomplete waiters stay ahead of the loser.
+const fairWin = takeNextChallenger(
+  [
+    queueTeam('c', 'Time C', ['c1', 'c2', 'c3', 'c4', 'c5', 'c6']),
+    queueTeam('late', 'Chegou', ['x1', 'x2']),
+  ],
+  queueTeam('loser2', 'Time Loser 2', ['l1', 'l2', 'l3', 'l4', 'l5', 'l6']),
+  6,
+  3,
+  'end',
+)
+assert.equal(fairWin.next?.id, 'c')
+assert.equal(fairWin.queue[0]?.id, 'late')
+assert.equal(fairWin.queue[1]?.id, 'loser2')
+
+// Empate: a complete team already waiting behind outside leftovers must stay
+// ahead of the sides that just left the field.
+const fairDraw = resolveDrawTeams(
+  [
+    queueTeam('out', 'Fora', ['o1', 'o2']),
+    queueTeam('wait', 'Time Wait', ['w1', 'w2', 'w3', 'w4', 'w5', 'w6']),
+  ],
+  queueTeam('a', 'Time A', ['a1', 'a2', 'a3', 'a4', 'a5', 'a6']),
+  queueTeam('b', 'Time B', ['b1', 'b2', 'b3', 'b4', 'b5', 'b6']),
+  6,
+)
+assert.equal(fairDraw.ok, true)
+if (fairDraw.ok) {
+  assert.equal(fairDraw.queue[0]?.id, 'wait')
+  assert.ok(
+    fairDraw.queue.some((team) =>
+      team.playerIds.some((id) => id.startsWith('a') || id.startsWith('b')),
+    ),
+  )
+  const waitIdx = fairDraw.queue.findIndex((team) => team.id === 'wait')
+  const departedIdx = fairDraw.queue.findIndex((team) =>
+    team.playerIds.some((id) => id.startsWith('a') || id.startsWith('b')),
+  )
+  assert.ok(waitIdx >= 0 && departedIdx >= 0 && waitIdx < departedIdx)
+}
 
 const outsideQueue = [
   queueTeam('q1', 'Time A', ['a1', 'a2', 'a3', 'a4', 'a5', 'a6']),

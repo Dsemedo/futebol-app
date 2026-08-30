@@ -196,9 +196,10 @@ function chunkPlayers(
 }
 
 /**
- * Complete teams always wait ahead of incomplete ones. Prevents "próximo"
- * showing a leftover scrap while a full team sits behind (e.g. after the
- * departing side is appended to the end of the queue).
+ * Within a remaining queue (after a challenger was pulled), complete teams
+ * wait ahead of incomplete scraps left by packing. Do NOT use this on a queue
+ * that already includes a team that just left the field — that would jump the
+ * departing side ahead of people who were already waiting outside.
  */
 export function prioritizeCompleteTeams(
   queue: Team[],
@@ -320,6 +321,8 @@ export function reorderQueuePlayerIds(
  *   as "próximo", then players from the other team — packed into teams of
  *   `playersPerTeam` in that order.
  * - The first two complete teams become the new match; the rest stay in queue.
+ * - Teams that were already waiting behind the incomplete gap (`remainder`)
+ *   stay ahead of leftovers packed from the sides that just left.
  */
 export function resolveDrawTeams(
   queue: Team[],
@@ -363,13 +366,13 @@ export function resolveDrawTeams(
     }
   }
 
-  const waiting = prioritizeCompleteTeams(
-    [...unusedFromPack, ...remainder],
-    playersPerTeam,
-  )
+  // Already-waiting teams first; then leftovers from the sides that just left.
+  // Do not prioritize completes over incompletes across that boundary — a full
+  // departing side must not jump ahead of people who were already outside.
+  const waiting = [...remainder, ...unusedFromPack]
 
   if (field.length < 2) {
-    return { ok: false, queue: prioritizeCompleteTeams([...field, ...waiting], playersPerTeam) }
+    return { ok: false, queue: [...field, ...waiting] }
   }
 
   return {
@@ -445,6 +448,8 @@ export function pullChallenger(
  *   (or the departing team if nobody else is waiting) form the challenger.
  * - If departing goes to the front and outside is incomplete, outside players
  *   stay first and fill from the departing team in list order.
+ * - On normal rotation (`end`), the departing side is always appended after
+ *   whoever was already waiting — including incomplete outside groups.
  */
 export function takeNextChallenger(
   queue: Team[],
@@ -454,8 +459,10 @@ export function takeNextChallenger(
   departingPlacement: DepartingPlacement = 'end',
   players: Player[] = [],
 ): { next: Team | null; queue: Team[]; usedDeparting: boolean } {
+  const namedDeparting = withCaptainName(departing, players)
+
   if (departingPlacement === 'front') {
-    const withFront = placeTeamAtFront(queue, departing, playersPerTeam, players)
+    const withFront = placeTeamAtFront(queue, namedDeparting, playersPerTeam, players)
     const pulled = pullChallenger(withFront, playersPerTeam, teamCount, undefined, players)
     if (!pulled.next) {
       return {
@@ -471,25 +478,25 @@ export function takeNextChallenger(
     }
   }
 
-  const pulled = pullChallenger(queue, playersPerTeam, teamCount, departing, players)
+  const pulled = pullChallenger(queue, playersPerTeam, teamCount, namedDeparting, players)
   if (!pulled.next) {
     return {
       next: null,
-      queue: prioritizeCompleteTeams(
-        placeDeparting([...queue], departing, 'end'),
-        playersPerTeam,
-      ),
+      queue: placeDeparting([...queue], namedDeparting, 'end'),
       usedDeparting: false,
     }
   }
 
-  const rawQueue = pulled.usedFiller
+  // Filler path already consumed departing players into the challenger.
+  // Otherwise append departing last — never re-prioritize afterward, or a
+  // full departing side jumps ahead of incomplete people already waiting.
+  const nextQueue = pulled.usedFiller
     ? pulled.queue
-    : placeDeparting(pulled.queue, departing, 'end')
+    : placeDeparting(pulled.queue, namedDeparting, 'end')
 
   return {
     next: pulled.next,
-    queue: prioritizeCompleteTeams(rawQueue, playersPerTeam),
+    queue: nextQueue,
     usedDeparting: pulled.usedFiller,
   }
 }
