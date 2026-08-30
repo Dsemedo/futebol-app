@@ -1,5 +1,6 @@
 let audioCtx: AudioContext | null = null
 let whistleEl: HTMLAudioElement | null = null
+let whistleUnlocked = false
 
 function getContext(): AudioContext | null {
   if (typeof window === 'undefined') return null
@@ -33,7 +34,7 @@ export async function unlockAudio(): Promise<void> {
   }
 
   const audio = getWhistleElement()
-  if (!audio) return
+  if (!audio || whistleUnlocked) return
   try {
     audio.muted = true
     audio.currentTime = 0
@@ -41,6 +42,7 @@ export async function unlockAudio(): Promise<void> {
     audio.pause()
     audio.currentTime = 0
     audio.muted = false
+    whistleUnlocked = true
   } catch {
     // Ignore unlock failures (will retry on next tap).
   }
