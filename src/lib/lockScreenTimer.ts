@@ -1,9 +1,10 @@
 import { isAppleMobile, shouldPublishLockScreenMediaMetadata } from './platform'
-import { formatClock } from './racha'
 import { unlockAudio } from './whistle'
 
-/** One hour of digital silence — long enough that iOS never restarts the track mid-match. */
+/** Long fallback for Android. iPhone uses a silent clip that matches the match length. */
 const KEEP_ALIVE_SRC = '/sounds/silence-long.m4a'
+const SILENCE_SAMPLE_RATE = 8000
+export const LOCK_SCREEN_APP_TITLE = 'Meu Racha'
 
 export type LockScreenStatus = 'idle' | 'running' | 'paused' | 'finished'
 
@@ -29,6 +30,8 @@ export type LockScreenLiveState = {
 type Listener = (state: LockScreenLiveState) => void
 
 let keepAliveAudio: HTMLAudioElement | null = null
+let keepAliveUrl: string | null = null
+let keepAliveDuration = 0
 let handlersBound = false
 let visibilityBound = false
 let lastMetaKey = ''
@@ -46,6 +49,43 @@ const controls = {
 
 let cachedArtwork: MediaImage[] | null = null
 
+export function matchElapsedSeconds(
+  durationSeconds: number,
+  remainingSeconds: number,
+): number {
+  const duration = Math.max(1, durationSeconds)
+  return Math.min(duration, Math.max(0, duration - Math.max(0, remainingSeconds)))
+}
+
+/** 8-bit mono silence. Midpoint 128 is true digital silence (0 would click). */
+export function makeSilentWavBlob(durationSec: number): Blob {
+  const sampleRate = SILENCE_SAMPLE_RATE
+  const numFrames = sampleRate * Math.max(1, Math.round(durationSec))
+  const dataSize = numFrames
+  const buffer = new ArrayBuffer(44 + dataSize)
+  const view = new DataView(buffer)
+  const writeStr = (offset: number, str: string) => {
+    for (let i = 0; i < str.length; i += 1) {
+      view.setUint8(offset + i, str.charCodeAt(i))
+    }
+  }
+  writeStr(0, 'RIFF')
+  view.setUint32(4, 36 + dataSize, true)
+  writeStr(8, 'WAVE')
+  writeStr(12, 'fmt ')
+  view.setUint32(16, 16, true)
+  view.setUint16(20, 1, true)
+  view.setUint16(22, 1, true)
+  view.setUint32(24, sampleRate, true)
+  view.setUint32(28, sampleRate, true)
+  view.setUint16(32, 1, true)
+  view.setUint16(34, 8, true)
+  writeStr(36, 'data')
+  view.setUint32(40, dataSize, true)
+  new Uint8Array(buffer, 44).fill(128)
+  return new Blob([buffer], { type: 'audio/wav' })
+}
+
 function artwork(): MediaImage[] {
   if (cachedArtwork) return cachedArtwork
   if (typeof window === 'undefined') return []
@@ -57,36 +97,74 @@ function artwork(): MediaImage[] {
   return cachedArtwork
 }
 
-function getKeepAliveAudio(): HTMLAudioElement | null {
-  if (typeof window === 'undefined') return null
-  if (keepAliveAudio) return keepAliveAudio
-
-  const audio = new Audio(KEEP_ALIVE_SRC)
+function configureAudio(audio: HTMLAudioElement, loop: boolean): void {
   audio.preload = 'auto'
   audio.volume = 0.01
+  audio.loop = loop
   audio.setAttribute('playsinline', 'true')
   audio.setAttribute('webkit-playsinline', 'true')
   audio.setAttribute('x-webkit-airplay', 'deny')
   if ('disableRemotePlayback' in audio) {
     audio.disableRemotePlayback = true
   }
+}
 
-  // A 2s looping clip made iOS post a new Now Playing banner on every restart.
-  // Use a 60-minute file instead. On iPhone, never set loop — iOS treats a
-  // loop wrap as a new track. Restart only if the hour actually ends.
-  audio.loop = !isAppleMobile()
-  audio.addEventListener('ended', () => {
-    if (!lastInput || lastInput.status !== 'running') return
+function releaseKeepAlive(): void {
+  if (keepAliveAudio) {
     try {
-      audio.currentTime = 0
-      void audio.play()
+      keepAliveAudio.pause()
+      keepAliveAudio.removeAttribute('src')
+      keepAliveAudio.load()
     } catch {
       // ignore
     }
-  })
+    keepAliveAudio = null
+  }
+  if (keepAliveUrl) {
+    URL.revokeObjectURL(keepAliveUrl)
+    keepAliveUrl = null
+  }
+  keepAliveDuration = 0
+}
+
+function claimAudioSession(): void {
+  const session = (
+    navigator as Navigator & { audioSession?: { type: string } }
+  ).audioSession
+  if (!session) return
+  try {
+    session.type = 'playback'
+  } catch {
+    // ignore
+  }
+}
+
+function getKeepAliveAudio(durationSeconds: number): HTMLAudioElement | null {
+  if (typeof window === 'undefined') return null
+
+  const duration = Math.max(1, Math.round(durationSeconds))
+  const exact = isAppleMobile()
+  if (keepAliveAudio && keepAliveDuration === duration) return keepAliveAudio
+
+  releaseKeepAlive()
+
+  const audio = new Audio()
+  if (exact) {
+    // Exact-length silence: iOS shows this file's native progress as the
+    // match clock. No title/metadata updates, so the card does not blink
+    // and Now Playing stays tied to this PWA — not Arena Ops / another icon.
+    const blob = makeSilentWavBlob(duration)
+    keepAliveUrl = URL.createObjectURL(blob)
+    audio.src = keepAliveUrl
+    configureAudio(audio, false)
+  } else {
+    audio.src = KEEP_ALIVE_SRC
+    configureAudio(audio, true)
+  }
 
   keepAliveAudio = audio
-  return keepAliveAudio
+  keepAliveDuration = duration
+  return audio
 }
 
 function setLiveState(next: LockScreenLiveState): void {
@@ -109,17 +187,40 @@ export function subscribeLockScreenLiveState(listener: Listener): () => void {
   }
 }
 
-async function startKeepAlive(): Promise<boolean> {
-  const audio = getKeepAliveAudio()
+async function startKeepAlive(input: LockScreenTimerInput): Promise<boolean> {
+  const audio = getKeepAliveAudio(input.durationSeconds)
   if (!audio) return false
+  claimAudioSession()
+
+  const elapsed = matchElapsedSeconds(input.durationSeconds, input.remainingSeconds)
+  const exact = isAppleMobile()
+
   try {
     if (audio.paused) {
-      audio.currentTime = 0
+      if (exact && Math.abs(audio.currentTime - elapsed) > 0.5) {
+        audio.currentTime = elapsed
+      }
       await audio.play()
+      return !audio.paused
     }
-    return !audio.paused
+
+    // Already playing: only seek on a real jump (pause/resume, +1 min, sync).
+    // Seeking every tick makes the lock-screen card blink.
+    if (exact && Math.abs(audio.currentTime - elapsed) > 2) {
+      audio.currentTime = elapsed
+    }
+    return true
   } catch {
     return false
+  }
+}
+
+function pauseKeepAlive(): void {
+  if (!keepAliveAudio) return
+  try {
+    keepAliveAudio.pause()
+  } catch {
+    // ignore
   }
 }
 
@@ -190,14 +291,19 @@ function ensureVisibilityResume(): void {
   window.addEventListener('focus', resume)
 }
 
-function applyMetadata(input: LockScreenTimerInput): void {
-  const clock = formatClock(input.remainingSeconds)
+function applyPageTitle(): void {
+  if (typeof document === 'undefined') return
   if (savedDocumentTitle === null) savedDocumentTitle = document.title
-  document.title = `${clock} · Meu Racha`
+  if (document.title !== LOCK_SCREEN_APP_TITLE) {
+    document.title = LOCK_SCREEN_APP_TITLE
+  }
+}
 
-  // On iPhone, the page title is what Now Playing uses to stay tied to this
-  // PWA. Publishing MediaMetadata makes iOS forget the source and open
-  // another home-screen web app when the lock-screen card is tapped.
+function applyMetadata(input: LockScreenTimerInput): void {
+  applyPageTitle()
+
+  // iPhone: leave Media Session alone. Rewriting title/metadata every tick
+  // blinks the lock-screen card and makes iOS open another PWA (Arena Ops).
   if (!shouldPublishLockScreenMediaMetadata(isAppleMobile())) return
 
   if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return
@@ -208,10 +314,10 @@ function applyMetadata(input: LockScreenTimerInput): void {
     input.status === 'finished'
       ? 'Tempo esgotado'
       : input.status === 'paused'
-        ? `${clock} (pausado)`
-        : clock
+        ? 'Pausado'
+        : LOCK_SCREEN_APP_TITLE
   const artist = input.subtitle?.trim() || 'Partida em andamento'
-  const album = input.detail?.trim() || 'Meu Racha'
+  const album = input.detail?.trim() || LOCK_SCREEN_APP_TITLE
   const metaKey = `${title}|${artist}|${album}|${input.status}`
 
   try {
@@ -230,10 +336,7 @@ function applyMetadata(input: LockScreenTimerInput): void {
       input.status === 'running' ? 'playing' : 'paused'
 
     const duration = Math.max(1, input.durationSeconds)
-    const elapsed = Math.min(
-      duration,
-      Math.max(0, duration - Math.max(0, input.remainingSeconds)),
-    )
+    const elapsed = matchElapsedSeconds(duration, input.remainingSeconds)
     if ('setPositionState' in navigator.mediaSession) {
       navigator.mediaSession.setPositionState({
         duration,
@@ -273,6 +376,7 @@ export async function syncLockScreenTimer(input: LockScreenTimerInput): Promise<
   const active = input.status === 'running' || input.status === 'paused'
   if (!active) {
     stopKeepAlive()
+    releaseKeepAlive()
     clearMediaSession()
     restoreDocumentTitle()
     lastMetaKey = ''
@@ -281,7 +385,7 @@ export async function syncLockScreenTimer(input: LockScreenTimerInput): Promise<
   }
 
   if (input.status === 'running') {
-    const ok = await startKeepAlive()
+    const ok = await startKeepAlive(input)
     applyMetadata(input)
     setLiveState({
       active: ok || isKeepAlivePlaying(),
@@ -290,8 +394,7 @@ export async function syncLockScreenTimer(input: LockScreenTimerInput): Promise<
     return
   }
 
-  // Paused: keep metadata, stop keep-alive so the OS shows paused.
-  stopKeepAlive()
+  pauseKeepAlive()
   applyMetadata(input)
   setLiveState({ active: true, needsGesture: false })
 }
@@ -310,6 +413,7 @@ export function stopLockScreenTimer(): void {
   lastInput = null
   prevStatus = 'idle'
   stopKeepAlive()
+  releaseKeepAlive()
   clearMediaSession()
   restoreDocumentTitle()
   lastMetaKey = ''
