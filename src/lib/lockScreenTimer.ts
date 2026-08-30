@@ -57,6 +57,20 @@ export function matchElapsedSeconds(
 }
 
 /** Same-origin file so iOS Now Playing stays tied to this site, not a blob / other PWA. */
+/** Seek only on a real jump (pause/resume, +1 min). Never every tick — that blinks iOS Now Playing. */
+export function keepAliveSeekTarget(
+  currentTime: number,
+  elapsed: number,
+  playing: boolean,
+): number | null {
+  if (playing) {
+    return currentTime - elapsed > 5 ? Math.max(0, elapsed) : null
+  }
+  if (currentTime < 0.2 && elapsed >= 1) return elapsed
+  if (Math.abs(currentTime - elapsed) > 5) return Math.max(0, elapsed)
+  return null
+}
+
 export function keepAliveSrcForDuration(durationSeconds: number): string {
   const minutes = Math.max(
     MIN_KEEP_ALIVE_MINUTES,
@@ -149,18 +163,13 @@ async function startKeepAlive(input: LockScreenTimerInput): Promise<boolean> {
   const exact = isAppleMobile()
 
   try {
-    if (audio.paused) {
-      if (exact && Math.abs(audio.currentTime - elapsed) > 0.5) {
-        audio.currentTime = elapsed
-      }
-      await audio.play()
-      return !audio.paused
+    if (exact) {
+      const seek = keepAliveSeekTarget(audio.currentTime, elapsed, !audio.paused)
+      if (seek !== null) audio.currentTime = seek
     }
 
-    if (exact && Math.abs(audio.currentTime - elapsed) > 2) {
-      audio.currentTime = elapsed
-    }
-    return true
+    if (audio.paused) await audio.play()
+    return !audio.paused
   } catch {
     return false
   }
@@ -235,7 +244,8 @@ function ensureVisibilityResume(): void {
   const resume = () => {
     if (document.visibilityState !== 'visible') return
     if (!lastInput || lastInput.status !== 'running') return
-    void unlockAudio()
+    // Don't play the whistle unlock clip while keep-alive owns Now Playing.
+    if (!isKeepAlivePlaying()) void unlockAudio()
     void syncLockScreenTimer(lastInput)
   }
 

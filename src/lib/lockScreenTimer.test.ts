@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {
   LOCK_SCREEN_APP_TITLE,
+  keepAliveSeekTarget,
   keepAliveSrcForDuration,
   matchElapsedSeconds,
 } from './lockScreenTimer'
@@ -21,3 +22,9 @@ assert.equal(
   false,
   'iOS must use a same-origin file, not a blob URL',
 )
+
+assert.equal(keepAliveSeekTarget(10, 12, true), null, 'do not seek on a 2s tick drift')
+assert.equal(keepAliveSeekTarget(10, 11, true), null)
+assert.equal(keepAliveSeekTarget(70, 10, true), 10, 'seek once when user jumps remaining')
+assert.equal(keepAliveSeekTarget(0, 30, false), 30)
+assert.equal(keepAliveSeekTarget(3, 3.2, false), null)
