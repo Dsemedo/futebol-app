@@ -51,6 +51,12 @@ export function MatchArena({
   const matchKey = `${match.sideA.id}:${match.sideA.playerIds.join(',')}|${match.sideB.id}:${match.sideB.playerIds.join(',')}`
   const sideAName = teamNameFromCaptain(players, match.sideA.playerIds)
   const sideBName = teamNameFromCaptain(players, match.sideB.playerIds)
+  const streakSide =
+    match.sideA.consecutiveWins >= match.sideB.consecutiveWins ? match.sideA : match.sideB
+  const streakLabel =
+    streakSide.consecutiveWins > 0
+      ? `${streakSide.consecutiveWins}ª seguida · ${teamNameFromCaptain(players, streakSide.playerIds)}`
+      : 'Meu Racha'
   const canEditQueue = !readOnly && Boolean(onReorderQueuePlayers)
   const totalOutside = queue.reduce((sum, team) => sum + team.playerIds.length, 0)
 
@@ -76,6 +82,8 @@ export function MatchArena({
         clock={clock}
         playing={phase === 'playing'}
         readOnly={readOnly}
+        matchLabel={`${sideAName} × ${sideBName}`}
+        matchDetail={streakLabel}
         onDurationChange={onDurationChange}
         onPause={onClockPause}
         onResume={onClockResume}
