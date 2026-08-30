@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { isAppleMobile } from './platform'
+import { isAppleMobile, shouldPublishLockScreenMediaMetadata } from './platform'
 
 assert.equal(
   isAppleMobile(
@@ -44,3 +44,10 @@ assert.equal(
   false,
 )
 assert.equal(isAppleMobile(''), false)
+
+assert.equal(
+  shouldPublishLockScreenMediaMetadata(true),
+  false,
+  'iPhone must not publish MediaMetadata (loses the home-screen target)',
+)
+assert.equal(shouldPublishLockScreenMediaMetadata(false), true)

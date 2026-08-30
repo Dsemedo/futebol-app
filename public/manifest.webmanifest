@@ -1,10 +1,15 @@
 {
+  "id": "/meu-racha",
   "name": "Meu Racha",
   "short_name": "Meu Racha",
   "description": "Organize seu racha: participantes, times, sorteio e fila automática.",
-  "start_url": "/",
+  "start_url": "/?source=pwa",
   "scope": "/",
   "display": "standalone",
+  "handle_links": "preferred",
+  "launch_handler": {
+    "client_mode": "focus-existing"
+  },
   "orientation": "portrait-primary",
   "background_color": "#0b3d2e",
   "theme_color": "#0b3d2e",

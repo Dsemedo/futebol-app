@@ -14,3 +14,12 @@ export function isAppleMobile(
   // iPadOS 13+ uses a desktop Safari UA.
   return platform === 'MacIntel' && maxTouchPoints > 1
 }
+
+/**
+ * iOS Now Playing stays bound to this home-screen icon only if we skip
+ * MediaMetadata. Setting title/artist/artwork makes iOS drop the source app
+ * and open another installed PWA when the lock-screen card is tapped.
+ */
+export function shouldPublishLockScreenMediaMetadata(appleMobile: boolean): boolean {
+  return !appleMobile
+}

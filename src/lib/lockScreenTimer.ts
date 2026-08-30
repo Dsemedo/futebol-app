@@ -1,4 +1,4 @@
-import { isAppleMobile } from './platform'
+import { isAppleMobile, shouldPublishLockScreenMediaMetadata } from './platform'
 import { formatClock } from './racha'
 import { unlockAudio } from './whistle'
 
@@ -194,6 +194,11 @@ function applyMetadata(input: LockScreenTimerInput): void {
   const clock = formatClock(input.remainingSeconds)
   if (savedDocumentTitle === null) savedDocumentTitle = document.title
   document.title = `${clock} · Meu Racha`
+
+  // On iPhone, the page title is what Now Playing uses to stay tied to this
+  // PWA. Publishing MediaMetadata makes iOS forget the source and open
+  // another home-screen web app when the lock-screen card is tapped.
+  if (!shouldPublishLockScreenMediaMetadata(isAppleMobile())) return
 
   if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return
 
