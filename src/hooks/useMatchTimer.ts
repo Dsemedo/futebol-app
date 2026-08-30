@@ -4,6 +4,14 @@ import type { MatchClock } from '../types'
 
 export type TimerStatus = 'idle' | 'running' | 'paused' | 'finished'
 
+/** Full-time blast only when a live countdown just hit zero — not on load, pause, or remount. */
+export function shouldPlayFullTimeWhistle(
+  previous: TimerStatus,
+  next: TimerStatus,
+): boolean {
+  return previous === 'running' && next === 'finished'
+}
+
 type Options = {
   durationMinutes: number
   /**
@@ -70,7 +78,7 @@ export function useMatchTimer({ durationMinutes, clock, enabled }: Options) {
   useEffect(() => {
     const prev = prevStatusRef.current
     prevStatusRef.current = view.status
-    if (view.status === 'finished' && prev === 'running') {
+    if (shouldPlayFullTimeWhistle(prev, view.status)) {
       void playWhistle()
     }
   }, [view.status])

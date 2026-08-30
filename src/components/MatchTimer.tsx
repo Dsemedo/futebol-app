@@ -14,12 +14,6 @@ import {
   subscribeLockScreenLiveState,
   syncLockScreenTimer,
 } from '../lib/lockScreenTimer'
-import {
-  isTimerNotificationPreferred,
-  requestTimerNotificationPermission,
-  syncTimerNotification,
-  timerNotificationPermission,
-} from '../lib/timerNotification'
 import type { MatchClock } from '../types'
 
 type Props = {
@@ -59,8 +53,6 @@ export const MatchTimer = memo(function MatchTimer({
     enabled: playing,
   })
   const [lockLive, setLockLive] = useState(getLockScreenLiveState)
-  const [notifPref, setNotifPref] = useState(() => isTimerNotificationPreferred())
-  const [notifBusy, setNotifBusy] = useState(false)
 
   useEffect(() => {
     onStatusChange?.(timer.status)
@@ -93,14 +85,6 @@ export const MatchTimer = memo(function MatchTimer({
   ])
 
   useEffect(() => {
-    void syncTimerNotification({
-      status: playing ? timer.status : 'idle',
-      remainingSeconds: timer.remainingSeconds,
-      subtitle: matchLabel,
-    })
-  }, [playing, timer.status, timer.remainingSeconds, matchLabel, notifPref])
-
-  useEffect(() => {
     return () => {
       stopLockScreenTimer()
     }
@@ -121,30 +105,6 @@ export const MatchTimer = memo(function MatchTimer({
   const atFullTime = timer.remainingSeconds === durationMinutes * 60
   const showLockBanner =
     playing && timer.status === 'running' && lockLive.needsGesture
-  const notifPermission = timerNotificationPermission()
-  const showNotifOffer =
-    playing &&
-    !readOnly &&
-    notifPermission !== 'unsupported' &&
-    notifPermission !== 'denied' &&
-    !notifPref
-
-  async function handleEnableNotifications() {
-    setNotifBusy(true)
-    try {
-      const result = await requestTimerNotificationPermission()
-      setNotifPref(result === 'granted' || isTimerNotificationPreferred())
-      if (result === 'granted') {
-        await syncTimerNotification({
-          status: timer.status,
-          remainingSeconds: timer.remainingSeconds,
-          subtitle: matchLabel,
-        })
-      }
-    } finally {
-      setNotifBusy(false)
-    }
-  }
 
   async function handleReactivateLock() {
     await unlockAudio()
@@ -177,20 +137,6 @@ export const MatchTimer = memo(function MatchTimer({
           <p>Tela de bloqueio pausada pelo celular. Toque para reativar o cronômetro lá fora.</p>
           <button type="button" className="btn btn-accent" onClick={() => void handleReactivateLock()}>
             Reativar
-          </button>
-        </div>
-      ) : null}
-
-      {showNotifOffer ? (
-        <div className="timer-lock-banner is-soft" role="status">
-          <p>No Android, dá pra mostrar o tempo também como notificação.</p>
-          <button
-            type="button"
-            className="btn btn-ghost"
-            disabled={notifBusy}
-            onClick={() => void handleEnableNotifications()}
-          >
-            {notifBusy ? 'Pedindo…' : 'Ativar notificação'}
           </button>
         </div>
       ) : null}
