@@ -1,6 +1,6 @@
 let audioCtx: AudioContext | null = null
+let whistleBuffer: AudioBuffer | null = null
 let whistleEl: HTMLAudioElement | null = null
-let whistleUnlocked = false
 
 function getContext(): AudioContext | null {
   if (typeof window === 'undefined') return null
@@ -12,17 +12,29 @@ function getContext(): AudioContext | null {
   return audioCtx
 }
 
+async function loadWhistleBuffer(ctx: AudioContext): Promise<AudioBuffer | null> {
+  if (whistleBuffer) return whistleBuffer
+  try {
+    const res = await fetch('/sounds/referee-full-time.mp3')
+    if (!res.ok) return null
+    const data = await res.arrayBuffer()
+    whistleBuffer = await ctx.decodeAudioData(data.slice(0))
+    return whistleBuffer
+  } catch {
+    return null
+  }
+}
+
 function getWhistleElement(): HTMLAudioElement | null {
   if (typeof window === 'undefined') return null
   if (!whistleEl) {
-    // Real referee end-of-match style: three short whistle blasts.
     whistleEl = new Audio('/sounds/referee-full-time.mp3')
     whistleEl.preload = 'auto'
   }
   return whistleEl
 }
 
-/** Call after a user tap so mobile browsers allow sound later. */
+/** Resume the audio context on a user tap. Does not play the whistle. */
 export async function unlockAudio(): Promise<void> {
   const ctx = getContext()
   if (ctx?.state === 'suspended') {
@@ -32,27 +44,30 @@ export async function unlockAudio(): Promise<void> {
       // Ignore unlock failures.
     }
   }
-
-  const audio = getWhistleElement()
-  if (!audio || whistleUnlocked) return
-  try {
-    audio.muted = true
-    audio.currentTime = 0
-    await audio.play()
-    audio.pause()
-    audio.currentTime = 0
-    audio.muted = false
-    whistleUnlocked = true
-  } catch {
-    // Ignore unlock failures (will retry on next tap).
-  }
+  if (ctx) void loadWhistleBuffer(ctx)
 }
 
-/** Three referee whistle blasts for full time. */
+/** Three referee whistle blasts — only call when a live match hits full time. */
 export async function playWhistle(): Promise<void> {
+  const ctx = getContext()
+  if (ctx) {
+    try {
+      if (ctx.state === 'suspended') await ctx.resume()
+      const buffer = await loadWhistleBuffer(ctx)
+      if (buffer) {
+        const source = ctx.createBufferSource()
+        source.buffer = buffer
+        source.connect(ctx.destination)
+        source.start(0)
+        return
+      }
+    } catch {
+      // fall through to element playback
+    }
+  }
+
   const audio = getWhistleElement()
   if (!audio) return
-
   try {
     audio.pause()
     audio.currentTime = 0
