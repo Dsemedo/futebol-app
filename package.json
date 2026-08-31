@@ -14,7 +14,7 @@
     "start": "tsx server/index.ts",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "tsx src/lib/racha.test.ts && tsx src/lib/platform.test.ts && tsx src/lib/timerNotification.test.ts && tsx src/lib/lockScreenTimer.test.ts && tsx src/hooks/useMatchTimer.test.ts && tsx src/lib/whistle.test.ts"
+    "test": "tsx src/lib/racha.test.ts && tsx src/lib/platform.test.ts && tsx src/lib/lockScreenTimer.test.ts && tsx src/hooks/useMatchTimer.test.ts && tsx src/lib/whistle.test.ts && tsx src/components/MatchTimer.noAndroidNotif.test.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.110.7",
