@@ -4,12 +4,22 @@ import type { MatchClock } from '../types'
 
 export type TimerStatus = 'idle' | 'running' | 'paused' | 'finished'
 
-/** Full-time blast only when a live countdown just hit zero — not on load, pause, or remount. */
+/**
+ * Full-time blast only when a live countdown just hit zero.
+ * Never on load, pause, remount, or Continuar from a paused clock.
+ */
 export function shouldPlayFullTimeWhistle(
   previous: TimerStatus,
   next: TimerStatus,
+  remainingSeconds = 0,
+  armed = true,
 ): boolean {
-  return previous === 'running' && next === 'finished'
+  return (
+    armed &&
+    previous === 'running' &&
+    next === 'finished' &&
+    remainingSeconds === 0
+  )
 }
 
 type Options = {
@@ -51,7 +61,8 @@ export function useMatchTimer({ durationMinutes, clock, enabled }: Options) {
   const [view, setView] = useState<TimerView>(() =>
     deriveView(clock, enabled, fullSeconds),
   )
-  const prevStatusRef = useRef<TimerStatus>('idle')
+  const prevStatusRef = useRef<TimerStatus | null>(null)
+  const armedRef = useRef(false)
 
   useEffect(() => {
     const update = () => {
@@ -73,15 +84,29 @@ export function useMatchTimer({ durationMinutes, clock, enabled }: Options) {
     return () => window.clearInterval(id)
   }, [clock, enabled, fullSeconds])
 
-  // Whistle only on a live running → finished transition, never when a tab
-  // opens onto an already-expired clock.
   useEffect(() => {
+    if (view.status === 'running' && view.remainingSeconds > 0) {
+      armedRef.current = true
+    }
+    if (view.status === 'idle') {
+      armedRef.current = false
+    }
+
     const prev = prevStatusRef.current
     prevStatusRef.current = view.status
-    if (shouldPlayFullTimeWhistle(prev, view.status)) {
+    // First paint after mount/refresh must never whistle (paused, finished, or expired).
+    if (prev === null) return
+    if (
+      shouldPlayFullTimeWhistle(
+        prev,
+        view.status,
+        view.remainingSeconds,
+        armedRef.current,
+      )
+    ) {
       void playWhistle()
     }
-  }, [view.status])
+  }, [view.status, view.remainingSeconds])
 
   return view
 }

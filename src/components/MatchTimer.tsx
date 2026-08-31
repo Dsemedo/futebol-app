@@ -199,7 +199,6 @@ export const MatchTimer = memo(function MatchTimer({
                 type="button"
                 className="btn btn-ghost"
                 onClick={() => {
-                  void unlockAudio()
                   onPause()
                 }}
               >
@@ -210,6 +209,7 @@ export const MatchTimer = memo(function MatchTimer({
                 type="button"
                 className="btn btn-primary"
                 onClick={() => {
+                  // Silent unlock only — never fetch/play the whistle MP3 here.
                   void unlockAudio()
                   onResume()
                 }}
