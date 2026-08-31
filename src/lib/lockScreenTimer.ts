@@ -1,4 +1,4 @@
-import { isAppleMobile, shouldPublishLockScreenMediaMetadata } from './platform'
+import { isAppleMobile, shouldPublishLockScreenMediaMetadata, shouldUseLockScreenKeepAlive } from './platform'
 import { unlockAudio } from './whistle'
 
 const KEEP_ALIVE_FALLBACK_SRC = '/sounds/silence-long.m4a'
@@ -315,6 +315,11 @@ function applyMetadata(input: LockScreenTimerInput): void {
  */
 export async function syncLockScreenTimer(input: LockScreenTimerInput): Promise<void> {
   if (typeof window === 'undefined') return
+
+  if (!shouldUseLockScreenKeepAlive(isAppleMobile())) {
+    stopLockScreenTimer()
+    return
+  }
 
   lastInput = input
   controls.canControl = Boolean(input.canControl)
