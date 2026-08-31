@@ -1,8 +1,6 @@
 /* Meu Racha — minimal service worker for installability. */
-const CACHE = 'meu-racha-shell-v7'
+const CACHE = 'meu-racha-shell-v8'
 const SHELL = [
-  '/',
-  '/index.html',
   '/manifest.webmanifest',
   '/favicon.svg',
   '/icons/icon-192.png',
@@ -33,27 +31,16 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return
   if (url.pathname.startsWith('/api/')) return
 
-  const networkFirst =
+  const skipCache =
     req.mode === 'navigate' ||
     url.pathname === '/' ||
     url.pathname === '/index.html' ||
     url.pathname === '/sw.js' ||
     url.pathname.startsWith('/assets/')
 
-  if (networkFirst) {
+  if (skipCache) {
     event.respondWith(
-      fetch(req)
-        .then((res) => {
-          if (res.ok) {
-            const copy = res.clone()
-            void caches.open(CACHE).then((cache) => {
-              const key = req.mode === 'navigate' ? '/' : req
-              void cache.put(key, copy)
-            })
-          }
-          return res
-        })
-        .catch(() => caches.match(req.mode === 'navigate' ? '/' : req) || caches.match('/index.html')),
+      fetch(req).catch(() => caches.match(req).then((cached) => cached || caches.match('/manifest.webmanifest'))),
     )
     return
   }
