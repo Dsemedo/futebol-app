@@ -7,6 +7,7 @@ import {
 } from '../lib/racha'
 import { useMatchTimer, type TimerStatus } from '../hooks/useMatchTimer'
 import { unlockAudio } from '../lib/whistle'
+import { isAppleMobile } from '../lib/platform'
 import {
   getLockScreenLiveState,
   reactivateLockScreenTimer,
@@ -52,16 +53,23 @@ export const MatchTimer = memo(function MatchTimer({
     clock,
     enabled: playing,
   })
+  const onIphone = isAppleMobile()
   const [lockLive, setLockLive] = useState(getLockScreenLiveState)
 
   useEffect(() => {
     onStatusChange?.(timer.status)
   }, [timer.status, onStatusChange])
 
-  useEffect(() => subscribeLockScreenLiveState(setLockLive), [])
-
-  // Lock screen / Control Center: show countdown while the match clock is live.
   useEffect(() => {
+    if (onIphone) return undefined
+    return subscribeLockScreenLiveState(setLockLive)
+  }, [onIphone])
+
+  useEffect(() => {
+    if (onIphone) {
+      stopLockScreenTimer()
+      return undefined
+    }
     void syncLockScreenTimer({
       status: playing ? timer.status : 'idle',
       remainingSeconds: timer.remainingSeconds,
@@ -82,29 +90,30 @@ export const MatchTimer = memo(function MatchTimer({
     readOnly,
     onPause,
     onResume,
+    onIphone,
   ])
 
   useEffect(() => {
+    if (onIphone) return undefined
     return () => {
       stopLockScreenTimer()
     }
-  }, [])
+  }, [onIphone])
 
-  // Viewers (and cold resumes) need one tap so the OS allows the silent keep-alive.
   useEffect(() => {
-    if (!playing || timer.status !== 'running') return
+    if (onIphone || !playing || timer.status !== 'running') return
     const arm = () => {
       void reactivateLockScreenTimer()
     }
     window.addEventListener('pointerdown', arm, { once: true })
     return () => window.removeEventListener('pointerdown', arm)
-  }, [playing, timer.status])
+  }, [onIphone, playing, timer.status])
 
   const urgent = timer.remainingSeconds <= 30
   const finished = timer.status === 'finished'
   const atFullTime = timer.remainingSeconds === durationMinutes * 60
   const showLockBanner =
-    playing && timer.status === 'running' && lockLive.needsGesture
+    !onIphone && playing && timer.status === 'running' && lockLive.needsGesture
 
   async function handleReactivateLock() {
     await unlockAudio()
@@ -123,7 +132,7 @@ export const MatchTimer = memo(function MatchTimer({
                 ? atFullTime
                   ? 'Próxima partida pronta — aperte Começar pra soltar o cronômetro'
                   : 'Pausado — escolha fila/sair do racha, depois Entrar (só este jogo ou sai do time)'
-                : lockLive.active
+                : !onIphone && lockLive.active
                   ? 'Partida em andamento — tempo na tela de bloqueio'
                   : 'Partida em andamento'
             : readOnly
@@ -235,7 +244,7 @@ export const MatchTimer = memo(function MatchTimer({
             </button>
           </>
         ) : readOnly ? (
-          <p className="hint">Só o organizador controla o cronômetro. Toque na tela pra ver o tempo na bloqueio.</p>
+          <p className="hint">Só o organizador controla o cronômetro.</p>
         ) : (
           <p className="hint">
             O cronômetro começa ao tocar em “Começar racha”. No fim do tempo, o apito toca.

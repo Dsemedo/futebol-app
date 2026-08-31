@@ -1,5 +1,5 @@
 /* Meu Racha — minimal service worker for installability. */
-const CACHE = 'meu-racha-shell-v5'
+const CACHE = 'meu-racha-shell-v6'
 const SHELL = [
   '/',
   '/index.html',
