@@ -97,6 +97,7 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
   const pushedGenRef = useRef(0)
   const pushingRef = useRef(false)
   const snapshotRef = useRef(snapshot)
+  const snapshotSigRef = useRef('')
   const attachedCodeRef = useRef<string | null>(null)
   const codeRef = useRef<string | null>(null)
   const channelRef = useRef<RealtimeChannel | null>(null)
@@ -165,6 +166,7 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
       attachedCodeRef.current = upper
       localGenRef.current = 0
       pushedGenRef.current = 0
+      snapshotSigRef.current = ''
       setCode(upper)
       if (input.title) setTitle(input.title)
       if (typeof input.rev === 'number') {
@@ -195,6 +197,7 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
     attachedCodeRef.current = null
     localGenRef.current = 0
     pushedGenRef.current = 0
+    snapshotSigRef.current = ''
     setCode(null)
     setOwnerId(null)
     setIsOwner(false)
@@ -329,8 +332,13 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
   }, [loggedIn, code])
 
   // Track organizer edits so stale websocket/push replies can't undo empate/results.
+  // Compare serialized content: a new object identity (peer presence, status)
+  // must not look like a match result.
   useEffect(() => {
     if (!code || !canEdit) return
+    const sig = JSON.stringify(snapshot)
+    if (sig === snapshotSigRef.current) return
+    snapshotSigRef.current = sig
     if (ignoreLocalBumpRef.current) {
       ignoreLocalBumpRef.current = false
       pushedGenRef.current = localGenRef.current

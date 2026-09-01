@@ -23,6 +23,7 @@ type Props = {
   peers: number
   shareUrl: string | null
   status: string
+  error?: string | null
   onBack: () => void
 }
 
@@ -35,6 +36,7 @@ export function RachaScreen({
   peers,
   shareUrl,
   status,
+  error,
   onBack,
 }: Props) {
   const [copied, setCopied] = useState(false)
@@ -148,7 +150,11 @@ export function RachaScreen({
         )}
       </header>
 
-      {racha.lastMessage ? (
+      {error ? (
+        <div className="toast toast-error" role="alert">
+          {error}
+        </div>
+      ) : racha.lastMessage ? (
         <div className="toast" role="status">
           {racha.lastMessage}
         </div>

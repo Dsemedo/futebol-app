@@ -240,9 +240,30 @@ const teamA = queueTeam('a', 'Time A', ['a1', 'a2', 'a3', 'a4', 'a5', 'a6'])
 const teamB = queueTeam('b', 'Time B', ['b1', 'b2', 'b3', 'b4', 'b5', 'b6'])
 const drawFull = resolveDrawTeams([teamC, teamD], teamA, teamB, 6)
 assert.equal(drawFull.ok, true)
+if (drawFull.ok) {
+  assert.equal(drawFull.sideA.playerIds.length, 6)
+  assert.equal(drawFull.sideB.playerIds.length, 6)
+}
 
 const drawOnlyIncomplete = resolveDrawTeams([teamD], teamA, teamB, 6)
 assert.equal(drawOnlyIncomplete.ok, true)
+
+const sevenA = queueTeam('a7', 'Time A', ['a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7'])
+const sevenB = queueTeam('b7', 'Time B', ['b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7'])
+const drawSevenEmptyQueue = resolveDrawTeams([], sevenA, sevenB, 7)
+assert.equal(drawSevenEmptyQueue.ok, true, '7×7 with nobody waiting still forms the next match')
+
+const tooFew = resolveDrawTeams(
+  [],
+  queueTeam('short-a', 'A', ['a1', 'a2', 'a3']),
+  queueTeam('short-b', 'B', ['b1', 'b2']),
+  5,
+)
+assert.equal(tooFew.ok, false, 'cannot put two incomplete sides back on the field')
+if (!tooFew.ok) {
+  const ids = tooFew.queue.flatMap((team) => team.playerIds)
+  assert.deepEqual(ids.sort(), ['a1', 'a2', 'a3', 'b1', 'b2'].sort())
+}
 
 // Exit to queue keeps player; leave removes from the day list.
 const subPlayers = [
