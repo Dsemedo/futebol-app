@@ -1,4 +1,4 @@
-referee-full-time.mp3 / referee-full-time.wav
+referee-full-time.mp3
 
 Source sample:
 "11628 end of match referee whistle.wav" by Robinhood76
@@ -7,8 +7,8 @@ https://freesound.org/people/Robinhood76/sounds/692545/
 License: Creative Commons Attribution-NonCommercial 4.0
 https://creativecommons.org/licenses/by-nc/4.0/
 
-Edited into three short end-of-match whistle blasts for the Pelada app.
+Edited into three short end-of-match whistle blasts.
 
-silence-long.m4a / silence-1m.m4a … silence-30m.m4a
-Generated digital silence (no source recording). Same-origin keep-alive so
-iOS Now Playing stays tied to Meu Racha instead of another home-screen PWA.
+silence-long.m4a
+Generated digital silence (no source recording). Used on Android to keep
+the match clock visible in the system media session / lock screen.

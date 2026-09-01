@@ -44,7 +44,7 @@ Na primeira request o server cria tabelas, RLS e adiciona `rachas` à publicatio
    - `VITE_SUPABASE_URL`
    - `VITE_SUPABASE_ANON_KEY`
 3. Deploy. O `vercel.json` já aponta o build Vite (`dist`) e as rotas `/api`.
-4. Abra **https://meu-racha-seven.vercel.app** e teste login + racha compartilhado.
+4. Abra **https://meu-racha-dsemedos-projects.vercel.app** e teste login + racha compartilhado.
 
 As variáveis `VITE_*` entram no **build** — se mudar depois, faça Redeploy.
 

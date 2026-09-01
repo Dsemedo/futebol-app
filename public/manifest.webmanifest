@@ -1,9 +1,9 @@
 {
-  "id": "/meu-racha-v8",
+  "id": "/meu-racha-v9",
   "name": "Meu Racha",
   "short_name": "Meu Racha",
   "description": "Organize seu racha: participantes, times, sorteio e fila automática.",
-  "start_url": "/?source=pwa&v=8",
+  "start_url": "/?source=pwa&v=9",
   "scope": "/",
   "display": "standalone",
   "handle_links": "preferred",
