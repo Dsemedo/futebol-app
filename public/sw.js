@@ -1,11 +1,10 @@
 /* Meu Racha — minimal service worker for installability. */
-const CACHE = 'meu-racha-shell-v8'
+const CACHE = 'meu-racha-shell-v9'
 const SHELL = [
   '/manifest.webmanifest',
   '/favicon.svg',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
-  '/sounds/silence-7m.m4a',
   '/sounds/silence-long.m4a',
 ]
 

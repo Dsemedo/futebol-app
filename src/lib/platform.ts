@@ -17,17 +17,9 @@ export function isAppleMobile(
 
 /**
  * iPhone has no Live Activities API for PWAs. Fake Now Playing audio looks
- * like a song, flickers, and opens the wrong home-screen app. Keep the
- * lock-screen clock on Android only.
+ * like a song and opens the wrong home-screen app. Lock-screen clock is
+ * Android only.
  */
 export function shouldUseLockScreenKeepAlive(appleMobile: boolean): boolean {
-  return !appleMobile
-}
-
-/**
- * iOS Now Playing stays bound to this home-screen icon only if we skip
- * MediaMetadata. Unused while keep-alive is off on iPhone.
- */
-export function shouldPublishLockScreenMediaMetadata(appleMobile: boolean): boolean {
   return !appleMobile
 }

@@ -1,9 +1,7 @@
-import { isAppleMobile, shouldPublishLockScreenMediaMetadata, shouldUseLockScreenKeepAlive } from './platform'
+import { isAppleMobile, shouldUseLockScreenKeepAlive } from './platform'
 import { unlockAudio } from './whistle'
 
-const KEEP_ALIVE_FALLBACK_SRC = '/sounds/silence-long.m4a'
-const MIN_KEEP_ALIVE_MINUTES = 1
-const MAX_KEEP_ALIVE_MINUTES = 30
+const KEEP_ALIVE_SRC = '/sounds/silence-long.m4a'
 export const LOCK_SCREEN_APP_TITLE = 'Meu Racha'
 
 export type LockScreenStatus = 'idle' | 'running' | 'paused' | 'finished'
@@ -30,7 +28,6 @@ export type LockScreenLiveState = {
 type Listener = (state: LockScreenLiveState) => void
 
 let keepAliveAudio: HTMLAudioElement | null = null
-let keepAliveSrc = ''
 let handlersBound = false
 let visibilityBound = false
 let lastMetaKey = ''
@@ -56,29 +53,6 @@ export function matchElapsedSeconds(
   return Math.min(duration, Math.max(0, duration - Math.max(0, remainingSeconds)))
 }
 
-/** Same-origin file so iOS Now Playing stays tied to this site, not a blob / other PWA. */
-/** Seek only on a real jump (pause/resume, +1 min). Never every tick — that blinks iOS Now Playing. */
-export function keepAliveSeekTarget(
-  currentTime: number,
-  elapsed: number,
-  playing: boolean,
-): number | null {
-  if (playing) {
-    return currentTime - elapsed > 5 ? Math.max(0, elapsed) : null
-  }
-  if (currentTime < 0.2 && elapsed >= 1) return elapsed
-  if (Math.abs(currentTime - elapsed) > 5) return Math.max(0, elapsed)
-  return null
-}
-
-export function keepAliveSrcForDuration(durationSeconds: number): string {
-  const minutes = Math.max(
-    MIN_KEEP_ALIVE_MINUTES,
-    Math.min(MAX_KEEP_ALIVE_MINUTES, Math.round(durationSeconds / 60) || MIN_KEEP_ALIVE_MINUTES),
-  )
-  return `/sounds/silence-${minutes}m.m4a`
-}
-
 function artwork(): MediaImage[] {
   if (cachedArtwork) return cachedArtwork
   if (typeof window === 'undefined') return []
@@ -90,15 +64,13 @@ function artwork(): MediaImage[] {
   return cachedArtwork
 }
 
-function configureAudio(audio: HTMLAudioElement, loop: boolean): void {
+function configureAudio(audio: HTMLAudioElement): void {
   audio.preload = 'auto'
   audio.volume = 0.01
-  audio.loop = loop
+  audio.loop = true
   audio.title = LOCK_SCREEN_APP_TITLE
   audio.setAttribute('title', LOCK_SCREEN_APP_TITLE)
   audio.setAttribute('playsinline', 'true')
-  audio.setAttribute('webkit-playsinline', 'true')
-  audio.setAttribute('x-webkit-airplay', 'deny')
   if ('disableRemotePlayback' in audio) {
     audio.disableRemotePlayback = true
   }
@@ -115,23 +87,15 @@ function releaseKeepAlive(): void {
     }
     keepAliveAudio = null
   }
-  keepAliveSrc = ''
 }
 
-function getKeepAliveAudio(durationSeconds: number): HTMLAudioElement | null {
+function getKeepAliveAudio(): HTMLAudioElement | null {
   if (typeof window === 'undefined') return null
+  if (keepAliveAudio) return keepAliveAudio
 
-  const src = isAppleMobile()
-    ? keepAliveSrcForDuration(durationSeconds)
-    : KEEP_ALIVE_FALLBACK_SRC
-  if (keepAliveAudio && keepAliveSrc === src) return keepAliveAudio
-
-  releaseKeepAlive()
-
-  const audio = new Audio(src)
-  configureAudio(audio, !isAppleMobile())
+  const audio = new Audio(KEEP_ALIVE_SRC)
+  configureAudio(audio)
   keepAliveAudio = audio
-  keepAliveSrc = src
   return audio
 }
 
@@ -155,19 +119,10 @@ export function subscribeLockScreenLiveState(listener: Listener): () => void {
   }
 }
 
-async function startKeepAlive(input: LockScreenTimerInput): Promise<boolean> {
-  const audio = getKeepAliveAudio(input.durationSeconds)
+async function startKeepAlive(): Promise<boolean> {
+  const audio = getKeepAliveAudio()
   if (!audio) return false
-
-  const elapsed = matchElapsedSeconds(input.durationSeconds, input.remainingSeconds)
-  const exact = isAppleMobile()
-
   try {
-    if (exact) {
-      const seek = keepAliveSeekTarget(audio.currentTime, elapsed, !audio.paused)
-      if (seek !== null) audio.currentTime = seek
-    }
-
     if (audio.paused) await audio.play()
     return !audio.paused
   } catch {
@@ -199,7 +154,6 @@ function isKeepAlivePlaying(): boolean {
 }
 
 function clearMediaSession(): void {
-  if (isAppleMobile()) return
   if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return
   try {
     navigator.mediaSession.metadata = null
@@ -213,7 +167,6 @@ function clearMediaSession(): void {
 }
 
 function restoreDocumentTitle(): void {
-  if (isAppleMobile()) return
   if (savedDocumentTitle !== null) {
     document.title = savedDocumentTitle
     savedDocumentTitle = null
@@ -244,7 +197,6 @@ function ensureVisibilityResume(): void {
   const resume = () => {
     if (document.visibilityState !== 'visible') return
     if (!lastInput || lastInput.status !== 'running') return
-    // Don't play the whistle unlock clip while keep-alive owns Now Playing.
     if (!isKeepAlivePlaying()) void unlockAudio()
     void syncLockScreenTimer(lastInput)
   }
@@ -255,10 +207,6 @@ function ensureVisibilityResume(): void {
 }
 
 function applyMetadata(input: LockScreenTimerInput): void {
-  // iPhone: do not touch title or Media Session. Any rewrite makes iOS drop
-  // this PWA and open another home-screen web app (Arena Ops).
-  if (!shouldPublishLockScreenMediaMetadata(isAppleMobile())) return
-
   if (typeof document !== 'undefined') {
     if (savedDocumentTitle === null) savedDocumentTitle = document.title
     if (document.title !== LOCK_SCREEN_APP_TITLE) {
@@ -310,8 +258,9 @@ function applyMetadata(input: LockScreenTimerInput): void {
 }
 
 /**
- * Keeps a Media Session alive so Android/iOS can show the match clock on the
- * lock screen / Control Center while the countdown is running.
+ * Android lock-screen clock via looping silence + Media Session.
+ * iPhone is skipped: a PWA cannot do Live Activities, and fake audio
+ * looked like a song and opened the wrong home-screen app.
  */
 export async function syncLockScreenTimer(input: LockScreenTimerInput): Promise<void> {
   if (typeof window === 'undefined') return
@@ -349,7 +298,7 @@ export async function syncLockScreenTimer(input: LockScreenTimerInput): Promise<
   }
 
   if (input.status === 'running') {
-    const ok = await startKeepAlive(input)
+    const ok = await startKeepAlive()
     applyMetadata(input)
     setLiveState({
       active: ok || isKeepAlivePlaying(),
