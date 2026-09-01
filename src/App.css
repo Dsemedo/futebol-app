@@ -367,6 +367,10 @@
   animation: slide-in 0.35s ease both;
 }
 
+.toast-error {
+  border-left-color: #e87860;
+}
+
 .layout {
   display: grid;
   gap: 1.25rem;

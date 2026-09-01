@@ -56,6 +56,7 @@ export default function App() {
           peers={sync.peers}
           shareUrl={sync.shareUrl}
           status={sync.status}
+          error={sync.error}
           onBack={handleBackFromRacha}
         />
       ) : user ? (

@@ -1,4 +1,4 @@
-import { useReducer, useCallback, useEffect } from 'react'
+import { useReducer, useCallback, useEffect, useMemo } from 'react'
 import type {
   FieldEnterMode,
   FieldExitDestination,
@@ -221,13 +221,18 @@ function applyDoubleRotate(
   )
 
   if (!result.ok) {
+    const queue = result.queue.map((team) => withCaptainName(team, state.players))
     return {
       ...state,
-      queue: result.queue.map((team) => withCaptainName(team, state.players)),
-      teams: syncTeams(state.match, result.queue, state.teams, state.players),
-      clock: pausedClock(state.matchDurationMinutes * 60),
+      match: null,
+      phase: 'setup',
+      queue,
+      teams: queue,
+      clock: null,
       history: pushHistory(state, resolution.history, null),
       lastMessage: resolution.emptyMessage,
+      openFieldSide: null,
+      loans: [],
     }
   }
 
@@ -649,7 +654,7 @@ function reducer(state: State, action: Action): State {
         openFieldSide: null,
         loans: [],
         lastMessage:
-          'Jogo rolando! No empate, você escolhe qual time fica como próximo na fila.',
+          'Jogo rolando! No empate os dois saem e você escolhe quem é o próximo na fila.',
       }
     }
 
@@ -925,19 +930,34 @@ export function useRacha() {
     dispatch({ type: 'HYDRATE', payload })
   }, [])
 
-  const snapshot = {
-    players: state.players,
-    playersPerTeam: state.playersPerTeam,
-    matchDurationMinutes: state.matchDurationMinutes,
-    teams: state.teams,
-    match: state.match,
-    queue: state.queue,
-    phase: state.phase,
-    history: state.history,
-    entrySeq: state.entrySeq,
-    loans: state.loans,
-    clock: state.clock,
-  }
+  const snapshot = useMemo(
+    () => ({
+      players: state.players,
+      playersPerTeam: state.playersPerTeam,
+      matchDurationMinutes: state.matchDurationMinutes,
+      teams: state.teams,
+      match: state.match,
+      queue: state.queue,
+      phase: state.phase,
+      history: state.history,
+      entrySeq: state.entrySeq,
+      loans: state.loans,
+      clock: state.clock,
+    }),
+    [
+      state.players,
+      state.playersPerTeam,
+      state.matchDurationMinutes,
+      state.teams,
+      state.match,
+      state.queue,
+      state.phase,
+      state.history,
+      state.entrySeq,
+      state.loans,
+      state.clock,
+    ],
+  )
 
   return {
     ...state,
