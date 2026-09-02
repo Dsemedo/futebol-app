@@ -131,7 +131,8 @@ if (noBlock.ok) {
   assert.ok(noBlock.queue.some((team) => team.playerIds.length < 6))
 }
 
-// Same rule after a normal win fills outside players from the next team.
+// Same rule after a normal win: leftovers do not sit as "próximo" in front
+// of a complete team that was already waiting.
 const winPull = takeNextChallenger(
   [
     queueTeam('out', 'Fora', ['o1', 'o2']),
@@ -143,14 +144,31 @@ const winPull = takeNextChallenger(
   4,
   'end',
 )
+assert.equal(winPull.next?.id, 'ph')
 assert.equal(winPull.next?.playerIds.length, 6)
 assert.equal(winPull.queue[0]?.id, 'x')
 assert.equal(winPull.queue[0]?.playerIds.length, 6)
-assert.ok(winPull.queue.some((team) => team.playerIds.length === 2))
-assert.equal(winPull.queue[winPull.queue.length - 1]?.id, 'dep')
+assert.equal(winPull.queue[winPull.queue.length - 1]?.playerIds.length, 2)
 
-// Departing loser stays behind leftovers AND behind incomplete people who
-// were already waiting — never jumps to "próximo" just because the side is full.
+// Time Menezes (4) was last outside; Time Gabriel (6) was already waiting.
+// After a win the complete side goes up / sits at the door — not the scrap 4.
+const doorBug = takeNextChallenger(
+  [
+    queueTeam('menezes', 'Time Menezes', ['m1', 'm2', 'm3', 'm4']),
+    queueTeam('gabriel', 'Time Gabriel Henrique', ['g1', 'g2', 'g3', 'g4', 'g5', 'g6']),
+  ],
+  queueTeam('loser', 'Time Loser', ['l1', 'l2', 'l3', 'l4', 'l5', 'l6']),
+  6,
+  3,
+  'end',
+)
+assert.equal(doorBug.next?.id, 'gabriel')
+assert.deepEqual(doorBug.next?.playerIds, ['g1', 'g2', 'g3', 'g4', 'g5', 'g6'])
+assert.equal(doorBug.queue[0]?.playerIds.length, 6)
+assert.equal(doorBug.queue[doorBug.queue.length - 1]?.id, 'menezes')
+assert.equal(doorBug.queue[doorBug.queue.length - 1]?.playerIds.length, 4)
+
+// Complete challenger goes up; leftover incomplete waits behind complete sides.
 const afterWin = takeNextChallenger(
   [
     queueTeam('out', 'Fora', ['o1', 'o2']),
@@ -161,11 +179,10 @@ const afterWin = takeNextChallenger(
   3,
   'end',
 )
-assert.equal(afterWin.next?.playerIds.length, 6)
-assert.equal(afterWin.queue[afterWin.queue.length - 1]?.id, 'loser')
-assert.ok(afterWin.queue[0]?.playerIds.length < 6)
+assert.equal(afterWin.next?.id, 'ph')
+assert.equal(afterWin.queue[0]?.id, 'loser')
+assert.equal(afterWin.queue[afterWin.queue.length - 1]?.playerIds.length, 2)
 
-// Complete challenger goes up; incomplete waiters stay ahead of the loser.
 const fairWin = takeNextChallenger(
   [
     queueTeam('c', 'Time C', ['c1', 'c2', 'c3', 'c4', 'c5', 'c6']),
@@ -177,8 +194,8 @@ const fairWin = takeNextChallenger(
   'end',
 )
 assert.equal(fairWin.next?.id, 'c')
-assert.equal(fairWin.queue[0]?.id, 'late')
-assert.equal(fairWin.queue[1]?.id, 'loser2')
+assert.equal(fairWin.queue[0]?.id, 'loser2')
+assert.equal(fairWin.queue[1]?.id, 'late')
 
 // Empate: a complete team already waiting behind outside leftovers must stay
 // ahead of the sides that just left the field.
