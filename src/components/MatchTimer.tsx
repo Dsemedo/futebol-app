@@ -34,6 +34,8 @@ type Props = {
   onStatusChange?: (status: TimerStatus) => void
 }
 
+const CLOCK_ADJUST_SECONDS = 30
+
 export const MatchTimer = memo(function MatchTimer({
   durationMinutes,
   clock,
@@ -230,17 +232,17 @@ export const MatchTimer = memo(function MatchTimer({
             <button
               type="button"
               className="btn btn-ghost"
-              onClick={() => onAdjust(60)}
+              onClick={() => onAdjust(CLOCK_ADJUST_SECONDS)}
             >
-              +1 min
+              +30 s
             </button>
             <button
               type="button"
               className="btn btn-ghost"
-              onClick={() => onAdjust(-60)}
+              onClick={() => onAdjust(-CLOCK_ADJUST_SECONDS)}
               disabled={timer.remainingSeconds <= 0}
             >
-              −1 min
+              −30 s
             </button>
           </>
         ) : readOnly ? (
