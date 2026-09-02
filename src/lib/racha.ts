@@ -404,20 +404,24 @@ export function pullChallenger(
   }
 
   const firstCompleteIdx = queue.findIndex((team) => isCompleteTeam(team, playersPerTeam))
-  const outsideEnd = firstCompleteIdx === -1 ? queue.length : firstCompleteIdx
-  const outsideTeams = queue.slice(0, outsideEnd)
-  const afterOutside = queue.slice(outsideEnd)
-  const outsidePlayers = outsideTeams.flatMap((team) => team.playerIds)
 
+  // A full team is already waiting behind leftovers. Send that team up —
+  // do not steal its players to pad the incomplete group at the door.
+  if (firstCompleteIdx >= 0) {
+    const next = withCaptainName(queue[firstCompleteIdx], players)
+    const rest = [...queue.slice(0, firstCompleteIdx), ...queue.slice(firstCompleteIdx + 1)]
+    return {
+      next,
+      queue: prioritizeCompleteTeams(rest, playersPerTeam),
+      usedFiller: false,
+    }
+  }
+
+  const outsidePlayers = queue.flatMap((team) => team.playerIds)
   let pool = [...outsidePlayers]
   let usedFiller = false
-  let remainingAfter = afterOutside
 
-  if (afterOutside.length > 0) {
-    const [nextTeam, ...rest] = afterOutside
-    pool = [...pool, ...nextTeam.playerIds]
-    remainingAfter = rest
-  } else if (filler) {
+  if (filler) {
     pool = [...pool, ...filler.playerIds]
     usedFiller = true
   }
@@ -433,10 +437,7 @@ export function pullChallenger(
 
   return {
     next,
-    queue: prioritizeCompleteTeams(
-      [...leftoverTeams, ...remainingAfter],
-      playersPerTeam,
-    ),
+    queue: leftoverTeams,
     usedFiller,
   }
 }
@@ -444,12 +445,13 @@ export function pullChallenger(
 /**
  * Pick who comes onto the field next.
  * - Complete team at the front of the queue → that team goes up.
- * - Otherwise: outside (incomplete) players + the next team in line
- *   (or the departing team if nobody else is waiting) form the challenger.
+ * - Complete team waiting behind leftovers → that team goes up; scraps stay
+ *   together and wait (they must not sit as "próximo" / "na porta").
+ * - Only leftovers outside: pack them and fill from the departing side.
  * - If departing goes to the front and outside is incomplete, outside players
  *   stay first and fill from the departing team in list order.
- * - On normal rotation (`end`), the departing side is always appended after
- *   whoever was already waiting — including incomplete outside groups.
+ * - After a normal win the queue shows complete teams first so "na porta"
+ *   is always a side that can actually play.
  */
 export function takeNextChallenger(
   queue: Team[],
@@ -482,21 +484,21 @@ export function takeNextChallenger(
   if (!pulled.next) {
     return {
       next: null,
-      queue: placeDeparting([...queue], namedDeparting, 'end'),
+      queue: prioritizeCompleteTeams(
+        placeDeparting([...queue], namedDeparting, 'end'),
+        playersPerTeam,
+      ),
       usedDeparting: false,
     }
   }
 
-  // Filler path already consumed departing players into the challenger.
-  // Otherwise append departing last — never re-prioritize afterward, or a
-  // full departing side jumps ahead of incomplete people already waiting.
   const nextQueue = pulled.usedFiller
     ? pulled.queue
     : placeDeparting(pulled.queue, namedDeparting, 'end')
 
   return {
     next: pulled.next,
-    queue: nextQueue,
+    queue: prioritizeCompleteTeams(nextQueue, playersPerTeam),
     usedDeparting: pulled.usedFiller,
   }
 }
