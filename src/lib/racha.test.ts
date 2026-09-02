@@ -79,8 +79,8 @@ assert.equal(
 const departing = queueTeam('dep', 'Time A', ['a1', 'a2', 'a3', 'a4', 'a5'])
 const completeQueue = [queueTeam('c1', 'Time C', ['c1', 'c2', 'c3', 'c4', 'c5'])]
 const frontPromoted = takeNextChallenger(completeQueue, departing, 5, 3, 'front')
-assert.equal(frontPromoted.next?.id, 'dep')
-assert.equal(frontPromoted.queue[0]?.id, 'c1')
+assert.deepEqual(frontPromoted.next?.playerIds, departing.playerIds)
+assert.deepEqual(frontPromoted.queue[0]?.playerIds, completeQueue[0].playerIds)
 
 const veteran = enterField(queueTeam('v', 'Veterano', ['1', '2', '3', '4', '5']), 1)
 veteran.consecutiveWins = 1
@@ -131,8 +131,28 @@ if (noBlock.ok) {
   assert.ok(noBlock.queue.some((team) => team.playerIds.length < 6))
 }
 
-// Same rule after a normal win: leftovers do not sit as "próximo" in front
-// of a complete team that was already waiting.
+// After a win, fill the short group at the door from the team behind it.
+// Time Menezes (4) + 2 from Time Gabriel Henrique (6) go up; próximo is complete.
+const doorBug = takeNextChallenger(
+  [
+    queueTeam('menezes', 'Time Menezes', ['m1', 'm2', 'm3', 'm4']),
+    queueTeam('gabriel', 'Time Gabriel Henrique', ['g1', 'g2', 'g3', 'g4', 'g5', 'g6']),
+  ],
+  queueTeam('loser', 'Time Loser', ['l1', 'l2', 'l3', 'l4', 'l5', 'l6']),
+  6,
+  3,
+  'end',
+)
+assert.deepEqual(doorBug.next?.playerIds, ['m1', 'm2', 'm3', 'm4', 'g1', 'g2'])
+assert.equal(doorBug.next?.playerIds.length, 6)
+assert.equal(doorBug.queue[0]?.playerIds.length, 6, 'próximo must be a complete team')
+assert.equal(doorBug.queue[doorBug.queue.length - 1]?.playerIds.length, 4)
+assert.ok(doorBug.queue.every((team, i, all) => (
+  i === all.length - 1 || team.playerIds.length === 6
+)))
+
+// Leftovers at the front absorb the next waiting team so the side that goes
+// up is complete; remaining queue is packed the same way.
 const winPull = takeNextChallenger(
   [
     queueTeam('out', 'Fora', ['o1', 'o2']),
@@ -144,31 +164,10 @@ const winPull = takeNextChallenger(
   4,
   'end',
 )
-assert.equal(winPull.next?.id, 'ph')
-assert.equal(winPull.next?.playerIds.length, 6)
-assert.equal(winPull.queue[0]?.id, 'x')
+assert.deepEqual(winPull.next?.playerIds, ['o1', 'o2', 'ph1', 'ph2', 'ph3', 'ph4'])
 assert.equal(winPull.queue[0]?.playerIds.length, 6)
 assert.equal(winPull.queue[winPull.queue.length - 1]?.playerIds.length, 2)
 
-// Time Menezes (4) was last outside; Time Gabriel (6) was already waiting.
-// After a win the complete side goes up / sits at the door — not the scrap 4.
-const doorBug = takeNextChallenger(
-  [
-    queueTeam('menezes', 'Time Menezes', ['m1', 'm2', 'm3', 'm4']),
-    queueTeam('gabriel', 'Time Gabriel Henrique', ['g1', 'g2', 'g3', 'g4', 'g5', 'g6']),
-  ],
-  queueTeam('loser', 'Time Loser', ['l1', 'l2', 'l3', 'l4', 'l5', 'l6']),
-  6,
-  3,
-  'end',
-)
-assert.equal(doorBug.next?.id, 'gabriel')
-assert.deepEqual(doorBug.next?.playerIds, ['g1', 'g2', 'g3', 'g4', 'g5', 'g6'])
-assert.equal(doorBug.queue[0]?.playerIds.length, 6)
-assert.equal(doorBug.queue[doorBug.queue.length - 1]?.id, 'menezes')
-assert.equal(doorBug.queue[doorBug.queue.length - 1]?.playerIds.length, 4)
-
-// Complete challenger goes up; leftover incomplete waits behind complete sides.
 const afterWin = takeNextChallenger(
   [
     queueTeam('out', 'Fora', ['o1', 'o2']),
@@ -179,8 +178,8 @@ const afterWin = takeNextChallenger(
   3,
   'end',
 )
-assert.equal(afterWin.next?.id, 'ph')
-assert.equal(afterWin.queue[0]?.id, 'loser')
+assert.equal(afterWin.next?.playerIds.length, 6)
+assert.equal(afterWin.queue[0]?.playerIds.length, 6)
 assert.equal(afterWin.queue[afterWin.queue.length - 1]?.playerIds.length, 2)
 
 const fairWin = takeNextChallenger(
@@ -193,9 +192,20 @@ const fairWin = takeNextChallenger(
   3,
   'end',
 )
-assert.equal(fairWin.next?.id, 'c')
-assert.equal(fairWin.queue[0]?.id, 'loser2')
-assert.equal(fairWin.queue[1]?.id, 'late')
+assert.deepEqual(fairWin.next?.playerIds, ['c1', 'c2', 'c3', 'c4', 'c5', 'c6'])
+assert.equal(fairWin.queue[0]?.playerIds.length, 6)
+assert.equal(fairWin.queue[1]?.playerIds.length, 2)
+
+// Short próximo is allowed only when there are not enough people left.
+const notEnough = takeNextChallenger(
+  [queueTeam('scrap', 'Resto', ['r1', 'r2', 'r3'])],
+  queueTeam('tiny', 'Saiu', ['s1', 's2']),
+  6,
+  2,
+  'end',
+)
+assert.equal(notEnough.next, null)
+assert.equal(notEnough.queue[0]?.playerIds.length, 5)
 
 // Empate: a complete team already waiting behind outside leftovers must stay
 // ahead of the sides that just left the field.

@@ -182,19 +182,6 @@ export function isCompleteTeam(team: Team, playersPerTeam: number): boolean {
   return team.playerIds.length >= playersPerTeam
 }
 
-function chunkPlayers(
-  playerIds: string[],
-  playersPerTeam: number,
-  players: Player[] = [],
-): Team[] {
-  const teams: Team[] = []
-  for (let i = 0; i < playerIds.length; i += playersPerTeam) {
-    const ids = playerIds.slice(i, i + playersPerTeam)
-    teams.push(queueTeamFromPlayers(createId(), players, ids))
-  }
-  return teams
-}
-
 /**
  * Within a remaining queue (after a challenger was pulled), complete teams
  * wait ahead of incomplete scraps left by packing. Do NOT use this on a queue
@@ -212,14 +199,6 @@ export function prioritizeCompleteTeams(
     else incomplete.push(team)
   }
   return [...complete, ...incomplete]
-}
-
-function placeDeparting(
-  rest: Team[],
-  departing: Team,
-  placement: DepartingPlacement,
-): Team[] {
-  return placement === 'front' ? [departing, ...rest] : [...rest, departing]
 }
 
 /**
@@ -383,6 +362,52 @@ export function resolveDrawTeams(
   }
 }
 
+/** Rebuild queue cards so every team except a possible last scrap is complete. */
+export function packQueueTeams(
+  queue: Team[],
+  playersPerTeam: number,
+  players: Player[] = [],
+): Team[] {
+  return rebuildQueueFromPlayerIds(flattenQueuePlayerIds(queue), playersPerTeam, players)
+}
+
+function takePackedChallenger(
+  waitingIds: string[],
+  extraIds: string[],
+  playersPerTeam: number,
+  players: Player[],
+): { next: Team | null; queue: Team[]; usedExtra: boolean } {
+  if (waitingIds.length >= playersPerTeam) {
+    const next = queueTeamFromPlayers(
+      createId(),
+      players,
+      waitingIds.slice(0, playersPerTeam),
+    )
+    const rest = [...waitingIds.slice(playersPerTeam), ...extraIds]
+    return {
+      next,
+      queue: rebuildQueueFromPlayerIds(rest, playersPerTeam, players),
+      usedExtra: false,
+    }
+  }
+
+  const pool = [...waitingIds, ...extraIds]
+  if (pool.length >= playersPerTeam) {
+    const next = queueTeamFromPlayers(createId(), players, pool.slice(0, playersPerTeam))
+    return {
+      next,
+      queue: rebuildQueueFromPlayerIds(pool.slice(playersPerTeam), playersPerTeam, players),
+      usedExtra: true,
+    }
+  }
+
+  return {
+    next: null,
+    queue: rebuildQueueFromPlayerIds(pool, playersPerTeam, players),
+    usedExtra: false,
+  }
+}
+
 /** Pull the next challenger from the queue without placing a departing team. */
 export function pullChallenger(
   queue: Team[],
@@ -391,73 +416,27 @@ export function pullChallenger(
   filler?: Team,
   players: Player[] = [],
 ): { next: Team | null; queue: Team[]; usedFiller: boolean } {
-  if (queue.length === 0) {
-    if (filler && filler.playerIds.length > 0) {
-      return { next: withCaptainName(filler, players), queue: [], usedFiller: true }
-    }
-    return { next: null, queue: [], usedFiller: false }
-  }
-
-  if (isCompleteTeam(queue[0], playersPerTeam)) {
-    const [next, ...rest] = queue
-    return { next: withCaptainName(next, players), queue: rest, usedFiller: false }
-  }
-
-  const firstCompleteIdx = queue.findIndex((team) => isCompleteTeam(team, playersPerTeam))
-
-  // A full team is already waiting behind leftovers. Send that team up —
-  // do not steal its players to pad the incomplete group at the door.
-  if (firstCompleteIdx >= 0) {
-    const next = withCaptainName(queue[firstCompleteIdx], players)
-    const rest = [...queue.slice(0, firstCompleteIdx), ...queue.slice(firstCompleteIdx + 1)]
-    return {
-      next,
-      queue: prioritizeCompleteTeams(rest, playersPerTeam),
-      usedFiller: false,
-    }
-  }
-
-  const outsidePlayers = queue.flatMap((team) => team.playerIds)
-  let pool = [...outsidePlayers]
-  let usedFiller = false
-
-  if (filler) {
-    pool = [...pool, ...filler.playerIds]
-    usedFiller = true
-  }
-
-  if (pool.length === 0) {
-    return { next: null, queue: [...queue], usedFiller: false }
-  }
-
-  const nextIds = pool.slice(0, playersPerTeam)
-  const leftoverIds = pool.slice(playersPerTeam)
-  const next = queueTeamFromPlayers(createId(), players, nextIds)
-  const leftoverTeams = chunkPlayers(leftoverIds, playersPerTeam, players)
-
-  return {
-    next,
-    queue: leftoverTeams,
-    usedFiller,
-  }
+  const extra = filler ? [...filler.playerIds] : []
+  const pulled = takePackedChallenger(
+    flattenQueuePlayerIds(queue),
+    extra,
+    playersPerTeam,
+    players,
+  )
+  return { next: pulled.next, queue: pulled.queue, usedFiller: pulled.usedExtra }
 }
 
 /**
  * Pick who comes onto the field next.
- * - Complete team at the front of the queue → that team goes up.
- * - Complete team waiting behind leftovers → that team goes up; scraps stay
- *   together and wait (they must not sit as "próximo" / "na porta").
- * - Only leftovers outside: pack them and fill from the departing side.
- * - If departing goes to the front and outside is incomplete, outside players
- *   stay first and fill from the departing team in list order.
- * - After a normal win the queue shows complete teams first so "na porta"
- *   is always a side that can actually play.
+ * Incomplete groups at the front absorb players from the teams behind them
+ * until they are complete. "Próximo" is never a short side while there are
+ * still enough people waiting to fill a full team.
  */
 export function takeNextChallenger(
   queue: Team[],
   departing: Team,
   playersPerTeam: number,
-  teamCount: number,
+  _teamCount: number,
   departingPlacement: DepartingPlacement = 'end',
   players: Player[] = [],
 ): { next: Team | null; queue: Team[]; usedDeparting: boolean } {
@@ -465,41 +444,29 @@ export function takeNextChallenger(
 
   if (departingPlacement === 'front') {
     const withFront = placeTeamAtFront(queue, namedDeparting, playersPerTeam, players)
-    const pulled = pullChallenger(withFront, playersPerTeam, teamCount, undefined, players)
-    if (!pulled.next) {
-      return {
-        next: null,
-        queue: prioritizeCompleteTeams(withFront, playersPerTeam),
-        usedDeparting: true,
-      }
-    }
+    const pulled = takePackedChallenger(
+      flattenQueuePlayerIds(withFront),
+      [],
+      playersPerTeam,
+      players,
+    )
     return {
       next: pulled.next,
-      queue: prioritizeCompleteTeams(pulled.queue, playersPerTeam),
+      queue: pulled.queue,
       usedDeparting: true,
     }
   }
 
-  const pulled = pullChallenger(queue, playersPerTeam, teamCount, namedDeparting, players)
-  if (!pulled.next) {
-    return {
-      next: null,
-      queue: prioritizeCompleteTeams(
-        placeDeparting([...queue], namedDeparting, 'end'),
-        playersPerTeam,
-      ),
-      usedDeparting: false,
-    }
-  }
-
-  const nextQueue = pulled.usedFiller
-    ? pulled.queue
-    : placeDeparting(pulled.queue, namedDeparting, 'end')
-
+  const pulled = takePackedChallenger(
+    flattenQueuePlayerIds(queue),
+    namedDeparting.playerIds,
+    playersPerTeam,
+    players,
+  )
   return {
     next: pulled.next,
-    queue: prioritizeCompleteTeams(nextQueue, playersPerTeam),
-    usedDeparting: pulled.usedFiller,
+    queue: pulled.queue,
+    usedDeparting: pulled.usedExtra,
   }
 }
 
