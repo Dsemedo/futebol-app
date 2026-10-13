@@ -101,27 +101,20 @@ assert.equal(drawPick.bothLeave, true)
 const drawRes = resolveDraw(veteran, newcomer, 'A')
 assert.equal(drawRes.kind, 'double-rotate')
 
-// 3rd straight win: both leave; winner queues ahead of the loser.
+// 3rd+ straight win: winner still stays; streak only increments (no forced exit).
 const win3 = resolveWin({ ...veteran, consecutiveWins: 2, stintGames: 2 }, newcomer)
-assert.equal(win3.kind, 'double-rotate')
-if (win3.kind === 'double-rotate') {
-  assert.equal(win3.frontDeparting.id, 'v')
-  assert.equal(win3.endDeparting.id, 'n')
+assert.equal(win3.kind, 'rotate')
+if (win3.kind === 'rotate') {
+  assert.equal(win3.staying.id, 'v')
+  assert.equal(win3.staying.consecutiveWins, 3)
+  assert.equal(win3.departing.id, 'n')
+  assert.equal(win3.departingPlacement, 'end')
+}
 
-  // Incomplete outside team completes with the 3rd-win team's players first.
-  const outside3 = queueTeam('o', 'Time O', ['o1', 'o2', 'o3'])
-  const rotated = resolveDrawTeams(
-    [outside3],
-    win3.frontDeparting,
-    win3.endDeparting,
-    5,
-  )
-  assert.equal(rotated.ok, true)
-  if (rotated.ok) {
-    assert.deepEqual(rotated.sideA.playerIds, ['o1', 'o2', 'o3', '1', '2'])
-    assert.deepEqual(rotated.sideB.playerIds, ['3', '4', '5', '6', '7'])
-    assert.deepEqual(rotated.queue.flatMap((t) => t.playerIds), ['8', '9', '10'])
-  }
+const win5 = resolveWin({ ...veteran, consecutiveWins: 4, stintGames: 4 }, newcomer)
+assert.equal(win5.kind, 'rotate')
+if (win5.kind === 'rotate') {
+  assert.equal(win5.staying.consecutiveWins, 5)
 }
 
 // Incomplete leftovers from packing must not sit ahead of a complete team that

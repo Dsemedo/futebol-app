@@ -106,8 +106,8 @@ export default function App() {
 
       <footer className="footer">
         <p>
-          Vencedor fica · empate: você escolhe o próximo · 3 vitórias sai ·
-          link = só ver · co-organizador edita.
+          Vencedor fica · empate: você escolhe o próximo · link = só ver ·
+          co-organizador edita.
         </p>
       </footer>
     </div>

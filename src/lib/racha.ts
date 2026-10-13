@@ -559,26 +559,7 @@ export function resolveWin(winner: Team, loser: Team): RoundResolution {
     stintGames: loser.stintGames + 1,
   }
 
-  // 3rd straight win: BOTH leave. Winner queues ahead of the loser, so an
-  // incomplete outside team completes with the winner's players first,
-  // then the list follows its normal order.
-  if (winnerAfter.consecutiveWins >= 3) {
-    return {
-      kind: 'double-rotate',
-      frontDeparting: toQueue(winnerAfter),
-      endDeparting: toQueue(loserAfter),
-      history: {
-        winnerName: winner.name,
-        loserName: loser.name,
-        winnerPlayerIds: [...winner.playerIds],
-        loserPlayerIds: [...loser.playerIds],
-      },
-      emptyMessage: `${winner.name} fez 3 seguidas e saiu como próximo da fila, mas ainda faltam jogadores pra formar 2 times.`,
-      message: (nextA, nextB) =>
-        `${winner.name} fez a 3ª seguida e saiu — é o próximo da fila. ${loser.name} saiu atrás. Em campo: ${nextA} × ${nextB}.`,
-    }
-  }
-
+  // Winner always stays; streak is only a display counter (no forced exit).
   return {
     kind: 'rotate',
     staying: winnerAfter,

@@ -1,6 +1,6 @@
 /**
  * Scenario tests for match-night rules: win rotation, draw priority,
- * 3rd-win double leave, and queue packing ("próximo" must fill from behind).
+ * queue packing ("próximo" must fill from behind), and unlimited win streak.
  */
 import assert from 'node:assert/strict'
 import {
@@ -68,7 +68,7 @@ function assertCompleteOrLastScrap(queue: Team[], size: number, label: string) {
   })
 }
 
-/** Mirror of applyRotation for a normal / 3rd-win / draw resolution. */
+/** Mirror of applyRotation for a normal win / draw resolution. */
 function applyRound(
   match: Match,
   queue: Team[],
@@ -148,7 +148,7 @@ function applyRound(
 }
 
 // ---------------------------------------------------------------------------
-// 2) Two wins in a row, then 3rd win forces both to leave (winner priority)
+// 2) Win streak keeps climbing; winner never forced out on the 3rd+
 // ---------------------------------------------------------------------------
 {
   let sideA = fieldTeam('a', ids('a1', 'a2', 'a3', 'a4', 'a5'), 1, 0, 0)
@@ -181,21 +181,22 @@ function applyRound(
   assert.equal(sideA.consecutiveWins, 2)
   assert.deepEqual(sideB.playerIds, ids('d1', 'd2', 'd3', 'd4', 'd5'))
 
-  // Win 3: both leave; A is frontDeparting so its players feed the next sides first
-  const third = resolveWin(sideA, sideB)
-  assert.equal(third.kind, 'double-rotate')
-  if (third.kind === 'double-rotate') {
-    assert.deepEqual(third.frontDeparting.playerIds, sideA.playerIds)
-    assert.deepEqual(third.endDeparting.playerIds, sideB.playerIds)
-  }
-  round = applyRound({ sideA, sideB }, queue, third, ppt, roster)
-  assert.equal(round.kind, 'double-rotate')
+  // Win 3+: A still stays; streak becomes 3; E comes up
+  round = applyRound({ sideA, sideB }, queue, resolveWin(sideA, sideB), ppt, roster)
+  assert.equal(round.kind, 'rotate')
   assert.ok(round.match)
-  // With E waiting complete first, E should be sideA; packed A/D leftovers form sideB.
-  assert.deepEqual(round.match!.sideA.playerIds, ids('e1', 'e2', 'e3', 'e4', 'e5'))
-  assert.equal(round.match!.sideB.playerIds.length, 5)
-  assertNoDupes(round.match!, round.queue, 'win3')
-  assertCompleteOrLastScrap(round.queue, ppt, 'win3 queue')
+  assert.equal(round.match!.sideA.id, 'a')
+  assert.equal(round.match!.sideA.consecutiveWins, 3)
+  assert.deepEqual(round.match!.sideB.playerIds, ids('e1', 'e2', 'e3', 'e4', 'e5'))
+  assertNoDupes(round.match!, round.queue, 'win3-stay')
+
+  // Win 4: streak keeps going
+  sideA = round.match!.sideA
+  sideB = round.match!.sideB
+  queue = round.queue
+  round = applyRound({ sideA, sideB }, queue, resolveWin(sideA, sideB), ppt, roster)
+  assert.equal(round.kind, 'rotate')
+  assert.equal(round.match!.sideA.consecutiveWins, 4)
 }
 
 // ---------------------------------------------------------------------------

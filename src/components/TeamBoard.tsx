@@ -34,7 +34,7 @@ export function TeamBoard({
       </header>
       {showStreak && team.consecutiveWins > 0 ? (
         <p className="streak">
-          {team.consecutiveWins}/3 vitória{team.consecutiveWins === 1 ? '' : 's'}
+          {team.consecutiveWins}ª seguida
         </p>
       ) : null}
       <ul className={editablePlayers ? 'is-editable' : undefined}>

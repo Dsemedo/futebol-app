@@ -169,7 +169,6 @@ export function MatchArena({
                 onClick={() => onWinner('A')}
               >
                 {sideAName} ganhou
-                {match.sideA.consecutiveWins === 2 ? ' (3ª → sai)' : ''}
               </button>
               <button
                 type="button"
@@ -177,7 +176,6 @@ export function MatchArena({
                 onClick={() => onWinner('B')}
               >
                 {sideBName} ganhou
-                {match.sideB.consecutiveWins === 2 ? ' (3ª → sai)' : ''}
               </button>
             </div>
             <button
