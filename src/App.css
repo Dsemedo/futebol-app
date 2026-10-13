@@ -359,12 +359,22 @@
   padding: 0.8rem 0.9rem;
   border: 1px solid rgba(126, 207, 154, 0.22);
   background: rgba(3, 22, 16, 0.45);
+  overflow-wrap: normal;
+  word-break: normal;
 }
 
 .editor-list-item div {
   display: grid;
   gap: 0.15rem;
   min-width: 0;
+  flex: 1 1 auto;
+}
+
+.editor-list-item strong,
+.editor-list-item span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .editor-list-item strong {
@@ -374,8 +384,11 @@
 .editor-list-item span {
   color: var(--muted);
   font-size: 0.85rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
+}
+
+.editor-list-item .btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .live-pill {
