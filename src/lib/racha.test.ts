@@ -51,6 +51,13 @@ const sixAside = formTeams(
 assert.equal(sixAside.length, 3)
 assert.deepEqual(sixAside[2].playerIds, ['s12', 's13'])
 
+const alt = formTeams(players, 5, 'alternate')
+assert.deepEqual(alt[0].playerIds, ['p0', 'p2', 'p4', 'p6', 'p8'])
+assert.deepEqual(alt[1].playerIds, ['p1', 'p3', 'p5', 'p7', 'p9'])
+assert.deepEqual(alt[2].playerIds, ['p10', 'p11'])
+assert.equal(alt[0].name, 'Time Jogador 1')
+assert.equal(alt[1].name, 'Time Jogador 2')
+
 assert.equal(formatClock(7 * 60), '07:00')
 assert.equal(formatClock(0), '00:00')
 

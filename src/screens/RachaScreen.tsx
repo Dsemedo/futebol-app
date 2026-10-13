@@ -356,7 +356,7 @@ export function RachaScreen({
             onStart={racha.startMatch}
             onWinner={racha.declareWinner}
             onDraw={racha.declareDraw}
-            onRedraw={racha.drawTeams}
+            onRedraw={(mode) => racha.drawTeams(mode)}
             onClockPause={racha.pauseClock}
             onClockResume={racha.resumeClock}
             onClockReset={racha.resetClock}
@@ -390,7 +390,7 @@ export function RachaScreen({
           {canEdit ? (
             <section className="panel actions-panel">
               <div className="panel-head">
-                <h2>Sorteio</h2>
+                <h2>Montar times</h2>
                 <p>
                   2 times de {racha.playersPerTeam} com os primeiros da lista; o resto vai
                   pra fila.
@@ -401,22 +401,37 @@ export function RachaScreen({
                   type="button"
                   className="btn btn-accent btn-lg"
                   onClick={() => {
-                    racha.drawTeams()
+                    racha.drawTeams('random')
                     setMode('live')
                   }}
                   disabled={!racha.canDraw || racha.phase === 'playing'}
                 >
                   {live ? 'Sortear de novo' : 'Sortear times'}
                 </button>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-lg"
+                  onClick={() => {
+                    racha.drawTeams('alternate')
+                    setMode('live')
+                  }}
+                  disabled={!racha.canDraw || racha.phase === 'playing'}
+                >
+                  {live ? 'Alternar de novo' : 'Montar em ordem alternada'}
+                </button>
+                <p className="hint">
+                  Alternada: 1º no time A, 2º no B, 3º no A, 4º no B… até completar cada
+                  time.
+                </p>
                 {!racha.canDraw ? (
                   <p className="hint">
-                    Precisa de {racha.playersPerTeam * 2} nomes na lista pra sortear.
+                    Precisa de {racha.playersPerTeam * 2} nomes na lista pra montar.
                   </p>
                 ) : null}
                 {live ? (
                   <button
                     type="button"
-                    className="btn btn-primary"
+                    className="btn btn-ghost"
                     onClick={() => openDesk('live')}
                   >
                     Ir pra Em campo

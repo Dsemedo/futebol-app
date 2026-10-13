@@ -956,6 +956,11 @@
   gap: 0.65rem;
 }
 
+.redraw-actions {
+  display: grid;
+  gap: 0.5rem;
+}
+
 .btn-win {
   min-height: 3.4rem;
   font-size: 1.05rem;

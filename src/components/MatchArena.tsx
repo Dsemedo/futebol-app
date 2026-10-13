@@ -3,7 +3,7 @@ import type { Match, MatchClock, Player, Team } from '../types'
 import type { TimerStatus } from '../hooks/useMatchTimer'
 import { TeamBoard } from './TeamBoard'
 import { MatchTimer } from './MatchTimer'
-import { teamNameFromCaptain } from '../lib/racha'
+import { teamNameFromCaptain, type TeamFormMode } from '../lib/racha'
 import { unlockAudio } from '../lib/whistle'
 
 type Props = {
@@ -20,7 +20,7 @@ type Props = {
   onStart: () => void
   onWinner: (side: 'A' | 'B') => void
   onDraw: (nextFirst: 'A' | 'B') => void
-  onRedraw: () => void
+  onRedraw: (mode: TeamFormMode) => void
   onClockPause: () => void
   onClockResume: () => void
   onClockReset: () => void
@@ -141,9 +141,22 @@ export function MatchArena({
             >
               Começar racha
             </button>
-            <button type="button" className="btn btn-ghost" onClick={onRedraw}>
-              Sortear de novo (mesmos primeiros)
-            </button>
+            <div className="redraw-actions">
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => onRedraw('random')}
+              >
+                Sortear de novo
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => onRedraw('alternate')}
+              >
+                Alternar de novo
+              </button>
+            </div>
           </div>
         ) : null}
 

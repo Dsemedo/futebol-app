@@ -29,6 +29,7 @@ import {
   reorderQueuePlayerIds,
   withCaptainName,
   type RoundResolution,
+  type TeamFormMode,
 } from '../lib/racha'
 import { clearRachaState, loadRachaState, saveRachaState } from '../lib/storage'
 
@@ -62,7 +63,7 @@ type Action =
   | { type: 'ENTER_FIELD_SLOT'; id: string; mode: FieldEnterMode }
   | { type: 'SET_PLAYERS_PER_TEAM'; value: number }
   | { type: 'SET_MATCH_DURATION'; minutes: number }
-  | { type: 'DRAW_TEAMS' }
+  | { type: 'DRAW_TEAMS'; mode: TeamFormMode }
   | { type: 'START_MATCH' }
   | { type: 'DECLARE_WINNER'; side: 'A' | 'B' }
   | { type: 'DECLARE_DRAW'; nextFirst: 'A' | 'B' }
@@ -612,22 +613,27 @@ function reducer(state: State, action: Action): State {
       if (state.phase === 'playing') {
         return {
           ...state,
-          lastMessage: 'O sorteio só acontece no começo do racha.',
+          lastMessage: 'Montar times só acontece no começo do racha.',
         }
       }
       const needed = state.playersPerTeam * 2
       if (!canDrawTeams(state.players.length, state.playersPerTeam)) {
         return {
           ...state,
-          lastMessage: `Precisa dos primeiros ${needed} da lista para sortear 2 times de ${state.playersPerTeam}.`,
+          lastMessage: `Precisa dos primeiros ${needed} da lista para montar 2 times de ${state.playersPerTeam}.`,
         }
       }
-      const formed = formTeams(state.players, state.playersPerTeam)
+      const mode = action.mode === 'alternate' ? 'alternate' : 'random'
+      const formed = formTeams(state.players, state.playersPerTeam, mode)
       const sideA = withCaptainName(enterField(formed[0], 1), state.players)
       const sideB = withCaptainName(enterField(formed[1], 2), state.players)
       const queue = formed.slice(2).map((team) => withCaptainName(team, state.players))
       const match = { sideA, sideB }
       const waiting = state.players.length - needed
+      const how =
+        mode === 'alternate'
+          ? `Ordem alternada entre os primeiros ${needed}`
+          : `Sorteio entre os primeiros ${needed}`
       return {
         ...state,
         teams: syncTeams(match, queue, formed, state.players),
@@ -640,8 +646,8 @@ function reducer(state: State, action: Action): State {
         loans: [],
         lastMessage:
           waiting > 0
-            ? `Sorteio entre os primeiros ${needed}. ${waiting} já na fila por ordem de chegada.`
-            : `Sorteio entre os primeiros ${needed} da lista.`,
+            ? `${how}. ${waiting} já na fila por ordem de chegada.`
+            : `${how} da lista.`,
       }
     }
 
@@ -886,8 +892,8 @@ export function useRacha() {
     dispatch({ type: 'SET_MATCH_DURATION', minutes })
   }, [])
 
-  const drawTeams = useCallback(() => {
-    dispatch({ type: 'DRAW_TEAMS' })
+  const drawTeams = useCallback((mode: TeamFormMode = 'random') => {
+    dispatch({ type: 'DRAW_TEAMS', mode })
   }, [])
 
   const startMatch = useCallback(() => {

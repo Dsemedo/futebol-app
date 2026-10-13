@@ -81,14 +81,22 @@ export function toQueue(team: Team): Team {
   }
 }
 
+/** How the two field teams are filled from the first (playersPerTeam * 2) names. */
+export type TeamFormMode = 'random' | 'alternate'
+
 /**
  * Initial draw at the start of the racha:
- * - only the first (playersPerTeam * 2) names on the list enter the raffle
+ * - only the first (playersPerTeam * 2) names on the list enter the field pool
  *   (e.g. times of 5 → first 10; times of 6 → first 12)
- * - those are shuffled into two field teams named after the first player
- * - everyone after that goes to the queue in arrival order (no raffle)
+ * - `random`: shuffle those into two field teams
+ * - `alternate`: 1º→time A, 2º→time B, 3º→A, 4º→B… until each side is full
+ * - everyone after that goes to the queue in arrival order
  */
-export function formTeams(players: Player[], playersPerTeam: number): Team[] {
+export function formTeams(
+  players: Player[],
+  playersPerTeam: number,
+  mode: TeamFormMode = 'random',
+): Team[] {
   if (playersPerTeam < 1) {
     throw new Error('Jogadores por time deve ser pelo menos 1.')
   }
@@ -101,9 +109,22 @@ export function formTeams(players: Player[], playersPerTeam: number): Team[] {
     throw new Error(`Precisa de pelo menos ${fieldSize} jogadores para o sorteio inicial.`)
   }
 
-  const shuffled = shuffle(fieldPool)
-  const sideAIds = shuffled.slice(0, playersPerTeam).map((player) => player.id)
-  const sideBIds = shuffled.slice(playersPerTeam, fieldSize).map((player) => player.id)
+  let sideAIds: string[]
+  let sideBIds: string[]
+
+  if (mode === 'alternate') {
+    sideAIds = []
+    sideBIds = []
+    for (let i = 0; i < fieldPool.length; i += 1) {
+      if (i % 2 === 0) sideAIds.push(fieldPool[i].id)
+      else sideBIds.push(fieldPool[i].id)
+    }
+  } else {
+    const shuffled = shuffle(fieldPool)
+    sideAIds = shuffled.slice(0, playersPerTeam).map((player) => player.id)
+    sideBIds = shuffled.slice(playersPerTeam, fieldSize).map((player) => player.id)
+  }
+
   const teams: Team[] = [
     queueTeamFromPlayers(createId(), players, sideAIds),
     queueTeamFromPlayers(createId(), players, sideBIds),
