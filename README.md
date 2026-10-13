@@ -26,7 +26,7 @@ App pra organizar racha:
 cp .env.example .env
 ```
 
-Preencha as quatro variáveis.
+Preencha as variáveis (incluindo `APP_OWNER_EMAIL` com o seu e-mail).
 
 ```bash
 npm install
@@ -41,10 +41,13 @@ Na primeira request o server cria tabelas, RLS e adiciona `rachas` à publicatio
 2. Em **Settings → Environment Variables**, adicione (Production + Preview):
    - `DATABASE_URL` — Transaction pooler (porta **6543**)
    - `JWT_SECRET`
+   - `APP_OWNER_EMAIL` — seu e-mail (dono do app; aceita contas)
    - `VITE_SUPABASE_URL`
    - `VITE_SUPABASE_ANON_KEY`
 3. Deploy. O `vercel.json` já aponta o build Vite (`dist`) e as rotas `/api`.
 4. Abra **https://meu-racha-dsemedos-projects.vercel.app** e teste login + racha compartilhado.
+
+Contas novas entram **aguardando aceite**. Só o e-mail em `APP_OWNER_EMAIL` vê o painel **Contas** na home e libera quem pode criar racha. Contas antigas no banco são liberadas automaticamente na migração.
 
 As variáveis `VITE_*` entram no **build** — se mudar depois, faça Redeploy.
 

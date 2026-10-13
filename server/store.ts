@@ -7,6 +7,15 @@ export type UserRecord = {
   name: string
   passwordHash: string
   createdAt: number
+  approved: boolean
+}
+
+export type PublicUser = {
+  id: string
+  email: string
+  name: string
+  approved: boolean
+  createdAt: number
 }
 
 export type RachaState = Record<string, unknown>
@@ -28,6 +37,7 @@ type UserRow = {
   name: string
   password_hash: string
   created_at: string | number
+  approved: boolean
 }
 
 type RachaRow = {
@@ -52,6 +62,17 @@ function mapUser(row: UserRow): UserRecord {
     name: row.name,
     passwordHash: row.password_hash,
     createdAt: toMs(row.created_at),
+    approved: Boolean(row.approved),
+  }
+}
+
+export function toPublicUser(user: UserRecord): PublicUser {
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    approved: user.approved,
+    createdAt: user.createdAt,
   }
 }
 
@@ -91,9 +112,12 @@ export async function createShareCode(): Promise<string> {
   throw new Error('Não foi possível gerar código único para o racha.')
 }
 
+const USER_SELECT =
+  'id, email, name, password_hash, created_at, approved'
+
 export async function findUserByEmail(email: string): Promise<UserRecord | undefined> {
   const result = await getPool().query<UserRow>(
-    'select id, email, name, password_hash, created_at from users where email = $1 limit 1',
+    `select ${USER_SELECT} from users where email = $1 limit 1`,
     [email.toLowerCase()],
   )
   return result.rows[0] ? mapUser(result.rows[0]) : undefined
@@ -101,7 +125,7 @@ export async function findUserByEmail(email: string): Promise<UserRecord | undef
 
 export async function findUserById(id: string): Promise<UserRecord | undefined> {
   const result = await getPool().query<UserRow>(
-    'select id, email, name, password_hash, created_at from users where id = $1 limit 1',
+    `select ${USER_SELECT} from users where id = $1 limit 1`,
     [id],
   )
   return result.rows[0] ? mapUser(result.rows[0]) : undefined
@@ -111,6 +135,7 @@ export async function createUser(input: {
   email: string
   name: string
   passwordHash: string
+  approved?: boolean
 }): Promise<UserRecord> {
   const user: UserRecord = {
     id: createId(),
@@ -118,13 +143,35 @@ export async function createUser(input: {
     name: input.name.trim(),
     passwordHash: input.passwordHash,
     createdAt: Date.now(),
+    approved: Boolean(input.approved),
   }
   await getPool().query(
-    `insert into users (id, email, name, password_hash, created_at)
-     values ($1, $2, $3, $4, $5)`,
-    [user.id, user.email, user.name, user.passwordHash, user.createdAt],
+    `insert into users (id, email, name, password_hash, created_at, approved)
+     values ($1, $2, $3, $4, $5, $6)`,
+    [user.id, user.email, user.name, user.passwordHash, user.createdAt, user.approved],
   )
   return user
+}
+
+export async function listUsersForAdmin(): Promise<PublicUser[]> {
+  const result = await getPool().query<UserRow>(
+    `select ${USER_SELECT} from users
+     order by approved asc, created_at desc`,
+  )
+  return result.rows.map((row) => toPublicUser(mapUser(row)))
+}
+
+export async function setUserApproved(
+  userId: string,
+  approved: boolean,
+): Promise<PublicUser | undefined> {
+  const result = await getPool().query<UserRow>(
+    `update users set approved = $2
+     where id = $1
+     returning ${USER_SELECT}`,
+    [userId, approved],
+  )
+  return result.rows[0] ? toPublicUser(mapUser(result.rows[0])) : undefined
 }
 
 export type RachaAccessRole = 'owner' | 'editor'

@@ -1,16 +1,23 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { LandingScreen } from './screens/LandingScreen'
 import { HomeScreen } from './screens/HomeScreen'
 import { RachaScreen } from './screens/RachaScreen'
 import { useRacha } from './hooks/useRacha'
 import { useRachaSync } from './hooks/useRachaSync'
-import { clearSession, getUser } from './lib/session'
+import { fetchMe } from './lib/api'
+import {
+  clearSession,
+  getToken,
+  getUser,
+  updateSessionUser,
+  type SessionUser,
+} from './lib/session'
 import type { PersistedRachaState } from './lib/storage'
 import './App.css'
 
 export default function App() {
   const racha = useRacha()
-  const [user, setUser] = useState(() => getUser())
+  const [user, setUser] = useState<SessionUser | null>(() => getUser())
   const hydrateRef = useRef(racha.hydrate)
   hydrateRef.current = racha.hydrate
   const onRemoteState = useCallback((state: PersistedRachaState) => {
@@ -22,6 +29,23 @@ export default function App() {
     onRemoteState,
     loggedIn: Boolean(user),
   })
+
+  useEffect(() => {
+    if (!getToken()) return
+    let cancelled = false
+    void fetchMe()
+      .then((data) => {
+        if (cancelled) return
+        updateSessionUser(data.user)
+        setUser(data.user)
+      })
+      .catch(() => {
+        // Keep cached session; next protected action will surface auth errors.
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   function handleLoggedIn() {
     setUser(getUser())

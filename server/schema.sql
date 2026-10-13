@@ -6,7 +6,8 @@ create table if not exists users (
   email text not null unique,
   name text not null,
   password_hash text not null,
-  created_at bigint not null
+  created_at bigint not null,
+  approved boolean not null default false
 );
 
 create table if not exists rachas (
@@ -32,6 +33,13 @@ create table if not exists racha_editors (
 );
 
 create index if not exists racha_editors_user_id_idx on racha_editors (user_id);
+
+-- Contas antigas: liberar quem já existia; novos cadastros ficam pending.
+alter table users add column if not exists approved boolean;
+update users set approved = true where approved is null;
+alter table users
+  alter column approved set default false,
+  alter column approved set not null;
 
 alter table users enable row level security;
 alter table rachas enable row level security;
