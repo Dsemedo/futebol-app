@@ -4,6 +4,7 @@
  */
 import assert from 'node:assert/strict'
 import {
+  currentStintMatchNumber,
   enterField,
   flattenQueuePlayerIds,
   formTeams,
@@ -18,6 +19,7 @@ import {
   takeNextChallenger,
   toQueue,
   withCaptainName,
+  type TeamFormMode,
 } from './racha'
 import type { Match, Player, Team } from '../types'
 
@@ -486,6 +488,263 @@ function applyRound(
   assert.equal(queued.consecutiveWins, 0)
   assert.equal(queued.stintGames, 0)
   assert.equal(queued.fieldEnteredAt, 0)
+}
+
+// ---------------------------------------------------------------------------
+// 16) All three form modes partition the roster with no dupes / no missing
+// ---------------------------------------------------------------------------
+{
+  const roster = Array.from({ length: 16 }, (_, i) => ({
+    id: `p${i}`,
+    name: `P${i}`,
+  }))
+  const modes: TeamFormMode[] = ['random', 'alternate', 'arrival']
+  for (const mode of modes) {
+    const formed = formTeams(roster, ppt, mode)
+    assert.equal(formed[0].playerIds.length, ppt, `${mode} sideA size`)
+    assert.equal(formed[1].playerIds.length, ppt, `${mode} sideB size`)
+    const flat = formed.flatMap((team) => team.playerIds).sort()
+    assert.deepEqual(
+      flat,
+      roster.map((p) => p.id).sort(),
+      `${mode} must keep every player exactly once`,
+    )
+    assert.equal(new Set(flat).size, flat.length, `${mode} no dupes`)
+  }
+
+  const byArrival = formTeams(roster, ppt, 'arrival')
+  assert.deepEqual(byArrival[0].playerIds, ids('p0', 'p1', 'p2', 'p3', 'p4'))
+  assert.deepEqual(byArrival[1].playerIds, ids('p5', 'p6', 'p7', 'p8', 'p9'))
+  assert.deepEqual(byArrival[2].playerIds, ids('p10', 'p11', 'p12', 'p13', 'p14'))
+  assert.deepEqual(byArrival[3].playerIds, ids('p15'))
+}
+
+// ---------------------------------------------------------------------------
+// 17) Arrival form → win → draw keeps invariants and stint match numbers
+// ---------------------------------------------------------------------------
+{
+  const roster = Array.from({ length: 15 }, (_, i) => ({
+    id: `p${i}`,
+    name: `P${i}`,
+  }))
+  const formed = formTeams(roster, ppt, 'arrival')
+  let match: Match = {
+    sideA: enterField(formed[0], 1),
+    sideB: enterField(formed[1], 2),
+  }
+  let queue = formed.slice(2)
+
+  // First match: UI hides "1ª partida" (stintGames 0 → display only from 2nd)
+  assert.equal(currentStintMatchNumber(match.sideA), 1)
+  assert.equal(match.sideA.stintGames, 0)
+
+  let after = applyRound(match, queue, resolveWin(match.sideA, match.sideB), ppt, roster)
+  assert.equal(after.kind, 'rotate')
+  assert.ok(after.match)
+  assert.equal(after.match!.sideA.stintGames, 1)
+  assert.equal(currentStintMatchNumber(after.match!.sideA), 2)
+  assert.deepEqual(after.match!.sideA.playerIds, formed[0].playerIds)
+  assert.deepEqual(after.match!.sideB.playerIds, formed[2].playerIds)
+  assertNoDupes(after.match!, after.queue, 'arrival-win1')
+  assert.equal(allIds(after.match!, after.queue).length, roster.length)
+
+  match = after.match!
+  queue = after.queue
+
+  // Second win: still staying, now 3ª partida on the field
+  after = applyRound(match, queue, resolveWin(match.sideA, match.sideB), ppt, roster)
+  assert.ok(after.match)
+  assert.equal(after.match!.sideA.consecutiveWins, 2)
+  assert.equal(after.match!.sideA.stintGames, 2)
+  assert.equal(currentStintMatchNumber(after.match!.sideA), 3)
+
+  match = after.match!
+  queue = after.queue
+
+  // Draw with B as next: both leave; winner streak resets on departing sides
+  after = applyRound(match, queue, resolveDraw(match.sideA, match.sideB, 'B'), ppt, roster)
+  assert.ok(after.match)
+  assert.equal(after.match!.sideA.consecutiveWins, 0)
+  assert.equal(after.match!.sideB.consecutiveWins, 0)
+  assert.equal(after.match!.sideA.stintGames, 0)
+  assert.equal(after.match!.sideB.stintGames, 0)
+  assert.equal(after.match!.sideA.playerIds.length, ppt)
+  assert.equal(after.match!.sideB.playerIds.length, ppt)
+  assertNoDupes(after.match!, after.queue, 'arrival-draw')
+  assert.equal(allIds(after.match!, after.queue).length, roster.length)
+}
+
+// ---------------------------------------------------------------------------
+// 18) 6-a-side: arrival + short próximo packing + long win streak stay
+// ---------------------------------------------------------------------------
+{
+  const size = 6
+  const roster = Array.from({ length: 20 }, (_, i) => ({
+    id: `s${i}`,
+    name: `S${i}`,
+  }))
+  const formed = formTeams(roster, size, 'arrival')
+  assert.deepEqual(formed[0].playerIds, ids('s0', 's1', 's2', 's3', 's4', 's5'))
+  assert.deepEqual(formed[1].playerIds, ids('s6', 's7', 's8', 's9', 's10', 's11'))
+
+  let match: Match = {
+    sideA: enterField(formed[0], 1),
+    sideB: enterField(formed[1], 2),
+  }
+  let queue = [
+    team('short', ids('s12', 's13', 's14')),
+    team('full', ids('s15', 's16', 's17', 's18', 's19', 's19b')),
+  ]
+  const nightRoster = playersFor(
+    ...match.sideA.playerIds,
+    ...match.sideB.playerIds,
+    ...flattenQueuePlayerIds(queue),
+  )
+
+  // Win: short door absorbs from full behind
+  let after = applyRound(match, queue, resolveWin(match.sideA, match.sideB), size, nightRoster)
+  assert.equal(after.kind, 'rotate')
+  assert.ok(after.match)
+  assert.equal(after.match!.sideA.id, match.sideA.id)
+  assert.equal(after.match!.sideB.playerIds.length, size)
+  assert.deepEqual(
+    after.match!.sideB.playerIds,
+    ids('s12', 's13', 's14', 's15', 's16', 's17'),
+  )
+  assertNoDupes(after.match!, after.queue, '6aside-pack')
+
+  // Keep winning past 3 — still rotate, never double-rotate
+  for (let n = 2; n <= 5; n += 1) {
+    match = after.match!
+    queue = after.queue
+    const beforeId = match.sideA.id
+    after = applyRound(match, queue, resolveWin(match.sideA, match.sideB), size, nightRoster)
+    assert.equal(after.kind, 'rotate', `win #${n} must stay on field`)
+    assert.ok(after.match)
+    assert.equal(after.match!.sideA.id, beforeId)
+    assert.equal(after.match!.sideA.consecutiveWins, n)
+    assert.equal(after.match!.sideA.stintGames, n)
+    assert.equal(currentStintMatchNumber(after.match!.sideA), n + 1)
+    assertNoDupes(after.match!, after.queue, `6aside-win-${n}`)
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 19) Empate A-next vs B-next swaps who feeds the pack first
+// ---------------------------------------------------------------------------
+{
+  const sideA = fieldTeam('a', ids('a1', 'a2', 'a3', 'a4', 'a5'), 1, 3, 3)
+  const sideB = fieldTeam('b', ids('b1', 'b2', 'b3', 'b4', 'b5'), 2, 0, 1)
+  const queue = [team('scrap', ids('s1', 's2'))]
+  const roster = playersFor(
+    ...sideA.playerIds,
+    ...sideB.playerIds,
+    ...flattenQueuePlayerIds(queue),
+  )
+
+  const aFirst = resolveDrawTeams(
+    queue,
+    resolveDraw(sideA, sideB, 'A').frontDeparting,
+    resolveDraw(sideA, sideB, 'A').endDeparting,
+    ppt,
+    roster,
+  )
+  const bFirst = resolveDrawTeams(
+    queue,
+    resolveDraw(sideA, sideB, 'B').frontDeparting,
+    resolveDraw(sideA, sideB, 'B').endDeparting,
+    ppt,
+    roster,
+  )
+  assert.equal(aFirst.ok, true)
+  assert.equal(bFirst.ok, true)
+  if (aFirst.ok && bFirst.ok) {
+    // scrap + priority side fill sideA
+    assert.deepEqual(aFirst.sideA.playerIds, ids('s1', 's2', 'a1', 'a2', 'a3'))
+    assert.deepEqual(bFirst.sideA.playerIds, ids('s1', 's2', 'b1', 'b2', 'b3'))
+    assert.notDeepEqual(aFirst.sideA.playerIds, bFirst.sideA.playerIds)
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 20) Loser after win is never still on the field
+// ---------------------------------------------------------------------------
+{
+  const sideA = fieldTeam('a', ids('a1', 'a2', 'a3', 'a4', 'a5'), 1)
+  const sideB = fieldTeam('b', ids('b1', 'b2', 'b3', 'b4', 'b5'), 2)
+  const queue = [team('c', ids('c1', 'c2', 'c3', 'c4', 'c5'))]
+  const roster = playersFor(
+    ...sideA.playerIds,
+    ...sideB.playerIds,
+    ...flattenQueuePlayerIds(queue),
+  )
+  const after = applyRound({ sideA, sideB }, queue, resolveWin(sideA, sideB), ppt, roster)
+  assert.ok(after.match)
+  for (const id of sideB.playerIds) {
+    assert.equal(
+      after.match!.sideA.playerIds.includes(id) || after.match!.sideB.playerIds.includes(id),
+      false,
+      `${id} loser must leave the field`,
+    )
+    assert.ok(
+      flattenQueuePlayerIds(after.queue).includes(id),
+      `${id} loser must be in the queue`,
+    )
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 21) Side B wins: B becomes staying sideA with stint/wins incremented
+// ---------------------------------------------------------------------------
+{
+  const sideA = fieldTeam('a', ids('a1', 'a2', 'a3', 'a4', 'a5'), 1, 2, 2)
+  const sideB = fieldTeam('b', ids('b1', 'b2', 'b3', 'b4', 'b5'), 2, 0, 0)
+  const queue = [team('c', ids('c1', 'c2', 'c3', 'c4', 'c5'))]
+  const roster = playersFor(
+    ...sideA.playerIds,
+    ...sideB.playerIds,
+    ...flattenQueuePlayerIds(queue),
+  )
+  const after = applyRound({ sideA, sideB }, queue, resolveWin(sideB, sideA), ppt, roster)
+  assert.equal(after.kind, 'rotate')
+  assert.ok(after.match)
+  assert.equal(after.match!.sideA.id, 'b')
+  assert.equal(after.match!.sideA.consecutiveWins, 1)
+  assert.equal(after.match!.sideA.stintGames, 1)
+  assert.equal(currentStintMatchNumber(after.match!.sideA), 2)
+  assert.deepEqual(after.match!.sideB.playerIds, ids('c1', 'c2', 'c3', 'c4', 'c5'))
+  for (const id of sideA.playerIds) {
+    assert.ok(flattenQueuePlayerIds(after.queue).includes(id), `${id} loser A in queue`)
+  }
+  assertNoDupes(after.match!, after.queue, 'b-wins')
+}
+
+// ---------------------------------------------------------------------------
+// 22) Empty queue + win: loser is the only pack → comes right back up
+// ---------------------------------------------------------------------------
+{
+  const sideA = fieldTeam('a', ids('a1', 'a2', 'a3', 'a4', 'a5'), 1, 1, 1)
+  const sideB = fieldTeam('b', ids('b1', 'b2', 'b3', 'b4', 'b5'), 2)
+  const queue: Team[] = []
+  const roster = playersFor(...sideA.playerIds, ...sideB.playerIds)
+  const after = applyRound({ sideA, sideB }, queue, resolveWin(sideA, sideB), ppt, roster)
+  assert.equal(after.kind, 'rotate')
+  assert.ok(after.match)
+  assert.equal(after.match!.sideA.id, 'a')
+  assert.equal(after.match!.sideA.consecutiveWins, 2)
+  assert.deepEqual(after.match!.sideB.playerIds, ids('b1', 'b2', 'b3', 'b4', 'b5'))
+  assert.equal(after.queue.length, 0)
+  assertNoDupes(after.match!, after.queue, 'empty-queue-win')
+}
+
+// ---------------------------------------------------------------------------
+// 23) currentStintMatchNumber: 1ª partida is stintGames 0; UI shows from 2ª
+// ---------------------------------------------------------------------------
+{
+  assert.equal(currentStintMatchNumber({ stintGames: 0 }), 1)
+  assert.equal(currentStintMatchNumber({ stintGames: 1 }), 2)
+  assert.equal(currentStintMatchNumber({ stintGames: 2 }), 3)
+  assert.equal(currentStintMatchNumber({ stintGames: 9 }), 10)
 }
 
 console.log('racha.scenarios.test.ts: ok')
