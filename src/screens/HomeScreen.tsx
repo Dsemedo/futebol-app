@@ -59,7 +59,7 @@ export function HomeScreen({
       <header className="hero home-hero">
         <p className="brand">Meu Racha</p>
         <h1>Olá, {user.name}.</h1>
-        <p className="lede">Seus rachas pra organizar times, tempo e fila.</p>
+        <p className="lede">Abra um racha e comande times, cronômetro e fila ao vivo.</p>
         <div className="secondary-actions">
           <button type="button" className="btn btn-ghost" onClick={onLogout}>
             Sair

@@ -14,6 +14,8 @@ type Props = {
   clock: MatchClock | null
   matchDurationMinutes: number
   readOnly?: boolean
+  /** Compact desk focused on clock, sides, and next team. */
+  liveFocus?: boolean
   onDurationChange: (minutes: number) => void
   onStart: () => void
   onWinner: (side: 'A' | 'B') => void
@@ -35,6 +37,7 @@ export function MatchArena({
   clock,
   matchDurationMinutes,
   readOnly = false,
+  liveFocus = false,
   onDurationChange,
   onStart,
   onWinner,
@@ -64,18 +67,30 @@ export function MatchArena({
     setPickingNext(false)
   }, [matchKey])
 
+  const nextTeam = queue[0] ?? null
+  const waitingTeams = queue.slice(1)
+
   return (
-    <section className="arena" aria-labelledby="arena-title">
-      <div className="panel-head">
-        <h2 id="arena-title">{phase === 'playing' ? 'Em campo' : 'Times sorteados'}</h2>
-        <p>
-          {readOnly
-            ? 'Atualiza em tempo real com o organizador.'
-            : phase === 'playing'
-              ? 'No fim, marca quem ganhou — ou empate.'
-              : 'Confere os times e manda o apito.'}
-        </p>
-      </div>
+    <section
+      className={`arena ${liveFocus ? 'arena-live-focus' : ''}`}
+      aria-labelledby="arena-title"
+    >
+      {!liveFocus ? (
+        <div className="panel-head">
+          <h2 id="arena-title">{phase === 'playing' ? 'Em campo' : 'Times sorteados'}</h2>
+          <p>
+            {readOnly
+              ? 'Atualiza em tempo real com o organizador.'
+              : phase === 'playing'
+                ? 'No fim, marca quem ganhou — ou empate.'
+                : 'Confere os times e manda o apito.'}
+          </p>
+        </div>
+      ) : (
+        <h2 id="arena-title" className="sr-only">
+          {phase === 'playing' ? 'Em campo' : 'Times sorteados'}
+        </h2>
+      )}
 
       <MatchTimer
         durationMinutes={matchDurationMinutes}
@@ -202,18 +217,82 @@ export function MatchArena({
       </div>
 
       <div className="queue-block">
-        <div className="panel-head compact">
-          <h3>Fila</h3>
-          <p>
-            {canEditQueue
-              ? 'Ordem dos jogadores de fora. Use ↑ ↓ ou “Próximo” pra quem chegou atrasado subir.'
-              : 'Ordem de entrada pro próximo jogo.'}
-          </p>
-        </div>
+        {liveFocus && nextTeam ? (
+          <div className="next-door">
+            <div className="panel-head compact">
+              <h3>Próximo na porta</h3>
+              <p>
+                {canEditQueue
+                  ? 'Quem entra depois do resultado. Arraste a ordem se precisar.'
+                  : 'Próximo time a entrar.'}
+              </p>
+            </div>
+            <TeamBoard
+              team={nextTeam}
+              players={players}
+              tone="queue"
+              badge="Na porta"
+              editablePlayers={
+                canEditQueue && onReorderQueuePlayers
+                  ? {
+                      flatOffset: 0,
+                      totalOutside,
+                      onMove: onReorderQueuePlayers,
+                    }
+                  : undefined
+              }
+            />
+          </div>
+        ) : (
+          <div className="panel-head compact">
+            <h3>Fila</h3>
+            <p>
+              {canEditQueue
+                ? 'Ordem dos jogadores de fora. Use ↑ ↓ ou “Próximo” pra quem chegou atrasado subir.'
+                : 'Ordem de entrada pro próximo jogo.'}
+            </p>
+          </div>
+        )}
+
         {queue.length === 0 ? (
           <p className="empty">
             Sem times na espera. Adiciona participantes pra abrir o próximo time.
           </p>
+        ) : liveFocus ? (
+          waitingTeams.length > 0 ? (
+            <details className="queue-more">
+              <summary>
+                Mais {waitingTeams.length} na fila
+              </summary>
+              <ol className="queue-list">
+                {waitingTeams.map((team, index) => {
+                  const queueIndex = index + 1
+                  const flatOffset = queue
+                    .slice(0, queueIndex)
+                    .reduce((sum, item) => sum + item.playerIds.length, 0)
+                  return (
+                    <li key={team.id}>
+                      <span className="queue-pos">{queueIndex + 1}º</span>
+                      <TeamBoard
+                        team={team}
+                        players={players}
+                        tone="queue"
+                        editablePlayers={
+                          canEditQueue && onReorderQueuePlayers
+                            ? {
+                                flatOffset,
+                                totalOutside,
+                                onMove: onReorderQueuePlayers,
+                              }
+                            : undefined
+                        }
+                      />
+                    </li>
+                  )
+                })}
+              </ol>
+            </details>
+          ) : null
         ) : (
           <ol className="queue-list">
             {queue.map((team, index) => {
