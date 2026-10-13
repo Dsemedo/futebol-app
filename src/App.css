@@ -83,7 +83,115 @@
 }
 
 .landing-card {
-  margin: 0 clamp(1.25rem, 4vw, 2rem);
+  margin: 0;
+}
+
+.landing-screen {
+  max-width: none;
+  padding-bottom: 3rem;
+}
+
+.landing-hero-stage {
+  position: relative;
+  min-height: 100svh;
+  display: grid;
+  align-content: end;
+  padding: clamp(1.5rem, 5vw, 3rem) clamp(1.25rem, 4vw, 2rem) clamp(2rem, 6vw, 3.5rem);
+  max-width: 720px;
+  margin: 0 auto;
+  overflow: hidden;
+  animation: rise 0.75s ease both;
+}
+
+.landing-pitch {
+  position: absolute;
+  inset: 8% 4% 22%;
+  border: 1px solid rgba(240, 199, 94, 0.22);
+  border-radius: 4px;
+  pointer-events: none;
+  animation: pitch-in 1s ease both;
+}
+
+.landing-pitch-field {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgba(16, 70, 52, 0.35), rgba(4, 28, 20, 0.55)),
+    repeating-linear-gradient(
+      90deg,
+      rgba(126, 207, 154, 0.06) 0,
+      rgba(126, 207, 154, 0.06) 18px,
+      transparent 18px,
+      transparent 36px
+    );
+}
+
+.landing-pitch-mid {
+  position: absolute;
+  left: 50%;
+  top: 8%;
+  bottom: 8%;
+  width: 1px;
+  background: rgba(243, 250, 245, 0.28);
+  transform: translateX(-50%);
+}
+
+.landing-pitch-circle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(42vw, 180px);
+  height: min(42vw, 180px);
+  border: 1px solid rgba(243, 250, 245, 0.28);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  animation: pitch-circle 8s ease-in-out infinite;
+}
+
+.landing-pitch-glow {
+  position: absolute;
+  inset: 20% 15%;
+  background: radial-gradient(ellipse at center, rgba(240, 199, 94, 0.14), transparent 70%);
+  animation: pulse-light 7s ease-in-out infinite;
+}
+
+.landing-hero-copy {
+  position: relative;
+  z-index: 1;
+}
+
+.landing-brand {
+  animation: brand-glow 4.5s ease-in-out infinite;
+}
+
+.landing-hero-copy h1 {
+  margin: 0.7rem 0 0;
+  font-family: var(--font-body);
+  font-size: clamp(1.2rem, 3.6vw, 1.65rem);
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--mist);
+  max-width: 22ch;
+}
+
+.landing-hero-copy .lede {
+  margin-top: 0.85rem;
+  max-width: 36ch;
+}
+
+.landing-cta-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-top: 1.4rem;
+  animation: rise 0.85s ease 0.12s both;
+}
+
+.landing-auth {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 0 clamp(1.25rem, 4vw, 2rem) 2rem;
+  animation: rise 0.6s ease both;
 }
 
 .home-screen .panel,
@@ -100,10 +208,17 @@
   margin-bottom: 0.5rem;
 }
 
+.racha-chrome {
+  padding: clamp(0.85rem, 2.5vw, 1.25rem) clamp(1.25rem, 4vw, 2rem) 0.35rem;
+  max-width: 720px;
+  margin: 0 auto;
+  animation: rise 0.55s ease both;
+}
+
 .racha-topbar {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
   align-items: center;
-  justify-content: space-between;
   gap: 0.75rem;
 }
 
@@ -113,30 +228,150 @@
   font-size: 0.9rem;
 }
 
+.racha-topbar .brand-compact {
+  justify-self: center;
+}
+
+.racha-settings-btn.is-active {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
 .brand.brand-compact {
   font-size: 1.6rem;
   line-height: 1;
   text-shadow: 0 1px 10px rgba(240, 199, 94, 0.2);
 }
 
-.racha-hero {
-  padding-top: clamp(1rem, 3vw, 1.5rem);
-  padding-bottom: 0.5rem;
-}
-
-.racha-hero h1 {
+.racha-title-row {
   margin-top: 0.85rem;
-  font-size: clamp(1.35rem, 4vw, 1.75rem);
-  max-width: none;
 }
 
-.racha-hero .lede {
+.racha-title-row h1 {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: clamp(1.25rem, 3.8vw, 1.6rem);
+  font-weight: 700;
+  color: var(--mist);
+  line-height: 1.2;
+}
+
+.racha-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.85rem;
+  margin: 0.35rem 0 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.racha-meta span {
+  display: inline-flex;
+  align-items: center;
+}
+
+.racha-dot {
+  color: var(--gold);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: 0.78rem;
+}
+
+.racha-view-pill {
+  margin: 0;
+  padding: 0.3rem 0.55rem;
+  font-size: 0.72rem;
+}
+
+.desk-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem;
+  margin-top: 1rem;
+  padding: 0.3rem;
+  border: 1px solid rgba(126, 207, 154, 0.22);
+  background: rgba(3, 22, 16, 0.45);
+}
+
+.desk-tab {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 700;
+  font-size: 0.92rem;
+  padding: 0.7rem 0.75rem;
+  cursor: pointer;
+  transition: color 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+}
+
+.desk-tab:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.desk-tab.is-active {
+  color: var(--gold);
+  border-color: rgba(240, 199, 94, 0.45);
+  background: rgba(240, 199, 94, 0.1);
+}
+
+.racha-screen.is-live-desk .live-layout {
+  animation: desk-swap 0.35s ease both;
+}
+
+.racha-screen .prepare-layout {
+  animation: desk-swap 0.35s ease both;
+}
+
+.racha-settings-layout {
+  display: grid;
+  gap: 1rem;
+}
+
+.racha-screen.is-viewer .desk-tabs {
+  margin-bottom: 0.25rem;
+}
+
+.next-door {
+  padding: 1rem 1rem 1.1rem;
+  border: 1px solid rgba(240, 199, 94, 0.35);
+  background: rgba(240, 199, 94, 0.08);
+  margin-bottom: 0.85rem;
+  animation: rise 0.45s ease both;
+}
+
+.next-door .panel-head {
+  margin-bottom: 0.75rem;
+}
+
+.queue-more {
   margin-top: 0.35rem;
-  font-size: 0.9rem;
+  border: 1px solid rgba(126, 207, 154, 0.18);
+  background: rgba(3, 22, 16, 0.35);
+  padding: 0.55rem 0.85rem 0.75rem;
 }
 
-.racha-hero .secondary-actions {
-  margin-top: 0.75rem;
+.queue-more summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 0.92rem;
+  padding: 0.35rem 0;
+}
+
+.queue-more .queue-list {
+  margin-top: 0.65rem;
+}
+
+.arena-live-focus .pitch {
+  margin-top: 0.35rem;
+}
+
+.arena-live-focus .queue-block {
+  margin-top: 1rem;
 }
 
 .racha-list {
@@ -1098,10 +1333,47 @@
   }
 }
 
+@keyframes brand-glow {
+  0%,
+  100% {
+    text-shadow: 0 2px 24px rgba(240, 199, 94, 0.22);
+  }
+  50% {
+    text-shadow: 0 2px 34px rgba(240, 199, 94, 0.42);
+  }
+}
+
+@keyframes pitch-circle {
+  0%,
+  100% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 0.85;
+  }
+  50% {
+    transform: translate(-50%, -50%) scale(1.04);
+    opacity: 1;
+  }
+}
+
+@keyframes desk-swap {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 @media (min-width: 760px) {
   .layout {
     grid-template-columns: 1fr 1fr;
     align-items: start;
+  }
+
+  .live-layout {
+    grid-template-columns: 1fr;
   }
 
   .arena,
