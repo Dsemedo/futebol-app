@@ -3,7 +3,11 @@ import type { Match, MatchClock, Player, Team } from '../types'
 import type { TimerStatus } from '../hooks/useMatchTimer'
 import { TeamBoard } from './TeamBoard'
 import { MatchTimer } from './MatchTimer'
-import { teamNameFromCaptain, type TeamFormMode } from '../lib/racha'
+import {
+  currentStintMatchNumber,
+  teamNameFromCaptain,
+  type TeamFormMode,
+} from '../lib/racha'
 import { unlockAudio } from '../lib/whistle'
 
 type Props = {
@@ -54,11 +58,11 @@ export function MatchArena({
   const matchKey = `${match.sideA.id}:${match.sideA.playerIds.join(',')}|${match.sideB.id}:${match.sideB.playerIds.join(',')}`
   const sideAName = teamNameFromCaptain(players, match.sideA.playerIds)
   const sideBName = teamNameFromCaptain(players, match.sideB.playerIds)
-  const streakSide =
-    match.sideA.consecutiveWins >= match.sideB.consecutiveWins ? match.sideA : match.sideB
-  const streakLabel =
-    streakSide.consecutiveWins > 0
-      ? `${streakSide.consecutiveWins}ª seguida · ${teamNameFromCaptain(players, streakSide.playerIds)}`
+  const stintSide =
+    match.sideA.stintGames >= match.sideB.stintGames ? match.sideA : match.sideB
+  const stintLabel =
+    stintSide.stintGames > 0
+      ? `${currentStintMatchNumber(stintSide)}ª partida · ${teamNameFromCaptain(players, stintSide.playerIds)}`
       : 'Meu Racha'
   const canEditQueue = !readOnly && Boolean(onReorderQueuePlayers)
   const totalOutside = queue.reduce((sum, team) => sum + team.playerIds.length, 0)
@@ -98,7 +102,7 @@ export function MatchArena({
         playing={phase === 'playing'}
         readOnly={readOnly}
         matchLabel={`${sideAName} × ${sideBName}`}
-        matchDetail={streakLabel}
+        matchDetail={stintLabel}
         onDurationChange={onDurationChange}
         onPause={onClockPause}
         onResume={onClockResume}

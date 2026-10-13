@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {
   assignToQueue,
   canDrawTeams,
+  currentStintMatchNumber,
   enterField,
   enterFieldSlot,
   formatClock,
@@ -60,6 +61,10 @@ assert.equal(alt[1].name, 'Time Jogador 2')
 
 assert.equal(formatClock(7 * 60), '07:00')
 assert.equal(formatClock(0), '00:00')
+
+assert.equal(currentStintMatchNumber({ stintGames: 0 }), 1)
+assert.equal(currentStintMatchNumber({ stintGames: 1 }), 2)
+assert.equal(currentStintMatchNumber({ stintGames: 2 }), 3)
 
 const sample = [1, 2, 3, 4, 5]
 assert.deepEqual([...shuffle(sample)].sort(), [...sample].sort())

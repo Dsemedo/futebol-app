@@ -72,6 +72,11 @@ export function enterField(team: Team, fieldEnteredAt: number): Team {
   }
 }
 
+/** Match number in the current field stint (1st, 2nd, 3rd…). */
+export function currentStintMatchNumber(team: Pick<Team, 'stintGames'>): number {
+  return Math.max(1, team.stintGames + 1)
+}
+
 export function toQueue(team: Team): Team {
   return {
     ...team,
@@ -559,7 +564,7 @@ export function resolveWin(winner: Team, loser: Team): RoundResolution {
     stintGames: loser.stintGames + 1,
   }
 
-  // Winner always stays; streak is only a display counter (no forced exit).
+  // Winner always stays; stintGames tracks consecutive matches on the field.
   return {
     kind: 'rotate',
     staying: winnerAfter,
@@ -573,7 +578,7 @@ export function resolveWin(winner: Team, loser: Team): RoundResolution {
     },
     emptyMessage: `${winner.name} venceu! Sem próximo na fila — adiciona jogadores ou sorteia de novo.`,
     message: (nextName) =>
-      `${winner.name} ficou (${winnerAfter.consecutiveWins}ª seguida)! ${loser.name} saiu · ${nextName} subiu.`,
+      `${winner.name} ficou (${winnerAfter.stintGames}ª partida)! ${loser.name} saiu · ${nextName} subiu.`,
   }
 }
 

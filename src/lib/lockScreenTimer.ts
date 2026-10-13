@@ -10,7 +10,7 @@ export type LockScreenTimerInput = {
   status: LockScreenStatus
   remainingSeconds: number
   durationSeconds: number
-  /** e.g. "Time A × Time B · 2ª seguida" */
+  /** e.g. "Time A × Time B · 3ª partida" */
   subtitle?: string
   detail?: string
   canControl?: boolean

@@ -32,10 +32,8 @@ export function TeamBoard({
         <h3>{displayName}</h3>
         {badge ? <span className="badge">{badge}</span> : null}
       </header>
-      {showStreak && team.consecutiveWins > 0 ? (
-        <p className="streak">
-          {team.consecutiveWins}ª seguida
-        </p>
+      {showStreak ? (
+        <p className="streak">{team.stintGames + 1}ª partida</p>
       ) : null}
       <ul className={editablePlayers ? 'is-editable' : undefined}>
         {names.map((name, index) => {
