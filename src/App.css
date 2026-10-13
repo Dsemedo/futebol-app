@@ -73,9 +73,12 @@
 }
 
 .screen {
+  width: 100%;
   max-width: 720px;
   margin: 0 auto;
   padding-bottom: 2rem;
+  box-sizing: border-box;
+  overflow-x: clip;
 }
 
 .auth-tabs.three {
@@ -106,14 +109,21 @@
   margin: 0.85rem clamp(1.25rem, 4vw, 2rem) 0;
 }
 
-.home-screen .panel,
-.racha-screen .layout {
+.home-screen .panel {
   margin-left: clamp(1.25rem, 4vw, 2rem);
   margin-right: clamp(1.25rem, 4vw, 2rem);
+  max-width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
 }
 
 .home-screen .panel + .panel {
   margin-top: 1rem;
+}
+
+.racha-screen .layout {
+  margin-left: 0;
+  margin-right: 0;
 }
 
 .back-btn {
@@ -121,9 +131,11 @@
 }
 
 .racha-chrome {
-  padding: clamp(0.85rem, 2.5vw, 1.25rem) clamp(1.25rem, 4vw, 2rem) 0.35rem;
+  width: 100%;
   max-width: 720px;
   margin: 0 auto;
+  padding: clamp(0.85rem, 2.5vw, 1.25rem) clamp(1.25rem, 4vw, 2rem) 0.35rem;
+  box-sizing: border-box;
   animation: rise 0.55s ease both;
 }
 
@@ -504,13 +516,16 @@
 }
 
 .toast {
-  margin: 0.75rem clamp(1.25rem, 4vw, 2rem) 0;
+  width: calc(100% - (2 * clamp(1.25rem, 4vw, 2rem)));
   max-width: 720px;
+  margin: 0.75rem auto 0;
   padding: 0.85rem 1rem;
+  box-sizing: border-box;
   border-left: 3px solid var(--gold);
   background: rgba(8, 40, 30, 0.72);
   color: var(--mist);
   font-size: 0.95rem;
+  word-break: break-word;
   animation: slide-in 0.35s ease both;
 }
 
@@ -521,8 +536,11 @@
 .layout {
   display: grid;
   gap: 1.25rem;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   padding: 1.25rem clamp(1.25rem, 4vw, 2rem) 2.5rem;
-  max-width: 960px;
+  box-sizing: border-box;
 }
 
 .panel {
@@ -531,6 +549,10 @@
   background: rgba(6, 32, 24, 0.55);
   backdrop-filter: blur(10px);
   animation: rise 0.55s ease both;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
 }
 
 .panel-head h2,
@@ -774,6 +796,12 @@
   color: var(--muted);
 }
 
+.arena {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
 .arena .pitch {
   position: relative;
   margin-top: 1rem;
@@ -789,6 +817,8 @@
       transparent 36px
     );
   overflow: hidden;
+  max-width: 100%;
+  box-sizing: border-box;
   animation: pitch-in 0.55s ease both;
 }
 
@@ -804,6 +834,8 @@
   position: relative;
   display: grid;
   gap: 0.85rem;
+  min-width: 0;
+  width: 100%;
 }
 
 .vs {
@@ -820,6 +852,9 @@
   padding: 0.9rem 0.95rem;
   border: 1px solid rgba(255, 255, 255, 0.08);
   background: rgba(3, 20, 14, 0.55);
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .team-board header {
@@ -871,6 +906,9 @@
 
 .team-player-name {
   color: inherit;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .queue-player-order {
@@ -1003,15 +1041,18 @@
   justify-content: space-between;
   gap: 0.75rem;
   margin-top: 0.75rem;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .timer-digits {
   font-family: var(--font-display);
-  font-size: clamp(3rem, 14vw, 4.5rem);
+  font-size: clamp(2.6rem, 12vw, 4.25rem);
   letter-spacing: 0.06em;
   line-height: 1;
   color: var(--mist);
   font-variant-numeric: tabular-nums;
+  min-width: 0;
 }
 
 .timer-cap {
@@ -1035,6 +1076,12 @@
   flex-wrap: wrap;
   gap: 0.5rem;
   margin-top: 0.85rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.timer-controls .btn {
+  max-width: 100%;
 }
 
 .timer-controls .hint {
@@ -1182,10 +1229,70 @@
 }
 
 .footer {
-  padding: 0 1.25rem 2.5rem;
-  max-width: 960px;
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 0 clamp(1.25rem, 4vw, 2rem) 2.5rem;
+  box-sizing: border-box;
   color: rgba(198, 220, 208, 0.55);
   font-size: 0.85rem;
+}
+
+.admin-user-list {
+  list-style: none;
+  margin: 0.85rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.55rem;
+}
+
+.admin-user-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.8rem 0.9rem;
+  border: 1px solid rgba(126, 207, 154, 0.22);
+  background: rgba(3, 22, 16, 0.45);
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.admin-user-copy {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+  flex: 1 1 12rem;
+}
+
+.admin-user-copy strong {
+  color: var(--mist);
+  overflow-wrap: anywhere;
+}
+
+.admin-user-copy span {
+  color: var(--muted);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.admin-user-status {
+  color: var(--gold) !important;
+  font-weight: 700;
+  font-size: 0.78rem !important;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.admin-user-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.pending-panel {
+  border-color: rgba(240, 199, 94, 0.35);
 }
 
 .sr-only {
@@ -1272,12 +1379,12 @@
   }
 
   .pitch-grid {
-    grid-template-columns: 1fr auto 1fr;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     align-items: stretch;
   }
 
   .winner-actions {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 
   .btn-draw {
@@ -1285,7 +1392,7 @@
   }
 
   .queue-list {
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
   }
 }
 

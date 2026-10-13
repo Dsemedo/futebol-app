@@ -1,5 +1,11 @@
-import { getToken } from './session'
+import { getToken, type SessionUser } from './session'
 import type { PersistedRachaState } from './storage'
+
+export type AuthUser = SessionUser & {
+  approved: boolean
+  isAppOwner: boolean
+  createdAt?: number
+}
 
 export type RachaSummary = {
   id: string
@@ -60,21 +66,39 @@ export function registerAccount(input: {
   email: string
   password: string
 }) {
-  return request<{ token: string; user: { id: string; email: string; name: string } }>(
-    '/api/auth/register',
-    { method: 'POST', body: JSON.stringify(input) },
-  )
+  return request<{ token: string; user: AuthUser }>('/api/auth/register', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
 }
 
 export function loginAccount(input: { email: string; password: string }) {
-  return request<{ token: string; user: { id: string; email: string; name: string } }>(
-    '/api/auth/login',
-    { method: 'POST', body: JSON.stringify(input) },
-  )
+  return request<{ token: string; user: AuthUser }>('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
 }
 
 export function fetchMe() {
-  return request<{ user: { id: string; email: string; name: string } }>('/api/me')
+  return request<{ user: AuthUser }>('/api/me')
+}
+
+export function listAdminUsers() {
+  return request<{ users: AuthUser[] }>('/api/admin/users')
+}
+
+export function approveAdminUser(userId: string) {
+  return request<{ user: AuthUser }>(
+    `/api/admin/users/${encodeURIComponent(userId)}/approve`,
+    { method: 'POST' },
+  )
+}
+
+export function revokeAdminUser(userId: string) {
+  return request<{ user: AuthUser }>(
+    `/api/admin/users/${encodeURIComponent(userId)}/revoke`,
+    { method: 'POST' },
+  )
 }
 
 export function listRachas() {

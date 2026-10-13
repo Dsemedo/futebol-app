@@ -2,6 +2,8 @@ export type SessionUser = {
   id: string
   email: string
   name: string
+  approved?: boolean
+  isAppOwner?: boolean
 }
 
 const TOKEN_KEY = 'meu-racha-auth-token'
@@ -42,6 +44,11 @@ export function saveSession(token: string, user: SessionUser): void {
   localStorage.setItem(TOKEN_KEY, token)
   localStorage.setItem(USER_KEY, JSON.stringify(user))
   localStorage.removeItem(LEGACY_TOKEN_KEY)
+  localStorage.removeItem(LEGACY_USER_KEY)
+}
+
+export function updateSessionUser(user: SessionUser): void {
+  localStorage.setItem(USER_KEY, JSON.stringify(user))
   localStorage.removeItem(LEGACY_USER_KEY)
 }
 

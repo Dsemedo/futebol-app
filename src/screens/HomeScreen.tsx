@@ -1,6 +1,12 @@
-import { useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import type { SessionUser } from '../lib/session'
-import type { RachaSummary } from '../lib/api'
+import {
+  approveAdminUser,
+  listAdminUsers,
+  revokeAdminUser,
+  type AuthUser,
+  type RachaSummary,
+} from '../lib/api'
 
 type Props = {
   user: SessionUser
@@ -28,6 +34,34 @@ export function HomeScreen({
   const [title, setTitle] = useState('Racha de hoje')
   const [localError, setLocalError] = useState<string | null>(null)
   const [openingCode, setOpeningCode] = useState<string | null>(null)
+  const [adminUsers, setAdminUsers] = useState<AuthUser[]>([])
+  const [adminBusy, setAdminBusy] = useState(false)
+  const [adminError, setAdminError] = useState<string | null>(null)
+
+  // Legacy sessions may omit `approved` until /api/me refreshes — treat as allowed.
+  const approved = Boolean(user.isAppOwner) || user.approved !== false
+  const isAppOwner = Boolean(user.isAppOwner)
+  const ownedCount = rachas.filter((r) => r.role !== 'editor').length
+  const showCreate = !rachasLoading && ownedCount === 0 && approved
+  const pendingUsers = adminUsers.filter((u) => !u.approved && !u.isAppOwner)
+
+  const refreshAdmin = useCallback(async () => {
+    if (!isAppOwner) {
+      setAdminUsers([])
+      return
+    }
+    try {
+      const data = await listAdminUsers()
+      setAdminUsers(data.users)
+      setAdminError(null)
+    } catch (err) {
+      setAdminError(err instanceof Error ? err.message : 'Falha ao carregar contas')
+    }
+  }, [isAppOwner])
+
+  useEffect(() => {
+    void refreshAdmin()
+  }, [refreshAdmin])
 
   async function handleCreate(event: FormEvent) {
     event.preventDefault()
@@ -51,21 +85,60 @@ export function HomeScreen({
     }
   }
 
-  const ownedCount = rachas.filter((r) => r.role !== 'editor').length
-  const showCreate = !rachasLoading && ownedCount === 0
+  async function handleApprove(userId: string) {
+    setAdminBusy(true)
+    setAdminError(null)
+    try {
+      await approveAdminUser(userId)
+      await refreshAdmin()
+    } catch (err) {
+      setAdminError(err instanceof Error ? err.message : 'Não deu pra aceitar')
+    } finally {
+      setAdminBusy(false)
+    }
+  }
+
+  async function handleRevoke(userId: string) {
+    setAdminBusy(true)
+    setAdminError(null)
+    try {
+      await revokeAdminUser(userId)
+      await refreshAdmin()
+    } catch (err) {
+      setAdminError(err instanceof Error ? err.message : 'Não deu pra revogar')
+    } finally {
+      setAdminBusy(false)
+    }
+  }
 
   return (
     <main className="screen home-screen">
       <header className="hero home-hero">
         <p className="brand">Meu Racha</p>
         <h1>Olá, {user.name}.</h1>
-        <p className="lede">Abra um racha e comande times, cronômetro e fila ao vivo.</p>
+        <p className="lede">
+          {approved
+            ? 'Abra um racha e comande times, cronômetro e fila ao vivo.'
+            : 'Conta criada. Assim que o dono aceitar, você poderá criar um racha.'}
+        </p>
         <div className="secondary-actions">
           <button type="button" className="btn btn-ghost" onClick={onLogout}>
             Sair
           </button>
         </div>
       </header>
+
+      {!approved ? (
+        <section className="panel pending-panel">
+          <div className="panel-head">
+            <h2>Aguardando aceite</h2>
+            <p>
+              Você já pode entrar na conta. Criar racha só libera depois que o dono do
+              app aceitar seu cadastro.
+            </p>
+          </div>
+        </section>
+      ) : null}
 
       {showCreate ? (
         <section className="panel">
@@ -145,6 +218,61 @@ export function HomeScreen({
           <p className="form-error">{localError || error}</p>
         ) : null}
       </section>
+
+      {isAppOwner ? (
+        <section className="panel admin-panel">
+          <div className="panel-head">
+            <h2>Contas</h2>
+            <p>
+              Aceite quem pode criar racha. Pendentes: {pendingUsers.length}.
+            </p>
+          </div>
+          {adminError ? <p className="form-error">{adminError}</p> : null}
+          {adminUsers.length === 0 ? (
+            <p className="empty">Nenhuma conta ainda.</p>
+          ) : (
+            <ul className="admin-user-list">
+              {adminUsers.map((account) => (
+                <li key={account.id} className="admin-user-item">
+                  <div className="admin-user-copy">
+                    <strong>{account.name}</strong>
+                    <span>{account.email}</span>
+                    <span className="admin-user-status">
+                      {account.isAppOwner
+                        ? 'Dono do app'
+                        : account.approved
+                          ? 'Aceito'
+                          : 'Aguardando'}
+                    </span>
+                  </div>
+                  <div className="admin-user-actions">
+                    {!account.approved && !account.isAppOwner ? (
+                      <button
+                        type="button"
+                        className="btn btn-accent"
+                        disabled={adminBusy}
+                        onClick={() => void handleApprove(account.id)}
+                      >
+                        Aceitar
+                      </button>
+                    ) : null}
+                    {account.approved && !account.isAppOwner ? (
+                      <button
+                        type="button"
+                        className="btn btn-ghost danger"
+                        disabled={adminBusy}
+                        onClick={() => void handleRevoke(account.id)}
+                      >
+                        Revogar
+                      </button>
+                    ) : null}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ) : null}
     </main>
   )
 }

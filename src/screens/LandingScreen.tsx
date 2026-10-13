@@ -116,16 +116,22 @@ export function LandingScreen({ onLoggedIn, onJoinCode, busy, error }: Props) {
         ) : (
           <form className="auth-form" onSubmit={(e) => void handleAuth(e)}>
             {tab === 'register' ? (
-              <label>
-                Nome
-                <input
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  required
-                  maxLength={40}
-                  autoComplete="name"
-                />
-              </label>
+              <>
+                <p className="hint">
+                  Depois do cadastro, o dono do app precisa aceitar sua conta pra você
+                  criar um racha.
+                </p>
+                <label>
+                  Nome
+                  <input
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    required
+                    maxLength={40}
+                    autoComplete="name"
+                  />
+                </label>
+              </>
             ) : null}
             <label>
               E-mail

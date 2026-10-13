@@ -578,6 +578,7 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
             return
           }
         }
+        // 403 = conta ainda não aceita — surface the server message as-is.
         setError(err instanceof Error ? err.message : 'Falha ao criar racha')
         throw err
       } finally {

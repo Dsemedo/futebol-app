@@ -10,7 +10,8 @@ create table if not exists users (
   email text not null unique,
   name text not null,
   password_hash text not null,
-  created_at bigint not null
+  created_at bigint not null,
+  approved boolean not null default false
 );
 
 create table if not exists rachas (
@@ -79,10 +80,31 @@ export function getPool(): pg.Pool {
 }
 
 export async function ensureSchema(): Promise<void> {
-  await getPool().query(SCHEMA_SQL)
+  const db = getPool()
+  await db.query(SCHEMA_SQL)
+
+  // Existing DBs created before `approved`: keep current accounts usable, then
+  // default new signups to pending.
+  await db.query(`
+    alter table users add column if not exists approved boolean
+  `)
+  await db.query(`
+    update users set approved = true where approved is null
+  `)
+  await db.query(`
+    alter table users
+      alter column approved set default false,
+      alter column approved set not null
+  `)
+
+  const ownerEmail = (process.env.APP_OWNER_EMAIL || '').trim().toLowerCase()
+  if (ownerEmail) {
+    await db.query('update users set approved = true where email = $1', [ownerEmail])
+  }
+
   // Realtime publication — ignore if already added.
   try {
-    await getPool().query('alter publication supabase_realtime add table rachas')
+    await db.query('alter publication supabase_realtime add table rachas')
   } catch {
     // already in publication or publication missing on local postgres
   }
