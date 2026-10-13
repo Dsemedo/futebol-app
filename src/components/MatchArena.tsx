@@ -61,7 +61,7 @@ export function MatchArena({
   const stintSide =
     match.sideA.stintGames >= match.sideB.stintGames ? match.sideA : match.sideB
   const stintLabel =
-    stintSide.stintGames > 0
+    stintSide.stintGames >= 1
       ? `${currentStintMatchNumber(stintSide)}ª partida · ${teamNameFromCaptain(players, stintSide.playerIds)}`
       : 'Meu Racha'
   const canEditQueue = !readOnly && Boolean(onReorderQueuePlayers)

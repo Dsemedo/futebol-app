@@ -32,7 +32,7 @@ export function TeamBoard({
         <h3>{displayName}</h3>
         {badge ? <span className="badge">{badge}</span> : null}
       </header>
-      {showStreak ? (
+      {showStreak && team.stintGames >= 1 ? (
         <p className="streak">{team.stintGames + 1}ª partida</p>
       ) : null}
       <ul className={editablePlayers ? 'is-editable' : undefined}>
