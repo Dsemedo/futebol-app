@@ -4,7 +4,7 @@ const { Pool } = pg
 
 let pool: pg.Pool | null = null
 
-const SCHEMA_SQL = `
+const CORE_SCHEMA_SQL = `
 create table if not exists users (
   id text primary key,
   email text not null unique,
@@ -52,13 +52,23 @@ create policy racha_editors_no_client_access on racha_editors for all using (fal
 drop policy if exists rachas_public_select on rachas;
 create policy rachas_public_select on rachas for select using (true);
 
+alter table rachas replica identity full;
+`
+
+const SUPABASE_ROLE_SQL = `
 -- Realtime (anon key) needs SELECT privilege + RLS policy to receive postgres_changes.
 grant select on table rachas to anon, authenticated;
-alter table rachas replica identity full;
-
 revoke all on table users from anon, authenticated;
 revoke all on table racha_editors from anon, authenticated;
 `
+
+function isLocalDatabase(connectionString: string): boolean {
+  return (
+    connectionString.includes('localhost') ||
+    connectionString.includes('127.0.0.1') ||
+    connectionString.includes('@postgres:')
+  )
+}
 
 export function getPool(): pg.Pool {
   if (pool) return pool
@@ -72,7 +82,7 @@ export function getPool(): pg.Pool {
     connectionString,
     // Serverless-friendly: few connections per isolate
     max: process.env.VERCEL ? 1 : 10,
-    ssl: connectionString.includes('localhost')
+    ssl: isLocalDatabase(connectionString)
       ? undefined
       : { rejectUnauthorized: false },
   })
@@ -81,7 +91,18 @@ export function getPool(): pg.Pool {
 
 export async function ensureSchema(): Promise<void> {
   const db = getPool()
-  await db.query(SCHEMA_SQL)
+  await db.query(CORE_SCHEMA_SQL)
+
+  // Supabase roles do not exist on plain local Postgres.
+  try {
+    await db.query(SUPABASE_ROLE_SQL)
+  } catch (err) {
+    const code =
+      err && typeof err === 'object' && 'code' in err
+        ? String((err as { code?: string }).code)
+        : ''
+    if (code !== '42704') throw err
+  }
 
   // Existing DBs created before `approved`: keep current accounts usable, then
   // default new signups to pending.
@@ -102,7 +123,7 @@ export async function ensureSchema(): Promise<void> {
     await db.query('update users set approved = true where email = $1', [ownerEmail])
   }
 
-  // Realtime publication — ignore if already added.
+  // Realtime publication — ignore if already added / missing locally.
   try {
     await db.query('alter publication supabase_realtime add table rachas')
   } catch {
