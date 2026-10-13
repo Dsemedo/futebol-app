@@ -417,11 +417,22 @@ export function RachaScreen({
                   }}
                   disabled={!racha.canDraw || racha.phase === 'playing'}
                 >
-                  {live ? 'Alternar de novo' : 'Montar em ordem alternada'}
+                  {live ? 'Alternar de novo' : 'Ordem alternada'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-lg"
+                  onClick={() => {
+                    racha.drawTeams('arrival')
+                    setMode('live')
+                  }}
+                  disabled={!racha.canDraw || racha.phase === 'playing'}
+                >
+                  {live ? 'Chegada de novo' : 'Ordem de chegada'}
                 </button>
                 <p className="hint">
-                  Alternada: 1º no time A, 2º no B, 3º no A, 4º no B… até completar cada
-                  time.
+                  Sorteio mistura os primeiros da lista. Alternada: 1º no A, 2º no B…
+                  Chegada: primeiros {racha.playersPerTeam} no A, próximos no B.
                 </p>
                 {!racha.canDraw ? (
                   <p className="hint">

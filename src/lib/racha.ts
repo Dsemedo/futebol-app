@@ -87,7 +87,7 @@ export function toQueue(team: Team): Team {
 }
 
 /** How the two field teams are filled from the first (playersPerTeam * 2) names. */
-export type TeamFormMode = 'random' | 'alternate'
+export type TeamFormMode = 'random' | 'alternate' | 'arrival'
 
 /**
  * Initial draw at the start of the racha:
@@ -95,6 +95,7 @@ export type TeamFormMode = 'random' | 'alternate'
  *   (e.g. times of 5 → first 10; times of 6 → first 12)
  * - `random`: shuffle those into two field teams
  * - `alternate`: 1º→time A, 2º→time B, 3º→A, 4º→B… until each side is full
+ * - `arrival`: first N → time A, next N → time B (list order / ordem de chegada)
  * - everyone after that goes to the queue in arrival order
  */
 export function formTeams(
@@ -124,6 +125,9 @@ export function formTeams(
       if (i % 2 === 0) sideAIds.push(fieldPool[i].id)
       else sideBIds.push(fieldPool[i].id)
     }
+  } else if (mode === 'arrival') {
+    sideAIds = fieldPool.slice(0, playersPerTeam).map((player) => player.id)
+    sideBIds = fieldPool.slice(playersPerTeam, fieldSize).map((player) => player.id)
   } else {
     const shuffled = shuffle(fieldPool)
     sideAIds = shuffled.slice(0, playersPerTeam).map((player) => player.id)

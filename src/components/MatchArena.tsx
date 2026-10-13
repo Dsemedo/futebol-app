@@ -160,6 +160,13 @@ export function MatchArena({
               >
                 Alternar de novo
               </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => onRedraw('arrival')}
+              >
+                Chegada de novo
+              </button>
             </div>
           </div>
         ) : null}

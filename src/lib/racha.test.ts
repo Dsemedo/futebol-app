@@ -59,6 +59,13 @@ assert.deepEqual(alt[2].playerIds, ['p10', 'p11'])
 assert.equal(alt[0].name, 'Time Jogador 1')
 assert.equal(alt[1].name, 'Time Jogador 2')
 
+const arrival = formTeams(players, 5, 'arrival')
+assert.deepEqual(arrival[0].playerIds, ['p0', 'p1', 'p2', 'p3', 'p4'])
+assert.deepEqual(arrival[1].playerIds, ['p5', 'p6', 'p7', 'p8', 'p9'])
+assert.deepEqual(arrival[2].playerIds, ['p10', 'p11'])
+assert.equal(arrival[0].name, 'Time Jogador 1')
+assert.equal(arrival[1].name, 'Time Jogador 6')
+
 assert.equal(formatClock(7 * 60), '07:00')
 assert.equal(formatClock(0), '00:00')
 

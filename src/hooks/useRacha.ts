@@ -623,7 +623,12 @@ function reducer(state: State, action: Action): State {
           lastMessage: `Precisa dos primeiros ${needed} da lista para montar 2 times de ${state.playersPerTeam}.`,
         }
       }
-      const mode = action.mode === 'alternate' ? 'alternate' : 'random'
+      const mode: TeamFormMode =
+        action.mode === 'alternate'
+          ? 'alternate'
+          : action.mode === 'arrival'
+            ? 'arrival'
+            : 'random'
       const formed = formTeams(state.players, state.playersPerTeam, mode)
       const sideA = withCaptainName(enterField(formed[0], 1), state.players)
       const sideB = withCaptainName(enterField(formed[1], 2), state.players)
@@ -633,7 +638,9 @@ function reducer(state: State, action: Action): State {
       const how =
         mode === 'alternate'
           ? `Ordem alternada entre os primeiros ${needed}`
-          : `Sorteio entre os primeiros ${needed}`
+          : mode === 'arrival'
+            ? `Ordem de chegada entre os primeiros ${needed}`
+            : `Sorteio entre os primeiros ${needed}`
       return {
         ...state,
         teams: syncTeams(match, queue, formed, state.players),
