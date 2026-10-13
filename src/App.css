@@ -82,116 +82,28 @@
   grid-template-columns: 1fr 1fr 1fr;
 }
 
-.landing-card {
-  margin: 0;
-}
-
 .landing-screen {
-  max-width: none;
-  padding-bottom: 3rem;
-}
-
-.landing-hero-stage {
-  position: relative;
-  min-height: 100svh;
-  display: grid;
-  align-content: end;
-  padding: clamp(1.5rem, 5vw, 3rem) clamp(1.25rem, 4vw, 2rem) clamp(2rem, 6vw, 3.5rem);
   max-width: 720px;
-  margin: 0 auto;
-  overflow: hidden;
-  animation: rise 0.75s ease both;
+  padding-bottom: 1.5rem;
 }
 
-.landing-pitch {
-  position: absolute;
-  inset: 8% 4% 22%;
-  border: 1px solid rgba(240, 199, 94, 0.22);
-  border-radius: 4px;
-  pointer-events: none;
-  animation: pitch-in 1s ease both;
-}
-
-.landing-pitch-field {
-  position: absolute;
-  inset: 0;
-  background:
-    linear-gradient(180deg, rgba(16, 70, 52, 0.35), rgba(4, 28, 20, 0.55)),
-    repeating-linear-gradient(
-      90deg,
-      rgba(126, 207, 154, 0.06) 0,
-      rgba(126, 207, 154, 0.06) 18px,
-      transparent 18px,
-      transparent 36px
-    );
-}
-
-.landing-pitch-mid {
-  position: absolute;
-  left: 50%;
-  top: 8%;
-  bottom: 8%;
-  width: 1px;
-  background: rgba(243, 250, 245, 0.28);
-  transform: translateX(-50%);
-}
-
-.landing-pitch-circle {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: min(42vw, 180px);
-  height: min(42vw, 180px);
-  border: 1px solid rgba(243, 250, 245, 0.28);
-  border-radius: 50%;
-  transform: translate(-50%, -50%);
-  animation: pitch-circle 8s ease-in-out infinite;
-}
-
-.landing-pitch-glow {
-  position: absolute;
-  inset: 20% 15%;
-  background: radial-gradient(ellipse at center, rgba(240, 199, 94, 0.14), transparent 70%);
-  animation: pulse-light 7s ease-in-out infinite;
-}
-
-.landing-hero-copy {
-  position: relative;
-  z-index: 1;
+.landing-head {
+  padding: clamp(1.5rem, 4vw, 2.25rem) clamp(1.25rem, 4vw, 2rem) 0.35rem;
+  animation: rise 0.55s ease both;
 }
 
 .landing-brand {
-  animation: brand-glow 4.5s ease-in-out infinite;
+  font-size: clamp(2.75rem, 10vw, 4.25rem);
 }
 
-.landing-hero-copy h1 {
-  margin: 0.7rem 0 0;
-  font-family: var(--font-body);
-  font-size: clamp(1.2rem, 3.6vw, 1.65rem);
-  font-weight: 700;
-  line-height: 1.25;
-  color: var(--mist);
-  max-width: 22ch;
+.landing-head .lede {
+  margin-top: 0.55rem;
+  max-width: 32ch;
+  font-size: 0.98rem;
 }
 
-.landing-hero-copy .lede {
-  margin-top: 0.85rem;
-  max-width: 36ch;
-}
-
-.landing-cta-group {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.65rem;
-  margin-top: 1.4rem;
-  animation: rise 0.85s ease 0.12s both;
-}
-
-.landing-auth {
-  max-width: 720px;
-  margin: 0 auto;
-  padding: 0 clamp(1.25rem, 4vw, 2rem) 2rem;
-  animation: rise 0.6s ease both;
+.landing-card {
+  margin: 0.85rem clamp(1.25rem, 4vw, 2rem) 0;
 }
 
 .home-screen .panel,
@@ -1330,28 +1242,6 @@
   50% {
     opacity: 1;
     transform: scale(1.08);
-  }
-}
-
-@keyframes brand-glow {
-  0%,
-  100% {
-    text-shadow: 0 2px 24px rgba(240, 199, 94, 0.22);
-  }
-  50% {
-    text-shadow: 0 2px 34px rgba(240, 199, 94, 0.42);
-  }
-}
-
-@keyframes pitch-circle {
-  0%,
-  100% {
-    transform: translate(-50%, -50%) scale(1);
-    opacity: 0.85;
-  }
-  50% {
-    transform: translate(-50%, -50%) scale(1.04);
-    opacity: 1;
   }
 }
 
