@@ -2,7 +2,7 @@ import bcrypt from 'bcryptjs'
 import cors from 'cors'
 import express from 'express'
 import jwt from 'jsonwebtoken'
-import { ensureSchema } from './db.js'
+import { describeDbError, ensureSchema } from './db.js'
 import {
   addEditor,
   countOwnedRachas,
@@ -49,7 +49,14 @@ app.use(express.json({ limit: '1mb' }))
 
 let schemaReady: Promise<void> | null = null
 function readySchema() {
-  if (!schemaReady) schemaReady = ensureSchema()
+  if (!schemaReady) {
+    // On failure, clear the cache so the next request can retry
+    // (cold-start / pooler blips must not brick the isolate forever).
+    schemaReady = ensureSchema().catch((err) => {
+      schemaReady = null
+      throw err
+    })
+  }
   return schemaReady
 }
 
@@ -58,8 +65,8 @@ app.use(async (_req, res, next) => {
     await readySchema()
     next()
   } catch (err) {
-    console.error(err)
-    res.status(500).json({ error: 'Banco indisponível.' })
+    console.error('[api] database unavailable', err)
+    res.status(503).json({ error: describeDbError(err) })
   }
 })
 

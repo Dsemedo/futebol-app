@@ -33,7 +33,7 @@ npm install
 npm run dev
 ```
 
-Na primeira request o server cria tabelas, RLS e adiciona `rachas` à publication do Realtime. Se o sync ao vivo não funcionar, rode `server/schema.sql` no SQL Editor do Supabase.
+Na primeira request o server cria tabelas, RLS e adiciona `rachas` à publication do Realtime (statements individuais, compatível com o Transaction pooler). Se o sync ao vivo não funcionar, rode `server/schema.sql` no SQL Editor do Supabase. Se a API responder “Banco indisponível”, confira `DATABASE_URL` (porta **6543**) e se o projeto Supabase não está pausado.
 
 ## Deploy na Vercel (grátis)
 
