@@ -84,8 +84,6 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
   const [creating, setCreating] = useState(false)
   const [opening, setOpening] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  /** Soft Realtime degradation — polling still works; not a hard failure. */
-  const [syncNotice, setSyncNotice] = useState<string | null>(null)
   const [myRachas, setMyRachas] = useState<RachaSummary[]>([])
   const [myRachasLoading, setMyRachasLoading] = useState(loggedIn)
   const [status, setStatus] = useState<'idle' | 'connecting' | 'live' | 'error'>('idle')
@@ -100,23 +98,6 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
   const pushingRef = useRef(false)
   const snapshotRef = useRef(snapshot)
   const snapshotSigRef = useRef('')
-  const unstableTimerRef = useRef<number | null>(null)
-
-  const clearUnstableTimer = useCallback(() => {
-    if (unstableTimerRef.current != null) {
-      window.clearTimeout(unstableTimerRef.current)
-      unstableTimerRef.current = null
-    }
-  }, [])
-
-  const markRealtimeUnstable = useCallback(() => {
-    // Brief CHANNEL_ERROR/TIMED_OUT blips are normal on mobile — only warn if it sticks.
-    if (unstableTimerRef.current != null) return
-    unstableTimerRef.current = window.setTimeout(() => {
-      unstableTimerRef.current = null
-      setSyncNotice('Sync ao vivo oscilando — ainda atualiza, só um pouco mais lento.')
-    }, 5000)
-  }, [])
   const attachedCodeRef = useRef<string | null>(null)
   const codeRef = useRef<string | null>(null)
   const channelRef = useRef<RealtimeChannel | null>(null)
@@ -208,10 +189,8 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
       window.history.replaceState({}, '', url.toString())
       setStatus('live')
       setError(null)
-      setSyncNotice(null)
-      clearUnstableTimer()
     },
-    [applyRemoteState, clearUnstableTimer],
+    [applyRemoteState],
   )
 
   const leaveRacha = useCallback(() => {
@@ -219,8 +198,6 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
     localGenRef.current = 0
     pushedGenRef.current = 0
     snapshotSigRef.current = ''
-    clearUnstableTimer()
-    setSyncNotice(null)
     setCode(null)
     setOwnerId(null)
     setIsOwner(false)
@@ -235,7 +212,7 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
     const url = new URL(window.location.href)
     url.searchParams.delete('racha')
     window.history.replaceState({}, '', url.toString())
-  }, [clearUnstableTimer])
+  }, [])
 
   const refreshMine = useCallback(async () => {
     if (!loggedIn) {
@@ -436,13 +413,13 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
 
   flushPushRef.current = flushPush
 
-  // Supabase Realtime: broadcast (primary) + postgres_changes (backup) + presence
+  // Supabase Realtime: broadcast (primary) + postgres_changes (backup) + presence.
+  // Polling below is the safety net — users should not see Realtime blips as errors.
   useEffect(() => {
     if (!code) return
     let closed = false
     const clientId = getClientId()
     setStatus('connecting')
-    clearUnstableTimer()
 
     let channel: RealtimeChannel | null = null
     try {
@@ -490,39 +467,30 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
           if (closed) return
           if (subStatus === 'SUBSCRIBED') {
             channelRef.current = channel
-            clearUnstableTimer()
-            setSyncNotice(null)
             setStatus('live')
             await channel?.track({ clientId, at: Date.now() })
           } else if (subStatus === 'CHANNEL_ERROR' || subStatus === 'TIMED_OUT') {
             channelRef.current = null
-            // Polling below still keeps viewers in sync — warn only if it sticks.
             setStatus('live')
-            markRealtimeUnstable()
+            console.warn('[sync] Realtime', subStatus, '— polling continua ativo')
           }
         })
       channelRef.current = channel
     } catch (err) {
       channelRef.current = null
       setStatus('live')
-      // Missing env / client init — show soft notice; polling still runs.
-      setSyncNotice(
-        err instanceof Error
-          ? err.message
-          : 'Realtime indisponível — atualizando periodicamente.',
-      )
+      console.warn('[sync] Realtime indisponível — polling continua ativo', err)
     }
 
     return () => {
       closed = true
-      clearUnstableTimer()
       channelRef.current = null
       if (channel) {
         void getSupabase().removeChannel(channel)
       }
       setPeers(0)
     }
-  }, [code, ingestRemote, clearUnstableTimer, markRealtimeUnstable])
+  }, [code, ingestRemote])
 
   // Fallback poll so viewers never depend only on Realtime delivery.
   useEffect(() => {
@@ -649,7 +617,6 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
     opening,
     busy: creating || opening,
     error,
-    syncNotice,
     status,
     myRachas,
     myRachasLoading,

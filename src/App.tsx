@@ -81,7 +81,6 @@ export default function App() {
           shareUrl={sync.shareUrl}
           status={sync.status}
           error={sync.error}
-          syncNotice={sync.syncNotice}
           onBack={handleBackFromRacha}
         />
       ) : user ? (
