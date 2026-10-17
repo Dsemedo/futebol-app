@@ -546,6 +546,12 @@
   border-left-color: #e87860;
 }
 
+.toast-soft {
+  border-left-color: rgba(126, 207, 154, 0.55);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
 .layout {
   display: grid;
   gap: 1.25rem;

@@ -25,6 +25,7 @@ type Props = {
   shareUrl: string | null
   status: string
   error?: string | null
+  syncNotice?: string | null
   onBack: () => void
 }
 
@@ -42,6 +43,7 @@ export function RachaScreen({
   shareUrl,
   status,
   error,
+  syncNotice,
   onBack,
 }: Props) {
   const [copied, setCopied] = useState(false)
@@ -220,6 +222,12 @@ export function RachaScreen({
       {error ? (
         <div className="toast toast-error" role="alert">
           {error}
+        </div>
+      ) : null}
+
+      {!error && syncNotice ? (
+        <div className="toast toast-soft" role="status">
+          {syncNotice}
         </div>
       ) : null}
 
