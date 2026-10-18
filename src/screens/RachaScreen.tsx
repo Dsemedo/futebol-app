@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Participants } from '../components/Participants'
 import { MatchArena } from '../components/MatchArena'
 import { HistoryStrip } from '../components/HistoryStrip'
+import { ActionBar } from '../components/ActionBar'
 import type { TimerStatus } from '../hooks/useMatchTimer'
 import {
   addRachaEditor,
@@ -9,7 +10,7 @@ import {
   removeRachaEditor,
   type RachaEditor,
 } from '../lib/api'
-import { hasFieldVacancy } from '../lib/racha'
+import { hasFieldVacancy, type TeamFormMode } from '../lib/racha'
 import type { useRacha } from '../hooks/useRacha'
 
 type RachaApi = ReturnType<typeof useRacha>
@@ -154,6 +155,11 @@ export function RachaScreen({
 
   function toggleSettings() {
     setSettingsOpen((open) => !open)
+  }
+
+  function drawAndShow(teamMode: TeamFormMode) {
+    racha.drawTeams(teamMode)
+    setMode('live')
   }
 
   const showLiveDesk = mode === 'live' && live && !settingsOpen
@@ -353,10 +359,6 @@ export function RachaScreen({
             readOnly={!canEdit}
             liveFocus
             onDurationChange={racha.setMatchDuration}
-            onStart={racha.startMatch}
-            onWinner={racha.declareWinner}
-            onDraw={racha.declareDraw}
-            onRedraw={(mode) => racha.drawTeams(mode)}
             onClockPause={racha.pauseClock}
             onClockResume={racha.resumeClock}
             onClockReset={racha.resetClock}
@@ -397,48 +399,10 @@ export function RachaScreen({
                 </p>
               </div>
               <div className="action-stack">
-                <button
-                  type="button"
-                  className="btn btn-accent btn-lg"
-                  onClick={() => {
-                    racha.drawTeams('random')
-                    setMode('live')
-                  }}
-                  disabled={!racha.canDraw || racha.phase === 'playing'}
-                >
-                  {live ? 'Sortear de novo' : 'Sortear times'}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-primary btn-lg"
-                  onClick={() => {
-                    racha.drawTeams('alternate')
-                    setMode('live')
-                  }}
-                  disabled={!racha.canDraw || racha.phase === 'playing'}
-                >
-                  {live ? 'Alternar de novo' : 'Ordem alternada'}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-lg"
-                  onClick={() => {
-                    racha.drawTeams('arrival')
-                    setMode('live')
-                  }}
-                  disabled={!racha.canDraw || racha.phase === 'playing'}
-                >
-                  {live ? 'Chegada de novo' : 'Ordem de chegada'}
-                </button>
                 <p className="hint">
                   Sorteio mistura os primeiros da lista. Alternada: 1º no A, 2º no B…
                   Chegada: primeiros {racha.playersPerTeam} no A, próximos no B.
                 </p>
-                {!racha.canDraw ? (
-                  <p className="hint">
-                    Precisa de {racha.playersPerTeam * 2} nomes na lista pra montar.
-                  </p>
-                ) : null}
                 {live ? (
                   <button
                     type="button"
@@ -474,6 +438,22 @@ export function RachaScreen({
 
           {racha.history.length > 0 ? <HistoryStrip history={racha.history} /> : null}
         </div>
+      ) : null}
+
+      {canEdit && !settingsOpen ? (
+        <ActionBar
+          desk={showLiveDesk ? 'live' : 'prepare'}
+          phase={racha.phase}
+          match={racha.match}
+          players={racha.players}
+          canDraw={racha.canDraw}
+          live={live}
+          playersPerTeam={racha.playersPerTeam}
+          onDrawTeams={drawAndShow}
+          onStart={racha.startMatch}
+          onWinner={racha.declareWinner}
+          onDraw={racha.declareDraw}
+        />
       ) : null}
     </main>
   )

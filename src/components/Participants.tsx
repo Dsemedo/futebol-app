@@ -42,6 +42,31 @@ export function Participants({
 
   const leaving = leavingId ? players.find((p) => p.id === leavingId) : null
   const entering = enteringId ? players.find((p) => p.id === enteringId) : null
+  const needed = playersPerTeam * 2
+  const entries = players.map((player, index) => ({ player, index }))
+  const onFieldEntries = entries.filter(({ player }) => fieldPlayerIds.has(player.id))
+  const outsideEntries = entries.filter(({ player }) => !fieldPlayerIds.has(player.id))
+  const groups = (
+    drawn
+      ? [
+          { key: 'field', label: 'Em campo', count: String(onFieldEntries.length), entries: onFieldEntries },
+          { key: 'outside', label: 'Fora', count: String(outsideEntries.length), entries: outsideEntries },
+        ]
+      : [
+          {
+            key: 'first',
+            label: 'Jogam o 1º jogo',
+            count: `${Math.min(players.length, needed)}/${needed}`,
+            entries: entries.slice(0, needed),
+          },
+          {
+            key: 'waiting',
+            label: 'Fila por chegada',
+            count: String(Math.max(0, players.length - needed)),
+            entries: entries.slice(needed),
+          },
+        ]
+  ).filter((group) => group.entries.length > 0)
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault()
@@ -200,91 +225,99 @@ export function Participants({
           {readOnly ? 'Aguardando o organizador…' : 'Ninguém na lista ainda. Começa pelo primeiro nome.'}
         </p>
       ) : (
-        <ul className={`player-list ${!readOnly && !drawn ? 'is-reorderable' : ''}`}>
-          {players.map((player, index) => {
-            const onField = fieldPlayerIds.has(player.id)
-            const onLoan = loanPlayerIds?.has(player.id)
-            const canReorder = !readOnly && !drawn
-            return (
-              <li key={player.id} style={{ animationDelay: `${index * 40}ms` }}>
-                <span className="player-index">{String(index + 1).padStart(2, '0')}</span>
-                <span className="player-name">
-                  {player.name}
-                  {onField ? (
-                    <em className="tag-field">{onLoan ? ' em campo (só este jogo)' : ' em campo'}</em>
-                  ) : null}
-                </span>
-                {canReorder ? (
-                  <div className="player-order">
-                    <button
-                      type="button"
-                      className="btn btn-icon"
-                      disabled={index === 0}
-                      onClick={() => onReorder(index, index - 1)}
-                      aria-label={`Subir ${player.name}`}
-                      title="Subir"
-                    >
-                      ↑
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-icon"
-                      disabled={index === players.length - 1}
-                      onClick={() => onReorder(index, index + 1)}
-                      aria-label={`Descer ${player.name}`}
-                      title="Descer"
-                    >
-                      ↓
-                    </button>
-                  </div>
-                ) : null}
-                {!readOnly ? (
-                  onField ? (
-                    <button
-                      type="button"
-                      className="btn btn-icon"
-                      disabled={!canSubstitute}
-                      onClick={() => {
-                        setEnteringId(null)
-                        setLeavingId(player.id)
-                      }}
-                      aria-label={`Tirar ${player.name} de campo`}
-                      title={
-                        canSubstitute
-                          ? 'Tirar de campo'
-                          : 'Pause o cronômetro pra tirar de campo'
-                      }
-                    >
-                      ×
-                    </button>
-                  ) : canSubstitute && hasFieldVacancy ? (
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sub"
-                      onClick={() => {
-                        setLeavingId(null)
-                        setEnteringId(player.id)
-                      }}
-                      aria-label={`${player.name} entrar em campo`}
-                    >
-                      Entrar
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="btn btn-icon"
-                      onClick={() => onRemove(player.id)}
-                      aria-label={`Remover ${player.name}`}
-                    >
-                      ×
-                    </button>
-                  )
-                ) : null}
-              </li>
-            )
-          })}
-        </ul>
+        groups.map((group) => (
+          <div key={group.key} className="list-group">
+            <div className="list-group-head">
+              <span>{group.label}</span>
+              <span>{group.count}</span>
+            </div>
+            <ul className={`player-list ${!readOnly && !drawn ? 'is-reorderable' : ''}`}>
+              {group.entries.map(({ player, index }) => renderPlayer(player, index))}
+            </ul>
+          </div>
+        ))
       )}
     </section>
   )
+
+  function renderPlayer(player: Player, index: number) {
+    const onField = fieldPlayerIds.has(player.id)
+    const onLoan = loanPlayerIds?.has(player.id)
+    const canReorder = !readOnly && !drawn
+    return (
+      <li key={player.id} style={{ animationDelay: `${index * 40}ms` }}>
+        <span className={`player-index ${!drawn && index >= needed ? 'is-waiting' : ''}`}>
+          {String(index + 1).padStart(2, '0')}
+        </span>
+        <span className="player-name">
+          {player.name}
+          {onField ? (
+            <em className="tag-field">{onLoan ? ' em campo (só este jogo)' : ' em campo'}</em>
+          ) : null}
+        </span>
+        {canReorder ? (
+          <div className="player-order">
+            <button
+              type="button"
+              className="btn btn-icon"
+              disabled={index === 0}
+              onClick={() => onReorder(index, index - 1)}
+              aria-label={`Subir ${player.name}`}
+              title="Subir"
+            >
+              ↑
+            </button>
+            <button
+              type="button"
+              className="btn btn-icon"
+              disabled={index === players.length - 1}
+              onClick={() => onReorder(index, index + 1)}
+              aria-label={`Descer ${player.name}`}
+              title="Descer"
+            >
+              ↓
+            </button>
+          </div>
+        ) : null}
+        {!readOnly ? (
+          onField ? (
+            <button
+              type="button"
+              className="btn btn-icon"
+              disabled={!canSubstitute}
+              onClick={() => {
+                setEnteringId(null)
+                setLeavingId(player.id)
+              }}
+              aria-label={`Tirar ${player.name} de campo`}
+              title={canSubstitute ? 'Tirar de campo' : 'Pause o cronômetro pra tirar de campo'}
+            >
+              ×
+            </button>
+          ) : canSubstitute && hasFieldVacancy ? (
+            <button
+              type="button"
+              className="btn btn-primary btn-sub"
+              onClick={() => {
+                setLeavingId(null)
+                setEnteringId(player.id)
+              }}
+              aria-label={`${player.name} entrar em campo`}
+            >
+              Entrar
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-icon"
+              onClick={() => onRemove(player.id)}
+              aria-label={`Remover ${player.name}`}
+            >
+              ×
+            </button>
+          )
+        ) : null}
+      </li>
+    )
+  }
 }

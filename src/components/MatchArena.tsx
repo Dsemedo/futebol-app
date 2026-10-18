@@ -1,14 +1,8 @@
-import { useEffect, useState } from 'react'
 import type { Match, MatchClock, Player, Team } from '../types'
 import type { TimerStatus } from '../hooks/useMatchTimer'
 import { TeamBoard } from './TeamBoard'
 import { MatchTimer } from './MatchTimer'
-import {
-  currentStintMatchNumber,
-  teamNameFromCaptain,
-  type TeamFormMode,
-} from '../lib/racha'
-import { unlockAudio } from '../lib/whistle'
+import { currentStintMatchNumber, teamNameFromCaptain } from '../lib/racha'
 
 type Props = {
   match: Match
@@ -21,10 +15,6 @@ type Props = {
   /** Compact desk focused on clock, sides, and next team. */
   liveFocus?: boolean
   onDurationChange: (minutes: number) => void
-  onStart: () => void
-  onWinner: (side: 'A' | 'B') => void
-  onDraw: (nextFirst: 'A' | 'B') => void
-  onRedraw: (mode: TeamFormMode) => void
   onClockPause: () => void
   onClockResume: () => void
   onClockReset: () => void
@@ -43,10 +33,6 @@ export function MatchArena({
   readOnly = false,
   liveFocus = false,
   onDurationChange,
-  onStart,
-  onWinner,
-  onDraw,
-  onRedraw,
   onClockPause,
   onClockResume,
   onClockReset,
@@ -54,8 +40,6 @@ export function MatchArena({
   onReorderQueuePlayers,
   onTimerStatusChange,
 }: Props) {
-  const [pickingNext, setPickingNext] = useState(false)
-  const matchKey = `${match.sideA.id}:${match.sideA.playerIds.join(',')}|${match.sideB.id}:${match.sideB.playerIds.join(',')}`
   const sideAName = teamNameFromCaptain(players, match.sideA.playerIds)
   const sideBName = teamNameFromCaptain(players, match.sideB.playerIds)
   const stintSide =
@@ -67,12 +51,19 @@ export function MatchArena({
   const canEditQueue = !readOnly && Boolean(onReorderQueuePlayers)
   const totalOutside = queue.reduce((sum, team) => sum + team.playerIds.length, 0)
 
-  useEffect(() => {
-    setPickingNext(false)
-  }, [matchKey])
-
   const nextTeam = queue[0] ?? null
   const waitingTeams = queue.slice(1)
+
+  function scoreSide(team: Team, name: string) {
+    return (
+      <>
+        <span className="score-side-name">{name}</span>
+        {team.stintGames >= 1 ? (
+          <span className="score-side-meta">{currentStintMatchNumber(team)}ª partida</span>
+        ) : null}
+      </>
+    )
+  }
 
   return (
     <section
@@ -103,6 +94,8 @@ export function MatchArena({
         readOnly={readOnly}
         matchLabel={`${sideAName} × ${sideBName}`}
         matchDetail={stintLabel}
+        sideA={scoreSide(match.sideA, sideAName)}
+        sideB={scoreSide(match.sideB, sideBName)}
         onDurationChange={onDurationChange}
         onPause={onClockPause}
         onResume={onClockResume}
@@ -112,130 +105,10 @@ export function MatchArena({
       />
 
       <div className="pitch">
-        <div className="pitch-glow" aria-hidden="true" />
-        <div className="pitch-grid">
-          <TeamBoard
-            team={match.sideA}
-            players={players}
-            tone="a"
-            badge="Campo"
-            showStreak={phase === 'playing'}
-          />
-          <div className="vs" aria-hidden="true">
-            <span>VS</span>
-          </div>
-          <TeamBoard
-            team={match.sideB}
-            players={players}
-            tone="b"
-            badge="Campo"
-            showStreak={phase === 'playing'}
-          />
+        <div className="team-columns">
+          <TeamBoard team={match.sideA} players={players} tone="a" />
+          <TeamBoard team={match.sideB} players={players} tone="b" />
         </div>
-
-        {!readOnly && phase === 'ready' ? (
-          <div className="arena-actions">
-            <button
-              type="button"
-              className="btn btn-primary btn-lg"
-              onClick={() => {
-                void unlockAudio()
-                onStart()
-              }}
-            >
-              Começar racha
-            </button>
-            <div className="redraw-actions">
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={() => onRedraw('random')}
-              >
-                Sortear de novo
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={() => onRedraw('alternate')}
-              >
-                Alternar de novo
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={() => onRedraw('arrival')}
-              >
-                Chegada de novo
-              </button>
-            </div>
-          </div>
-        ) : null}
-
-        {!readOnly && phase === 'playing' && !pickingNext ? (
-          <div className="result-actions">
-            <div className="winner-actions">
-              <button
-                type="button"
-                className="btn btn-win btn-win-a"
-                onClick={() => onWinner('A')}
-              >
-                {sideAName} ganhou
-              </button>
-              <button
-                type="button"
-                className="btn btn-win btn-win-b"
-                onClick={() => onWinner('B')}
-              >
-                {sideBName} ganhou
-              </button>
-            </div>
-            <button
-              type="button"
-              className="btn btn-draw"
-              onClick={() => setPickingNext(true)}
-            >
-              Empate
-            </button>
-          </div>
-        ) : null}
-
-        {!readOnly && phase === 'playing' && pickingNext ? (
-          <div className="result-actions draw-pick">
-            <div className="panel-head compact">
-              <h3>Empate — quem é o próximo?</h3>
-              <p>Os dois saem; escolhe quem tem prioridade na volta.</p>
-            </div>
-            <div className="winner-actions">
-              <button
-                type="button"
-                className="btn btn-win btn-win-a"
-                onClick={() => {
-                  setPickingNext(false)
-                  onDraw('A')
-                }}
-              >
-                {sideAName} próximo
-              </button>
-              <button
-                type="button"
-                className="btn btn-win btn-win-b"
-                onClick={() => {
-                  setPickingNext(false)
-                  onDraw('B')
-                }}
-              >
-                {sideBName} próximo
-              </button>
-            </div>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              onClick={() => setPickingNext(false)}
-            >
-              Voltar
-            </button>
-          </div>
-        ) : null}
       </div>
 
       <div className="queue-block">

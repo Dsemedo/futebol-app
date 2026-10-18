@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { Player, Team } from '../types'
 import { playerNames, teamNameFromCaptain } from '../lib/racha'
 
@@ -7,7 +8,7 @@ type Props = {
   tone?: 'a' | 'b' | 'queue'
   badge?: string
   showStreak?: boolean
-  /** When set, each player gets ↑ ↓ / Próximo controls (queue editing). */
+  /** When set, tapping a player reveals ↑ ↓ / Próximo controls (queue editing). */
   editablePlayers?: {
     flatOffset: number
     totalOutside: number
@@ -23,8 +24,13 @@ export function TeamBoard({
   showStreak = false,
   editablePlayers,
 }: Props) {
+  const [selectedId, setSelectedId] = useState<string | null>(null)
   const names = playerNames(players, team.playerIds)
   const displayName = teamNameFromCaptain(players, team.playerIds)
+  const selectedIndex = selectedId ? team.playerIds.indexOf(selectedId) : -1
+  const selectedName = selectedIndex >= 0 ? names[selectedIndex] : null
+  const selectedFlat =
+    editablePlayers && selectedIndex >= 0 ? editablePlayers.flatOffset + selectedIndex : -1
 
   return (
     <article className={`team-board tone-${tone}`}>
@@ -35,52 +41,79 @@ export function TeamBoard({
       {showStreak && team.stintGames >= 1 ? (
         <p className="streak">{team.stintGames + 1}ª partida</p>
       ) : null}
-      <ul className={editablePlayers ? 'is-editable' : undefined}>
-        {names.map((name, index) => {
-          const playerId = team.playerIds[index]
-          const flatIndex = editablePlayers ? editablePlayers.flatOffset + index : -1
-          const canEdit = Boolean(editablePlayers && playerId)
-          return (
-            <li key={`${team.id}-${playerId ?? name}`}>
-              <span className="team-player-name">{name}</span>
-              {canEdit && editablePlayers ? (
-                <span className="queue-player-order">
+      {tone === 'queue' ? (
+        <>
+          <ul className="team-chips">
+            {names.map((name, index) => {
+              const playerId = team.playerIds[index]
+              const key = `${team.id}-${playerId ?? name}`
+              if (!editablePlayers || !playerId) {
+                return (
+                  <li key={key}>
+                    <span className="team-chip">{name}</span>
+                  </li>
+                )
+              }
+              const selected = playerId === selectedId
+              return (
+                <li key={key}>
                   <button
                     type="button"
-                    className="btn btn-icon"
-                    disabled={flatIndex <= 0}
-                    onClick={() => editablePlayers.onMove(flatIndex, flatIndex - 1)}
-                    aria-label={`Subir ${name}`}
-                    title="Subir"
+                    className={`team-chip is-button ${selected ? 'is-selected' : ''}`}
+                    aria-pressed={selected}
+                    onClick={() => setSelectedId(selected ? null : playerId)}
                   >
-                    ↑
+                    {name}
                   </button>
-                  <button
-                    type="button"
-                    className="btn btn-icon"
-                    disabled={flatIndex >= editablePlayers.totalOutside - 1}
-                    onClick={() => editablePlayers.onMove(flatIndex, flatIndex + 1)}
-                    aria-label={`Descer ${name}`}
-                    title="Descer"
-                  >
-                    ↓
-                  </button>
-                  {flatIndex > 0 ? (
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-queue-next"
-                      onClick={() => editablePlayers.onMove(flatIndex, 0)}
-                      aria-label={`Colocar ${name} como próximo`}
-                    >
-                      Próximo
-                    </button>
-                  ) : null}
-                </span>
+                </li>
+              )
+            })}
+          </ul>
+          {editablePlayers && selectedName && selectedFlat >= 0 ? (
+            <div className="chip-controls" role="group" aria-label={`Mover ${selectedName}`}>
+              <span className="chip-controls-name">{selectedName}</span>
+              <button
+                type="button"
+                className="btn btn-icon"
+                disabled={selectedFlat <= 0}
+                onClick={() => editablePlayers.onMove(selectedFlat, selectedFlat - 1)}
+                aria-label={`Subir ${selectedName}`}
+                title="Subir"
+              >
+                ↑
+              </button>
+              <button
+                type="button"
+                className="btn btn-icon"
+                disabled={selectedFlat >= editablePlayers.totalOutside - 1}
+                onClick={() => editablePlayers.onMove(selectedFlat, selectedFlat + 1)}
+                aria-label={`Descer ${selectedName}`}
+                title="Descer"
+              >
+                ↓
+              </button>
+              {selectedFlat > 0 ? (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-queue-next"
+                  onClick={() => editablePlayers.onMove(selectedFlat, 0)}
+                  aria-label={`Colocar ${selectedName} como próximo`}
+                >
+                  Próximo
+                </button>
               ) : null}
+            </div>
+          ) : null}
+        </>
+      ) : (
+        <ul>
+          {names.map((name, index) => (
+            <li key={`${team.id}-${team.playerIds[index] ?? name}`}>
+              <span className="team-player-name">{name}</span>
             </li>
-          )
-        })}
-      </ul>
+          ))}
+        </ul>
+      )}
     </article>
   )
 }

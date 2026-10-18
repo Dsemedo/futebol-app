@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import type { SessionUser } from '../lib/session'
 import {
   approveAdminUser,
@@ -37,6 +37,25 @@ export function HomeScreen({
   const [adminUsers, setAdminUsers] = useState<AuthUser[]>([])
   const [adminBusy, setAdminBusy] = useState(false)
   const [adminError, setAdminError] = useState<string | null>(null)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const initial = (user.name.trim()[0] ?? '?').toUpperCase()
+
+  useEffect(() => {
+    if (!menuOpen) return undefined
+    const onPointerDown = (event: PointerEvent) => {
+      if (!menuRef.current?.contains(event.target as Node)) setMenuOpen(false)
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenuOpen(false)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [menuOpen])
 
   // Legacy sessions may omit `approved` until /api/me refreshes — treat as allowed.
   const approved = Boolean(user.isAppOwner) || user.approved !== false
@@ -114,18 +133,44 @@ export function HomeScreen({
   return (
     <main className="screen home-screen">
       <header className="hero home-hero">
-        <p className="brand">Meu Racha</p>
+        <div className="home-topbar">
+          <p className="brand brand-compact">Meu Racha</p>
+          <div className="account-menu" ref={menuRef}>
+            <button
+              type="button"
+              className="avatar-btn"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              aria-controls="account-menu"
+              aria-label={`Conta de ${user.name}`}
+              onClick={() => setMenuOpen((open) => !open)}
+            >
+              {initial}
+            </button>
+            {menuOpen ? (
+              <div className="account-popover" id="account-menu" role="menu">
+                <div className="account-popover-copy">
+                  <strong>{user.name}</strong>
+                  <span>{user.email}</span>
+                </div>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="btn btn-ghost danger btn-sm"
+                  onClick={onLogout}
+                >
+                  Sair
+                </button>
+              </div>
+            ) : null}
+          </div>
+        </div>
         <h1>Olá, {user.name}.</h1>
         <p className="lede">
           {approved
             ? 'Abra um racha e comande times, cronômetro e fila ao vivo.'
             : 'Conta criada. Assim que o dono aceitar, você poderá criar um racha.'}
         </p>
-        <div className="secondary-actions">
-          <button type="button" className="btn btn-ghost" onClick={onLogout}>
-            Sair
-          </button>
-        </div>
       </header>
 
       {!approved ? (
@@ -194,19 +239,29 @@ export function HomeScreen({
                     onClick={() => void handleOpen(racha.code)}
                   >
                     <span className="racha-list-title">{racha.title}</span>
-                    <span className="racha-list-meta">
-                      {isOpening
-                        ? 'Abrindo…'
-                        : `${roleLabel} · Código ${racha.code}${
-                            racha.updatedAt
-                              ? ` · ${new Date(racha.updatedAt).toLocaleString('pt-BR', {
-                                  day: '2-digit',
-                                  month: 'short',
-                                  hour: '2-digit',
-                                  minute: '2-digit',
-                                })}`
-                              : ''
-                          }`}
+                    <span className="racha-list-chips">
+                      {isOpening ? (
+                        <span className="racha-chip">Abrindo…</span>
+                      ) : (
+                        <>
+                          <span
+                            className={`racha-chip ${racha.role === 'editor' ? 'is-editor' : 'is-owner'}`}
+                          >
+                            {roleLabel}
+                          </span>
+                          <span className="racha-chip">Código {racha.code}</span>
+                          {racha.updatedAt ? (
+                            <span className="racha-chip">
+                              {new Date(racha.updatedAt).toLocaleString('pt-BR', {
+                                day: '2-digit',
+                                month: 'short',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
+                            </span>
+                          ) : null}
+                        </>
+                      )}
                     </span>
                   </button>
                 </li>

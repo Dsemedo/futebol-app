@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from 'react'
+import { memo, useEffect, useState, type ReactNode } from 'react'
 import {
   DEFAULT_MATCH_MINUTES,
   MAX_MATCH_MINUTES,
@@ -26,6 +26,10 @@ type Props = {
   matchLabel?: string
   /** Extra line for album/detail, e.g. streak. */
   matchDetail?: string
+  /** Left side of the scoreboard row (team A). */
+  sideA?: ReactNode
+  /** Right side of the scoreboard row (team B). */
+  sideB?: ReactNode
   onDurationChange: (minutes: number) => void
   onPause: () => void
   onResume: () => void
@@ -43,6 +47,8 @@ export const MatchTimer = memo(function MatchTimer({
   readOnly = false,
   matchLabel,
   matchDetail,
+  sideA,
+  sideB,
   onDurationChange,
   onPause,
   onResume,
@@ -122,26 +128,42 @@ export const MatchTimer = memo(function MatchTimer({
     await reactivateLockScreenTimer()
   }
 
+  const progress = Math.min(
+    1,
+    Math.max(0, timer.remainingSeconds / (Math.max(1, durationMinutes) * 60)),
+  )
+
   return (
-    <div className={`match-timer ${finished ? 'is-finished' : ''} ${urgent ? 'is-urgent' : ''}`}>
-      <div className="timer-head">
-        <h3>Cronômetro</h3>
-        <p>
-          {playing
-            ? finished
-              ? 'Tempo esgotado — marca o vencedor'
-              : timer.status === 'paused'
-                ? atFullTime
-                  ? 'Próxima partida pronta — aperte Começar pra soltar o cronômetro'
-                  : 'Pausado — escolha fila/sair do racha, depois Entrar (só este jogo ou sai do time)'
-                : !onIphone && lockLive.active
-                  ? 'Partida em andamento — tempo na tela de bloqueio'
-                  : 'Partida em andamento'
-            : readOnly
-              ? 'Aguardando o organizador começar'
-              : 'Define o tempo e começa quando estiver pronto'}
-        </p>
+    <div
+      className={`match-timer scoreboard ${finished ? 'is-finished' : ''} ${urgent ? 'is-urgent' : ''}`}
+    >
+      <h3 className="sr-only">Cronômetro</h3>
+      <div className="score-row">
+        {sideA ? <div className="score-side side-a">{sideA}</div> : null}
+        <div className="timer-display" aria-live="polite">
+          <span className="timer-digits">{formatClock(timer.remainingSeconds)}</span>
+          <span className="timer-cap">de {durationMinutes} min</span>
+        </div>
+        {sideB ? <div className="score-side side-b">{sideB}</div> : null}
       </div>
+      <div className="timer-progress" aria-hidden="true">
+        <span style={{ width: `${progress * 100}%` }} />
+      </div>
+      <p className="timer-status">
+        {playing
+          ? finished
+            ? 'Tempo esgotado — marca o vencedor'
+            : timer.status === 'paused'
+              ? atFullTime
+                ? 'Próxima partida pronta — aperte Começar pra soltar o cronômetro'
+                : 'Pausado — escolha fila/sair do racha, depois Entrar (só este jogo ou sai do time)'
+              : !onIphone && lockLive.active
+                ? 'Partida em andamento — tempo na tela de bloqueio'
+                : 'Partida em andamento'
+          : readOnly
+            ? 'Aguardando o organizador começar'
+            : 'Define o tempo e começa quando estiver pronto'}
+      </p>
 
       {showLockBanner ? (
         <div className="timer-lock-banner" role="status">
@@ -152,12 +174,7 @@ export const MatchTimer = memo(function MatchTimer({
         </div>
       ) : null}
 
-      <div className="timer-display" aria-live="polite">
-        <span className="timer-digits">{formatClock(timer.remainingSeconds)}</span>
-        <span className="timer-cap">{durationMinutes} min</span>
-      </div>
-
-      {!readOnly ? (
+      {!readOnly && (!playing || timer.status !== 'running') ? (
         <div className="timer-duration">
           <span>Duração</span>
           <div className="stepper">
