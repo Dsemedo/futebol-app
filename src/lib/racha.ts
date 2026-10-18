@@ -826,6 +826,49 @@ export function hasFieldVacancy(match: Match, playersPerTeam: number): boolean {
 }
 
 /**
+ * Take `inId` out of its outside team without leaving that team short:
+ * - someone who just came off the field (`swapOutIds`, oldest first) takes the slot;
+ * - otherwise later players move up in order, so earlier teams stay complete.
+ * A team that was already incomplete just shrinks. Team ids are preserved.
+ */
+function refillAfterTransfer(
+  queue: Team[],
+  inId: string,
+  swapOutIds: string[],
+  playersPerTeam: number,
+): { queue: Team[]; swappedOutId: string | null } {
+  const teams = queue.map((team) => ({ ...team, playerIds: [...team.playerIds] }))
+  const homeIdx = teams.findIndex((team) => team.playerIds.includes(inId))
+  if (homeIdx < 0) return { queue: teams, swappedOutId: null }
+
+  const home = teams[homeIdx]
+  const wasComplete = home.playerIds.length >= playersPerTeam
+  const slot = home.playerIds.indexOf(inId)
+  home.playerIds.splice(slot, 1)
+
+  const swappedOutId =
+    swapOutIds.find((id) => id !== inId && teams.some((team) => team.playerIds.includes(id))) ??
+    null
+
+  if (swappedOutId) {
+    if (!home.playerIds.includes(swappedOutId)) {
+      for (const team of teams) {
+        team.playerIds = team.playerIds.filter((id) => id !== swappedOutId)
+      }
+      home.playerIds.splice(slot, 0, swappedOutId)
+    }
+  } else if (wasComplete) {
+    const tail = teams.slice(homeIdx)
+    const ids = tail.flatMap((team) => team.playerIds)
+    tail.forEach((team, index) => {
+      team.playerIds = ids.slice(index * playersPerTeam, (index + 1) * playersPerTeam)
+    })
+  }
+
+  return { queue: teams.filter((team) => team.playerIds.length > 0), swappedOutId }
+}
+
+/**
  * Bench/queue player enters an open field slot.
  * - transfer: leaves the outside team and joins the field team
  * - loan: plays this game only; stays on the outside team for the next one
@@ -837,6 +880,8 @@ export function enterFieldSlot(
     queue: Team[]
     playersPerTeam: number
     loans: FieldLoan[]
+    /** Players who came off the field to the queue during this stop, oldest first. */
+    swapOutIds?: string[]
   },
   inId: string,
   mode: FieldEnterMode,
@@ -852,6 +897,7 @@ export function enterFieldSlot(
       inName: string
       teamName: string
       mode: FieldEnterMode
+      swappedOutId: string | null
     }
   | { ok: false; reason: string } {
   const onField = new Set([
@@ -896,14 +942,22 @@ export function enterFieldSlot(
 
   let queue = input.queue
   let loans = input.loans
+  let swappedOutId: string | null = null
 
   if (mode === 'transfer') {
-    queue = input.queue
-      .map((team) => ({
-        ...team,
-        playerIds: team.playerIds.filter((id) => id !== inId),
-      }))
-      .filter((team) => team.playerIds.length > 0)
+    const refilled = refillAfterTransfer(
+      input.queue,
+      inId,
+      input.swapOutIds ?? [],
+      input.playersPerTeam,
+    )
+    queue = refilled.queue
+    swappedOutId = refilled.swappedOutId
+    loans = input.loans.map((loan) => ({
+      ...loan,
+      homeTeamId:
+        queue.find((team) => team.playerIds.includes(loan.playerId))?.id ?? loan.homeTeamId,
+    }))
   } else {
     if (!homeTeam) {
       return {
@@ -936,6 +990,7 @@ export function enterFieldSlot(
     inName: inPlayer.name,
     teamName,
     mode,
+    swappedOutId,
   }
 }
 

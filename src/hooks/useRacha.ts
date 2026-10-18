@@ -52,6 +52,11 @@ type State = {
   /** Prefer filling this side after a mid-game removal. */
   openFieldSide: 'A' | 'B' | null
   loans: FieldLoan[]
+  /**
+   * Came off the field to the queue during this stop, oldest first. The next
+   * transfer from an outside team gives them that player's slot. Local only.
+   */
+  swapOutIds: string[]
 }
 
 type Action =
@@ -89,6 +94,7 @@ const emptyState: State = {
   entrySeq: 0,
   openFieldSide: null,
   loans: [],
+  swapOutIds: [],
 }
 
 function clockRemaining(clock: MatchClock | null): number {
@@ -511,6 +517,9 @@ function reducer(state: State, action: Action): State {
       }
       const match = namedMatch(result.match, result.players)
       const queue = result.queue.map((team) => withCaptainName(team, result.players))
+      const wasLoan = state.loans.some((loan) => loan.playerId === action.id)
+      const swapOutIds = state.swapOutIds.filter((id) => id !== action.id)
+      if (action.destination === 'queue' && !wasLoan) swapOutIds.push(action.id)
       return {
         ...state,
         players: result.players,
@@ -518,6 +527,7 @@ function reducer(state: State, action: Action): State {
         queue,
         teams: syncTeams(match, queue, result.teams, result.players),
         loans: result.loans,
+        swapOutIds,
         openFieldSide: result.side,
         lastMessage:
           result.destination === 'leave'
@@ -540,6 +550,7 @@ function reducer(state: State, action: Action): State {
           queue: state.queue,
           playersPerTeam: state.playersPerTeam,
           loans: state.loans,
+          swapOutIds: state.swapOutIds,
         },
         action.id,
         action.mode,
@@ -560,6 +571,9 @@ function reducer(state: State, action: Action): State {
         queue,
         teams: syncTeams(match, queue, result.teams, result.players),
         loans: result.loans,
+        swapOutIds: state.swapOutIds.filter(
+          (id) => id !== result.swappedOutId && id !== action.id,
+        ),
         openFieldSide: stillOpen ? state.openFieldSide : null,
         lastMessage:
           result.mode === 'loan'
@@ -651,6 +665,7 @@ function reducer(state: State, action: Action): State {
         entrySeq: 2,
         openFieldSide: null,
         loans: [],
+        swapOutIds: [],
         lastMessage:
           waiting > 0
             ? `${how}. ${waiting} já na fila por ordem de chegada.`
@@ -666,6 +681,7 @@ function reducer(state: State, action: Action): State {
         clock: runningClock(state.matchDurationMinutes * 60),
         openFieldSide: null,
         loans: [],
+        swapOutIds: [],
         lastMessage:
           'Jogo rolando! No empate os dois saem e você escolhe quem é o próximo na fila.',
       }
@@ -726,7 +742,12 @@ function reducer(state: State, action: Action): State {
       const resolution = resolveWin(winner, loser)
       resolution.history.winnerPlayerIds = [...fieldWinner.playerIds]
       resolution.history.loserPlayerIds = [...fieldLoser.playerIds]
-      return { ...applyRotation(base, resolution), openFieldSide: null, loans: [] }
+      return {
+        ...applyRotation(base, resolution),
+        openFieldSide: null,
+        loans: [],
+        swapOutIds: [],
+      }
     }
 
     case 'DECLARE_DRAW': {
@@ -757,6 +778,7 @@ function reducer(state: State, action: Action): State {
         ...applyRotation(base, resolution),
         openFieldSide: null,
         loans: [],
+        swapOutIds: [],
       }
     }
 
@@ -771,6 +793,7 @@ function reducer(state: State, action: Action): State {
         entrySeq: 0,
         openFieldSide: null,
         loans: [],
+        swapOutIds: [],
         lastMessage: 'Times limpos. Pode sortear de novo.',
       }
     }
@@ -821,6 +844,9 @@ function reducer(state: State, action: Action): State {
         entrySeq: payload.entrySeq ?? 0,
         loans: payload.loans ?? [],
         openFieldSide: null,
+        swapOutIds: playing
+          ? state.swapOutIds.filter((id) => queue.some((team) => team.playerIds.includes(id)))
+          : [],
         // The synced clock is wall-clock anchored, so viewers see the same
         // remaining time as the organizer.
         clock: playing ? (payload.clock ?? null) : null,

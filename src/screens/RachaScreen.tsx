@@ -46,7 +46,8 @@ export function RachaScreen({
   onBack,
 }: Props) {
   const [copied, setCopied] = useState(false)
-  const [timerStatus, setTimerStatus] = useState<TimerStatus>('idle')
+  const [, setTimerStatus] = useState<TimerStatus>('idle')
+  const [subOpen, setSubOpen] = useState(false)
   const [editors, setEditors] = useState<RachaEditor[]>([])
   const [editorEmail, setEditorEmail] = useState('')
   const [editorsBusy, setEditorsBusy] = useState(false)
@@ -56,6 +57,7 @@ export function RachaScreen({
   )
   const [settingsOpen, setSettingsOpen] = useState(false)
   const wasLiveRef = useRef(hasLiveMatch(racha))
+  const subPanelRef = useRef<HTMLDivElement>(null)
 
   const inMatch = racha.phase === 'ready' || racha.phase === 'playing'
   const live = hasLiveMatch(racha)
@@ -64,10 +66,12 @@ export function RachaScreen({
       ? [...racha.match.sideA.playerIds, ...racha.match.sideB.playerIds]
       : [],
   )
-  const canSubstitute =
-    canEdit &&
-    racha.phase === 'playing' &&
-    (timerStatus === 'paused' || timerStatus === 'finished')
+  // Read the shared clock, not the timer widget: it is unmounted outside Em campo.
+  const clockStopped =
+    racha.clock?.status === 'paused' ||
+    (racha.clock?.status === 'running' && racha.clock.endAt <= Date.now())
+  const canSubstitute = canEdit && racha.phase === 'playing' && clockStopped
+  const showSubPanel = subOpen && canSubstitute
   const fieldVacancy = Boolean(
     racha.match && hasFieldVacancy(racha.match, racha.playersPerTeam),
   )
@@ -94,6 +98,18 @@ export function RachaScreen({
   useEffect(() => {
     void refreshEditors()
   }, [refreshEditors])
+
+  useEffect(() => {
+    if (!canSubstitute) setSubOpen(false)
+  }, [canSubstitute])
+
+  useEffect(() => {
+    if (!showSubPanel) return undefined
+    const frame = window.requestAnimationFrame(() => {
+      subPanelRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [showSubPanel])
 
   // Jump to Em campo only when a match appears or disappears — never trap the user.
   useEffect(() => {
@@ -161,6 +177,25 @@ export function RachaScreen({
     racha.drawTeams(teamMode)
     setMode('live')
   }
+
+  const participantsPanel = (
+    <Participants
+      players={racha.players}
+      playersPerTeam={racha.playersPerTeam}
+      drawn={racha.drawn}
+      fieldPlayerIds={fieldPlayerIds}
+      readOnly={!canEdit}
+      canSubstitute={canSubstitute}
+      hasFieldVacancy={fieldVacancy}
+      loanPlayerIds={loanPlayerIds}
+      onAdd={racha.addPlayer}
+      onRemove={racha.removePlayer}
+      onReorder={racha.reorderPlayers}
+      onRemoveFieldPlayer={racha.removeFieldPlayer}
+      onEnterField={racha.enterFieldSlot}
+      onPlayersPerTeam={racha.setPlayersPerTeam}
+    />
+  )
 
   const showLiveDesk = mode === 'live' && live && !settingsOpen
   const showPrepareDesk = !settingsOpen && (mode === 'prepare' || !live)
@@ -365,6 +400,22 @@ export function RachaScreen({
             onClockAdjust={racha.adjustClock}
             onReorderQueuePlayers={racha.reorderQueuePlayers}
             onTimerStatusChange={onTimerStatusChange}
+            onSubstitute={canEdit ? () => setSubOpen((open) => !open) : undefined}
+            substituteOpen={showSubPanel}
+            afterTeams={
+              showSubPanel ? (
+                <div className="sub-desk" id="sub-panel" ref={subPanelRef}>
+                  {participantsPanel}
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => setSubOpen(false)}
+                  >
+                    Fechar troca
+                  </button>
+                </div>
+              ) : null
+            }
           />
           {racha.history.length > 0 ? <HistoryStrip history={racha.history} /> : null}
         </div>
@@ -372,22 +423,7 @@ export function RachaScreen({
 
       {showPrepareDesk ? (
         <div className="layout prepare-layout">
-          <Participants
-            players={racha.players}
-            playersPerTeam={racha.playersPerTeam}
-            drawn={racha.drawn}
-            fieldPlayerIds={fieldPlayerIds}
-            readOnly={!canEdit}
-            canSubstitute={canSubstitute}
-            hasFieldVacancy={fieldVacancy}
-            loanPlayerIds={loanPlayerIds}
-            onAdd={racha.addPlayer}
-            onRemove={racha.removePlayer}
-            onReorder={racha.reorderPlayers}
-            onRemoveFieldPlayer={racha.removeFieldPlayer}
-            onEnterField={racha.enterFieldSlot}
-            onPlayersPerTeam={racha.setPlayersPerTeam}
-          />
+          {participantsPanel}
 
           {canEdit ? (
             <section className="panel actions-panel">

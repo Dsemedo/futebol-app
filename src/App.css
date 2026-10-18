@@ -825,6 +825,7 @@
 }
 
 .substitute-panel {
+  scroll-margin: 1rem 0 calc(var(--action-bar-h, 0px) + 1rem);
   margin-top: 1rem;
   padding: 0.85rem 0.9rem;
   border: 1px solid rgba(255, 255, 255, 0.12);
@@ -952,6 +953,18 @@
   min-width: 0;
   max-width: 100%;
   animation: pitch-in 0.55s ease both;
+}
+
+.sub-desk {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 0.75rem;
+  scroll-margin-top: 1rem;
+}
+
+.btn-substitute.is-active {
+  border-color: rgba(243, 250, 245, 0.55);
+  background: rgba(255, 255, 255, 0.14);
 }
 
 .team-columns {
@@ -1125,8 +1138,8 @@
   font-size: 1rem;
 }
 
-.app:has(.action-bar) {
-  padding-bottom: calc(var(--action-bar-h, 9.5rem) + 1.25rem);
+.app {
+  padding-bottom: var(--action-bar-space, 0px);
 }
 
 .action-bar {

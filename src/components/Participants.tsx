@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { FieldEnterMode, FieldExitDestination, Player } from '../types'
 
 type Props = {
@@ -39,6 +39,12 @@ export function Participants({
   const [name, setName] = useState('')
   const [leavingId, setLeavingId] = useState<string | null>(null)
   const [enteringId, setEnteringId] = useState<string | null>(null)
+  const substitutePanelRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!leavingId && !enteringId) return
+    substitutePanelRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [leavingId, enteringId])
 
   const leaving = leavingId ? players.find((p) => p.id === leavingId) : null
   const entering = enteringId ? players.find((p) => p.id === enteringId) : null
@@ -150,7 +156,7 @@ export function Participants({
       </div>
 
       {leaving && canSubstitute ? (
-        <div className="substitute-panel">
+        <div className="substitute-panel" ref={substitutePanelRef}>
           <div className="panel-head compact">
             <h3>{leaving.name} sai de campo</h3>
             <p>É saída temporária (volta pra fila) ou sai do racha de hoje?</p>
@@ -184,7 +190,7 @@ export function Participants({
       ) : null}
 
       {entering && canSubstitute ? (
-        <div className="substitute-panel">
+        <div className="substitute-panel" ref={substitutePanelRef}>
           <div className="panel-head compact">
             <h3>{entering.name} entra em campo</h3>
             <p>

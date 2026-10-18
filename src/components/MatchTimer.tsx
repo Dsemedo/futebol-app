@@ -30,6 +30,9 @@ type Props = {
   sideA?: ReactNode
   /** Right side of the scoreboard row (team B). */
   sideB?: ReactNode
+  /** Shown as a pill only while the clock is stopped. */
+  onSubstitute?: () => void
+  substituteOpen?: boolean
   onDurationChange: (minutes: number) => void
   onPause: () => void
   onResume: () => void
@@ -49,6 +52,8 @@ export const MatchTimer = memo(function MatchTimer({
   matchDetail,
   sideA,
   sideB,
+  onSubstitute,
+  substituteOpen = false,
   onDurationChange,
   onPause,
   onResume,
@@ -153,10 +158,12 @@ export const MatchTimer = memo(function MatchTimer({
         {playing
           ? finished
             ? 'Tempo esgotado — marca o vencedor'
-            : timer.status === 'paused'
-              ? atFullTime
-                ? 'Próxima partida pronta — aperte Começar pra soltar o cronômetro'
-                : 'Pausado — escolha fila/sair do racha, depois Entrar (só este jogo ou sai do time)'
+              : timer.status === 'paused'
+                ? atFullTime
+                  ? 'Próxima partida pronta — aperte Começar pra soltar o cronômetro'
+                  : onSubstitute && !readOnly
+                    ? 'Pausado · toque em Trocar jogador pra substituir'
+                    : 'Pausado — escolha fila/sair do racha, depois Entrar (só este jogo ou sai do time)'
               : !onIphone && lockLive.active
                 ? 'Partida em andamento — tempo na tela de bloqueio'
                 : 'Partida em andamento'
@@ -261,6 +268,17 @@ export const MatchTimer = memo(function MatchTimer({
             >
               −30 s
             </button>
+            {onSubstitute && timer.status !== 'running' ? (
+              <button
+                type="button"
+                className={`btn btn-ghost btn-substitute ${substituteOpen ? 'is-active' : ''}`}
+                aria-expanded={substituteOpen}
+                aria-controls="sub-panel"
+                onClick={onSubstitute}
+              >
+                {substituteOpen ? 'Fechar troca' : 'Trocar jogador'}
+              </button>
+            ) : null}
           </>
         ) : readOnly ? (
           <p className="hint">Só o organizador controla o cronômetro.</p>

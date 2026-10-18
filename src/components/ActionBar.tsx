@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { Match, Player, RachaPhase } from '../types'
 import { teamNameFromCaptain, type TeamFormMode } from '../lib/racha'
 import { unlockAudio } from '../lib/whistle'
@@ -176,25 +177,31 @@ export function ActionBar({
   useEffect(() => {
     const bar = barRef.current
     const root = document.documentElement
-    if (!hasContent || !bar) {
+    const clear = () => {
       root.style.removeProperty('--action-bar-h')
+      root.style.removeProperty('--action-bar-space')
+    }
+    if (!hasContent || !bar) {
+      clear()
       return undefined
     }
-    const update = () => root.style.setProperty('--action-bar-h', `${bar.offsetHeight}px`)
+    const update = () => {
+      root.style.setProperty('--action-bar-h', `${bar.offsetHeight}px`)
+      root.style.setProperty('--action-bar-space', `${bar.offsetHeight + 20}px`)
+    }
     update()
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update)
     observer?.observe(bar)
-    return () => {
-      observer?.disconnect()
-      root.style.removeProperty('--action-bar-h')
-    }
+    return clear
   }, [hasContent])
 
   if (!content) return null
 
-  return (
+  // Portal to <body>: inside .screen the bar shares its stacking context and the footer paints over it.
+  return createPortal(
     <div ref={barRef} className="action-bar" role="region" aria-label="Ação do momento">
       <div className="action-bar-inner">{content}</div>
-    </div>
+    </div>,
+    document.body,
   )
 }

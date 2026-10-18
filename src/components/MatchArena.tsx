@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { Match, MatchClock, Player, Team } from '../types'
 import type { TimerStatus } from '../hooks/useMatchTimer'
 import { TeamBoard } from './TeamBoard'
@@ -21,6 +22,10 @@ type Props = {
   onClockAdjust: (deltaSeconds: number) => void
   onReorderQueuePlayers?: (fromIndex: number, toIndex: number) => void
   onTimerStatusChange?: (status: TimerStatus) => void
+  /** Rendered right below the two field teams. */
+  afterTeams?: ReactNode
+  onSubstitute?: () => void
+  substituteOpen?: boolean
 }
 
 export function MatchArena({
@@ -39,6 +44,9 @@ export function MatchArena({
   onClockAdjust,
   onReorderQueuePlayers,
   onTimerStatusChange,
+  afterTeams,
+  onSubstitute,
+  substituteOpen,
 }: Props) {
   const sideAName = teamNameFromCaptain(players, match.sideA.playerIds)
   const sideBName = teamNameFromCaptain(players, match.sideB.playerIds)
@@ -102,6 +110,8 @@ export function MatchArena({
         onReset={onClockReset}
         onAdjust={onClockAdjust}
         onStatusChange={onTimerStatusChange}
+        onSubstitute={onSubstitute}
+        substituteOpen={substituteOpen}
       />
 
       <div className="pitch">
@@ -110,6 +120,8 @@ export function MatchArena({
           <TeamBoard team={match.sideB} players={players} tone="b" />
         </div>
       </div>
+
+      {afterTeams}
 
       <div className="queue-block">
         {liveFocus && nextTeam ? (
