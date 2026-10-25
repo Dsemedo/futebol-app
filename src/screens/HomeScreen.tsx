@@ -7,6 +7,9 @@ import {
   type AuthUser,
   type RachaSummary,
 } from '../lib/api'
+import { ApprovalsScreen } from './ApprovalsScreen'
+
+const ADMIN_REFRESH_MS = 60_000
 
 type Props = {
   user: SessionUser
@@ -37,6 +40,8 @@ export function HomeScreen({
   const [adminUsers, setAdminUsers] = useState<AuthUser[]>([])
   const [adminBusy, setAdminBusy] = useState(false)
   const [adminError, setAdminError] = useState<string | null>(null)
+  const [adminLoading, setAdminLoading] = useState(false)
+  const [view, setView] = useState<'home' | 'approvals'>('home')
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
   const initial = (user.name.trim()[0] ?? '?').toUpperCase()
@@ -69,18 +74,37 @@ export function HomeScreen({
       setAdminUsers([])
       return
     }
+    setAdminLoading(true)
     try {
       const data = await listAdminUsers()
       setAdminUsers(data.users)
       setAdminError(null)
     } catch (err) {
       setAdminError(err instanceof Error ? err.message : 'Falha ao carregar contas')
+    } finally {
+      setAdminLoading(false)
     }
   }, [isAppOwner])
 
   useEffect(() => {
     void refreshAdmin()
-  }, [refreshAdmin])
+    if (!isAppOwner) return undefined
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void refreshAdmin()
+    }
+    const interval = window.setInterval(onVisible, ADMIN_REFRESH_MS)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      window.clearInterval(interval)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [isAppOwner, refreshAdmin])
+
+  function openApprovals() {
+    setMenuOpen(false)
+    setView('approvals')
+    void refreshAdmin()
+  }
 
   async function handleCreate(event: FormEvent) {
     event.preventDefault()
@@ -130,6 +154,23 @@ export function HomeScreen({
     }
   }
 
+  if (isAppOwner && view === 'approvals') {
+    return (
+      <ApprovalsScreen
+        users={adminUsers}
+        loading={adminLoading}
+        busy={adminBusy}
+        error={adminError}
+        onApprove={(id) => void handleApprove(id)}
+        onRevoke={(id) => void handleRevoke(id)}
+        onRefresh={() => void refreshAdmin()}
+        onBack={() => setView('home')}
+      />
+    )
+  }
+
+  const pendingCount = isAppOwner ? pendingUsers.length : 0
+
   return (
     <main className="screen home-screen">
       <header className="hero home-hero">
@@ -142,10 +183,19 @@ export function HomeScreen({
               aria-haspopup="menu"
               aria-expanded={menuOpen}
               aria-controls="account-menu"
-              aria-label={`Conta de ${user.name}`}
+              aria-label={
+                pendingCount > 0
+                  ? `Conta de ${user.name}, ${pendingCount} aprovação(ões) pendente(s)`
+                  : `Conta de ${user.name}`
+              }
               onClick={() => setMenuOpen((open) => !open)}
             >
               {initial}
+              {pendingCount > 0 ? (
+                <span className="avatar-badge" aria-hidden="true">
+                  {pendingCount}
+                </span>
+              ) : null}
             </button>
             {menuOpen ? (
               <div className="account-popover" id="account-menu" role="menu">
@@ -153,6 +203,17 @@ export function HomeScreen({
                   <strong>{user.name}</strong>
                   <span>{user.email}</span>
                 </div>
+                {isAppOwner ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="btn btn-ghost btn-sm menu-approvals"
+                    onClick={openApprovals}
+                  >
+                    <span>Aprovações</span>
+                    {pendingCount > 0 ? <span className="menu-count">{pendingCount}</span> : null}
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   role="menuitem"
@@ -172,6 +233,17 @@ export function HomeScreen({
             : 'Conta criada. Assim que o dono aceitar, você poderá criar um racha.'}
         </p>
       </header>
+
+      {pendingCount > 0 ? (
+        <button type="button" className="approval-banner" onClick={openApprovals}>
+          <span>
+            {pendingCount === 1
+              ? '1 conta aguardando aprovação'
+              : `${pendingCount} contas aguardando aprovação`}
+          </span>
+          <span className="approval-banner-cta">Revisar</span>
+        </button>
+      ) : null}
 
       {!approved ? (
         <section className="panel pending-panel">
@@ -274,60 +346,6 @@ export function HomeScreen({
         ) : null}
       </section>
 
-      {isAppOwner ? (
-        <section className="panel admin-panel">
-          <div className="panel-head">
-            <h2>Contas</h2>
-            <p>
-              Aceite quem pode criar racha. Pendentes: {pendingUsers.length}.
-            </p>
-          </div>
-          {adminError ? <p className="form-error">{adminError}</p> : null}
-          {adminUsers.length === 0 ? (
-            <p className="empty">Nenhuma conta ainda.</p>
-          ) : (
-            <ul className="admin-user-list">
-              {adminUsers.map((account) => (
-                <li key={account.id} className="admin-user-item">
-                  <div className="admin-user-copy">
-                    <strong>{account.name}</strong>
-                    <span>{account.email}</span>
-                    <span className="admin-user-status">
-                      {account.isAppOwner
-                        ? 'Dono do app'
-                        : account.approved
-                          ? 'Aceito'
-                          : 'Aguardando'}
-                    </span>
-                  </div>
-                  <div className="admin-user-actions">
-                    {!account.approved && !account.isAppOwner ? (
-                      <button
-                        type="button"
-                        className="btn btn-accent"
-                        disabled={adminBusy}
-                        onClick={() => void handleApprove(account.id)}
-                      >
-                        Aceitar
-                      </button>
-                    ) : null}
-                    {account.approved && !account.isAppOwner ? (
-                      <button
-                        type="button"
-                        className="btn btn-ghost danger"
-                        disabled={adminBusy}
-                        onClick={() => void handleRevoke(account.id)}
-                      >
-                        Revogar
-                      </button>
-                    ) : null}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      ) : null}
     </main>
   )
 }
