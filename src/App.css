@@ -1226,6 +1226,21 @@
   gap: 0.5rem;
 }
 
+.action-bar.is-inline {
+  position: static;
+  z-index: auto;
+  padding: 0;
+  background: none;
+  backdrop-filter: none;
+  border-top: 0;
+  animation: none;
+}
+
+.action-bar.is-inline .action-bar-inner {
+  max-width: none;
+  margin: 0;
+}
+
 .bar-results {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);

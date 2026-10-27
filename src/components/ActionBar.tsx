@@ -16,6 +16,8 @@ type Props = {
   onStart: () => void
   onWinner: (side: 'A' | 'B') => void
   onDraw: (nextFirst: 'A' | 'B') => void
+  /** Fixed to the bottom of the screen; otherwise flows with the page content. */
+  docked?: boolean
 }
 
 function TeamButton({
@@ -55,6 +57,7 @@ export function ActionBar({
   onStart,
   onWinner,
   onDraw,
+  docked = true,
 }: Props) {
   const [pickingNext, setPickingNext] = useState(false)
   const barRef = useRef<HTMLDivElement>(null)
@@ -181,7 +184,7 @@ export function ActionBar({
       root.style.removeProperty('--action-bar-h')
       root.style.removeProperty('--action-bar-space')
     }
-    if (!hasContent || !bar) {
+    if (!docked || !hasContent || !bar) {
       clear()
       return undefined
     }
@@ -192,10 +195,21 @@ export function ActionBar({
     update()
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update)
     observer?.observe(bar)
-    return clear
-  }, [hasContent])
+    return () => {
+      observer?.disconnect()
+      clear()
+    }
+  }, [docked, hasContent])
 
   if (!content) return null
+
+  if (!docked) {
+    return (
+      <div className="action-bar is-inline" role="region" aria-label="Ação do momento">
+        <div className="action-bar-inner">{content}</div>
+      </div>
+    )
+  }
 
   // Portal to <body>: inside .screen the bar shares its stacking context and the footer paints over it.
   return createPortal(

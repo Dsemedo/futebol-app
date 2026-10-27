@@ -200,6 +200,19 @@ export function RachaScreen({
   const showLiveDesk = mode === 'live' && live && !settingsOpen
   const showPrepareDesk = !settingsOpen && (mode === 'prepare' || !live)
 
+  const actionBarProps = {
+    phase: racha.phase,
+    match: racha.match,
+    players: racha.players,
+    canDraw: racha.canDraw,
+    live,
+    playersPerTeam: racha.playersPerTeam,
+    onDrawTeams: drawAndShow,
+    onStart: racha.startMatch,
+    onWinner: racha.declareWinner,
+    onDraw: racha.declareDraw,
+  }
+
   return (
     <main
       className={`screen racha-screen ${showLiveDesk ? 'is-live-desk' : ''} ${
@@ -403,18 +416,23 @@ export function RachaScreen({
             onSubstitute={canEdit ? () => setSubOpen((open) => !open) : undefined}
             substituteOpen={showSubPanel}
             afterTeams={
-              showSubPanel ? (
-                <div className="sub-desk" id="sub-panel" ref={subPanelRef}>
-                  {participantsPanel}
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    onClick={() => setSubOpen(false)}
-                  >
-                    Fechar troca
-                  </button>
-                </div>
-              ) : null
+              <>
+                {canEdit && racha.phase === 'ready' ? (
+                  <ActionBar {...actionBarProps} desk="live" docked={false} />
+                ) : null}
+                {showSubPanel ? (
+                  <div className="sub-desk" id="sub-panel" ref={subPanelRef}>
+                    {participantsPanel}
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => setSubOpen(false)}
+                    >
+                      Fechar troca
+                    </button>
+                  </div>
+                ) : null}
+              </>
             }
           />
           {racha.history.length > 0 ? <HistoryStrip history={racha.history} /> : null}
@@ -439,6 +457,7 @@ export function RachaScreen({
                   Sorteio mistura os primeiros da lista. Alternada: 1º no A, 2º no B…
                   Chegada: primeiros {racha.playersPerTeam} no A, próximos no B.
                 </p>
+                <ActionBar {...actionBarProps} desk="prepare" docked={false} />
                 {live ? (
                   <button
                     type="button"
@@ -476,20 +495,8 @@ export function RachaScreen({
         </div>
       ) : null}
 
-      {canEdit && !settingsOpen ? (
-        <ActionBar
-          desk={showLiveDesk ? 'live' : 'prepare'}
-          phase={racha.phase}
-          match={racha.match}
-          players={racha.players}
-          canDraw={racha.canDraw}
-          live={live}
-          playersPerTeam={racha.playersPerTeam}
-          onDrawTeams={drawAndShow}
-          onStart={racha.startMatch}
-          onWinner={racha.declareWinner}
-          onDraw={racha.declareDraw}
-        />
+      {canEdit && !settingsOpen && showLiveDesk && racha.phase === 'playing' ? (
+        <ActionBar {...actionBarProps} desk="live" />
       ) : null}
     </main>
   )
