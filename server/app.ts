@@ -14,6 +14,7 @@ import {
   listEditors,
   listRachasForUser,
   listUsersForAdmin,
+  rejectUser,
   removeEditor,
   setUserApproved,
   toPublicUser,
@@ -265,6 +266,40 @@ app.post('/api/admin/users/:id/revoke', requireAuth, async (req, res) => {
   } catch (err) {
     console.error(err)
     res.status(500).json({ error: 'Falha ao revogar conta.' })
+  }
+})
+
+app.post('/api/admin/users/:id/reject', requireAuth, async (req, res) => {
+  try {
+    const owner = await requireAppOwner(req, res)
+    if (!owner) return
+    if (req.params.id === owner.id) {
+      res.status(400).json({ error: 'Você não pode reprovar a própria conta.' })
+      return
+    }
+    const target = await findUserById(req.params.id)
+    if (!target) {
+      res.status(404).json({ error: 'Conta não encontrada.' })
+      return
+    }
+    if (isAppOwner(target)) {
+      res.status(400).json({ error: 'Não dá pra reprovar o dono do app.' })
+      return
+    }
+    const updated = await rejectUser(req.params.id)
+    if (!updated) {
+      res.status(404).json({ error: 'Conta não encontrada.' })
+      return
+    }
+    res.json({
+      user: {
+        ...updated,
+        isAppOwner: false,
+      },
+    })
+  } catch (err) {
+    console.error(err)
+    res.status(500).json({ error: 'Falha ao reprovar conta.' })
   }
 })
 

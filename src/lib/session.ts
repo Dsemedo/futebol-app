@@ -3,6 +3,7 @@ export type SessionUser = {
   email: string
   name: string
   approved?: boolean
+  rejected?: boolean
   isAppOwner?: boolean
 }
 

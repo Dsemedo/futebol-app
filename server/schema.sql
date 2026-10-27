@@ -41,6 +41,9 @@ alter table users
   alter column approved set default false,
   alter column approved set not null;
 
+-- Cadastro reprovado pelo dono do app (null = aguardando).
+alter table users add column if not exists rejected_at bigint;
+
 alter table users enable row level security;
 alter table rachas enable row level security;
 alter table racha_editors enable row level security;

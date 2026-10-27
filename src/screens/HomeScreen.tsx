@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import type { SessionUser } from '../lib/session'
 import {
   approveAdminUser,
+  rejectAdminUser,
   listAdminUsers,
   revokeAdminUser,
   type AuthUser,
@@ -67,7 +68,8 @@ export function HomeScreen({
   const isAppOwner = Boolean(user.isAppOwner)
   const ownedCount = rachas.filter((r) => r.role !== 'editor').length
   const showCreate = !rachasLoading && ownedCount === 0 && approved
-  const pendingUsers = adminUsers.filter((u) => !u.approved && !u.isAppOwner)
+  const pendingUsers = adminUsers.filter((u) => !u.approved && !u.rejected && !u.isAppOwner)
+  const rejected = !approved && Boolean(user.rejected)
 
   const refreshAdmin = useCallback(async () => {
     if (!isAppOwner) {
@@ -141,6 +143,19 @@ export function HomeScreen({
     }
   }
 
+  async function handleReject(userId: string) {
+    setAdminBusy(true)
+    setAdminError(null)
+    try {
+      await rejectAdminUser(userId)
+      await refreshAdmin()
+    } catch (err) {
+      setAdminError(err instanceof Error ? err.message : 'Não deu pra reprovar')
+    } finally {
+      setAdminBusy(false)
+    }
+  }
+
   async function handleRevoke(userId: string) {
     setAdminBusy(true)
     setAdminError(null)
@@ -162,6 +177,7 @@ export function HomeScreen({
         busy={adminBusy}
         error={adminError}
         onApprove={(id) => void handleApprove(id)}
+        onReject={(id) => void handleReject(id)}
         onRevoke={(id) => void handleRevoke(id)}
         onRefresh={() => void refreshAdmin()}
         onBack={() => setView('home')}
@@ -230,7 +246,9 @@ export function HomeScreen({
         <p className="lede">
           {approved
             ? 'Abra um racha e comande times, cronômetro e fila ao vivo.'
-            : 'Conta criada. Assim que o dono aceitar, você poderá criar um racha.'}
+            : rejected
+              ? 'Seu cadastro não foi aprovado para criar rachas.'
+              : 'Conta criada. Assim que o dono aceitar, você poderá criar um racha.'}
         </p>
       </header>
 
@@ -248,11 +266,23 @@ export function HomeScreen({
       {!approved ? (
         <section className="panel pending-panel">
           <div className="panel-head">
-            <h2>Aguardando aceite</h2>
-            <p>
-              Você já pode entrar na conta. Criar racha só libera depois que o dono do
-              app aceitar seu cadastro.
-            </p>
+            {rejected ? (
+              <>
+                <h2>Cadastro não aprovado</h2>
+                <p>
+                  Você ainda pode acompanhar rachas pelo link ou entrar como
+                  co-organizador, mas não pode criar um racha.
+                </p>
+              </>
+            ) : (
+              <>
+                <h2>Aguardando aceite</h2>
+                <p>
+                  Você já pode entrar na conta. Criar racha só libera depois que o dono do
+                  app aceitar seu cadastro.
+                </p>
+              </>
+            )}
           </div>
         </section>
       ) : null}

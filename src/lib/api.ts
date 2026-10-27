@@ -101,6 +101,13 @@ export function revokeAdminUser(userId: string) {
   )
 }
 
+export function rejectAdminUser(userId: string) {
+  return request<{ user: AuthUser }>(
+    `/api/admin/users/${encodeURIComponent(userId)}/reject`,
+    { method: 'POST' },
+  )
+}
+
 export function listRachas() {
   return request<{ rachas: RachaSummary[] }>('/api/rachas')
 }

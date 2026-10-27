@@ -8,6 +8,7 @@ export type UserRecord = {
   passwordHash: string
   createdAt: number
   approved: boolean
+  rejected: boolean
 }
 
 export type PublicUser = {
@@ -15,6 +16,7 @@ export type PublicUser = {
   email: string
   name: string
   approved: boolean
+  rejected: boolean
   createdAt: number
 }
 
@@ -38,6 +40,7 @@ type UserRow = {
   password_hash: string
   created_at: string | number
   approved: boolean
+  rejected_at: string | number | null
 }
 
 type RachaRow = {
@@ -63,6 +66,7 @@ function mapUser(row: UserRow): UserRecord {
     passwordHash: row.password_hash,
     createdAt: toMs(row.created_at),
     approved: Boolean(row.approved),
+    rejected: !row.approved && row.rejected_at != null,
   }
 }
 
@@ -72,6 +76,7 @@ export function toPublicUser(user: UserRecord): PublicUser {
     email: user.email,
     name: user.name,
     approved: user.approved,
+    rejected: user.rejected,
     createdAt: user.createdAt,
   }
 }
@@ -113,7 +118,7 @@ export async function createShareCode(): Promise<string> {
 }
 
 const USER_SELECT =
-  'id, email, name, password_hash, created_at, approved'
+  'id, email, name, password_hash, created_at, approved, rejected_at'
 
 export async function findUserByEmail(email: string): Promise<UserRecord | undefined> {
   const result = await getPool().query<UserRow>(
@@ -144,6 +149,7 @@ export async function createUser(input: {
     passwordHash: input.passwordHash,
     createdAt: Date.now(),
     approved: Boolean(input.approved),
+    rejected: false,
   }
   await getPool().query(
     `insert into users (id, email, name, password_hash, created_at, approved)
@@ -161,15 +167,26 @@ export async function listUsersForAdmin(): Promise<PublicUser[]> {
   return result.rows.map((row) => toPublicUser(mapUser(row)))
 }
 
+/** Accept (true) or send back to pending (false). Always clears a previous rejection. */
 export async function setUserApproved(
   userId: string,
   approved: boolean,
 ): Promise<PublicUser | undefined> {
   const result = await getPool().query<UserRow>(
-    `update users set approved = $2
+    `update users set approved = $2, rejected_at = null
      where id = $1
      returning ${USER_SELECT}`,
     [userId, approved],
+  )
+  return result.rows[0] ? toPublicUser(mapUser(result.rows[0])) : undefined
+}
+
+export async function rejectUser(userId: string): Promise<PublicUser | undefined> {
+  const result = await getPool().query<UserRow>(
+    `update users set approved = false, rejected_at = $2
+     where id = $1
+     returning ${USER_SELECT}`,
+    [userId, Date.now()],
   )
   return result.rows[0] ? toPublicUser(mapUser(result.rows[0])) : undefined
 }

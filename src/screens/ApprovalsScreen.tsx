@@ -6,6 +6,7 @@ type Props = {
   busy: boolean
   error: string | null
   onApprove: (userId: string) => void
+  onReject: (userId: string) => void
   onRevoke: (userId: string) => void
   onRefresh: () => void
   onBack: () => void
@@ -27,12 +28,14 @@ export function ApprovalsScreen({
   busy,
   error,
   onApprove,
+  onReject,
   onRevoke,
   onRefresh,
   onBack,
 }: Props) {
-  const pending = users.filter((u) => !u.approved && !u.isAppOwner)
+  const pending = users.filter((u) => !u.approved && !u.rejected && !u.isAppOwner)
   const approved = users.filter((u) => u.approved || u.isAppOwner)
+  const rejected = users.filter((u) => u.rejected && !u.approved && !u.isAppOwner)
 
   return (
     <main className="screen home-screen approvals-screen">
@@ -81,6 +84,14 @@ export function ApprovalsScreen({
                   >
                     Aceitar
                   </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost danger"
+                    disabled={busy}
+                    onClick={() => onReject(account.id)}
+                  >
+                    Reprovar
+                  </button>
                 </div>
               </li>
             ))}
@@ -122,6 +133,35 @@ export function ApprovalsScreen({
           </ul>
         )}
       </section>
+
+      {rejected.length > 0 ? (
+        <section className="panel" aria-labelledby="rejected-title">
+          <div className="panel-head">
+            <h2 id="rejected-title">Reprovadas · {rejected.length}</h2>
+          </div>
+          <ul className="admin-user-list">
+            {rejected.map((account) => (
+              <li key={account.id} className="admin-user-item">
+                <div className="admin-user-copy">
+                  <strong>{account.name}</strong>
+                  <span>{account.email}</span>
+                  <span className="admin-user-status">Reprovada</span>
+                </div>
+                <div className="admin-user-actions">
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    disabled={busy}
+                    onClick={() => onApprove(account.id)}
+                  >
+                    Aceitar
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </main>
   )
 }

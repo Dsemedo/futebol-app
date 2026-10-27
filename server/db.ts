@@ -197,6 +197,10 @@ async function migrateApprovedColumn(db: pg.Pool): Promise<void> {
       alter column approved set default false,
       alter column approved set not null
   `)
+  // Null = pending (or revoked back to pending); set = owner rejected the signup.
+  await db.query(`
+    alter table users add column if not exists rejected_at bigint
+  `)
 
   const ownerEmail = (process.env.APP_OWNER_EMAIL || '').trim().toLowerCase()
   if (ownerEmail) {
