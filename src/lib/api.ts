@@ -105,7 +105,7 @@ export function listRachas() {
   return request<{ rachas: RachaSummary[] }>('/api/rachas')
 }
 
-export function createRacha(input: { title: string; state?: PersistedRachaState }) {
+export function createRacha(input: { title: string }) {
   return request<{ racha: RachaDetail }>('/api/rachas', {
     method: 'POST',
     body: JSON.stringify(input),

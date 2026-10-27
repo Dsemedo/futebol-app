@@ -309,11 +309,8 @@ app.post('/api/rachas', requireAuth, async (req, res) => {
       return
     }
     const title = String(req.body?.title || 'Racha').trim()
-    const state =
-      req.body?.state && typeof req.body.state === 'object'
-        ? (req.body.state as RachaState)
-        : defaultState()
-    const racha = await createRacha({ ownerId: auth.sub, title, state })
+    // A new racha always starts empty: client state may belong to another racha/account.
+    const racha = await createRacha({ ownerId: auth.sub, title, state: defaultState() })
     res.status(201).json({
       racha: {
         id: racha.id,

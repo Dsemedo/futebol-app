@@ -21,45 +21,6 @@ type Options = {
   loggedIn: boolean
 }
 
-const emptyState = (): PersistedRachaState => ({
-  players: [],
-  playersPerTeam: 5,
-  matchDurationMinutes: 7,
-  teams: [],
-  match: null,
-  queue: [],
-  phase: 'setup',
-  history: [],
-  entrySeq: 0,
-})
-
-function playerCount(state: PersistedRachaState | undefined | null): number {
-  return Array.isArray(state?.players) ? state.players.length : 0
-}
-
-function isRemoteEmpty(state: PersistedRachaState): boolean {
-  return (
-    playerCount(state) === 0 &&
-    (!state.teams || state.teams.length === 0) &&
-    !state.match &&
-    (!state.queue || state.queue.length === 0)
-  )
-}
-
-/** Prefer remote when it has data; otherwise keep local session so we don't wipe names. */
-function pickOwnerState(
-  remote: PersistedRachaState,
-  local: PersistedRachaState,
-): { state: PersistedRachaState; seededFromLocal: boolean } {
-  if (!isRemoteEmpty(remote)) {
-    return { state: remote, seededFromLocal: false }
-  }
-  if (playerCount(local) > 0) {
-    return { state: local, seededFromLocal: true }
-  }
-  return { state: remote, seededFromLocal: false }
-}
-
 function resolveEditable(
   canEditFlag: boolean | undefined,
   ownerId: string | undefined,
@@ -124,17 +85,6 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
 
       // Pending local edit: adopt newer rev and push our state on top.
       if (canEditRef.current && localGenRef.current !== pushedGenRef.current) {
-        revRef.current = incomingRev
-        setRev(incomingRev)
-        void flushPushRef.current()
-        return
-      }
-
-      if (
-        canEditRef.current &&
-        isRemoteEmpty(state) &&
-        playerCount(snapshotRef.current) > 0
-      ) {
         revRef.current = incomingRev
         setRev(incomingRev)
         void flushPushRef.current()
@@ -254,13 +204,7 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
         data.racha.ownerId,
         options.forceViewOnly,
       )
-      const remote = data.racha.state
-      const local = snapshotRef.current
-      const chosen =
-        editable && !options.forceViewOnly
-          ? pickOwnerState(remote, local)
-          : { state: remote, seededFromLocal: false }
-
+      // The server is the only source of truth: local state may belong to another racha.
       attachRacha({
         code: data.racha.code,
         title: data.racha.title,
@@ -269,10 +213,8 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
         canEdit: editable,
         isOwner: Boolean(data.racha.isOwner),
         forceViewOnly: options.forceViewOnly,
-        state: chosen.state,
+        state: data.racha.state,
       })
-
-      return chosen.seededFromLocal
     },
     [attachRacha],
   )
@@ -548,12 +490,7 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
       setCreating(true)
       setError(null)
       try {
-        const local = snapshotRef.current
-        const seed = playerCount(local) > 0 ? local : emptyState()
-        const data = await createRacha({
-          title: rachaTitle || 'Racha',
-          state: seed,
-        })
+        const data = await createRacha({ title: rachaTitle || 'Racha' })
         const user = getUser()
         attachRacha({
           code: data.racha.code,

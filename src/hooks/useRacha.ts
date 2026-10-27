@@ -78,6 +78,7 @@ type Action =
   | { type: 'ADJUST_CLOCK'; deltaSeconds: number }
   | { type: 'RESET_MATCH' }
   | { type: 'FULL_RESET' }
+  | { type: 'CLEAR_LOCAL' }
   | { type: 'HYDRATE'; payload: import('../lib/storage').PersistedRachaState }
 
 const emptyState: State = {
@@ -808,6 +809,11 @@ function reducer(state: State, action: Action): State {
       }
     }
 
+    case 'CLEAR_LOCAL': {
+      clearRachaState()
+      return emptyState
+    }
+
     case 'HYDRATE': {
       const payload = action.payload
       const playing = payload.phase === 'playing' && payload.match
@@ -969,6 +975,11 @@ export function useRacha() {
     dispatch({ type: 'HYDRATE', payload })
   }, [])
 
+  /** Forget this device's copy of the racha (leaving it or switching accounts). */
+  const clearLocal = useCallback(() => {
+    dispatch({ type: 'CLEAR_LOCAL' })
+  }, [])
+
   const snapshot = useMemo(
     () => ({
       players: state.players,
@@ -1020,6 +1031,7 @@ export function useRacha() {
     resetMatch,
     fullReset,
     hydrate,
+    clearLocal,
     canDraw: canDrawTeams(state.players.length, state.playersPerTeam),
     drawn: state.phase === 'ready' || state.phase === 'playing',
   }

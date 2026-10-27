@@ -48,6 +48,8 @@ export default function App() {
   }, [])
 
   function handleLoggedIn() {
+    // Another account may have used this device: never carry its names over.
+    racha.clearLocal()
     setUser(getUser())
   }
 
@@ -55,10 +57,12 @@ export default function App() {
     clearSession()
     setUser(null)
     sync.leaveRacha()
+    racha.clearLocal()
   }
 
   function handleBackFromRacha() {
     sync.leaveRacha()
+    racha.clearLocal()
   }
 
   return (
