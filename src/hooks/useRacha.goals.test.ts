@@ -47,6 +47,23 @@ const idOf = (state: State, name: string) => state.players.find((p) => p.name ==
   )
 }
 
+// own goal with author: must come from the rival side, shows in history, not in the ranking
+{
+  const start = nightWithMatch()
+  const ana = idOf(start, 'Ana')
+  const beto = idOf(start, 'Beto')
+  let state = run(
+    start,
+    { type: 'ADD_GOAL', side: 'A', playerId: ana, ownGoal: true },
+    { type: 'ADD_GOAL', side: 'A', playerId: beto, ownGoal: true },
+  )
+  assert.equal(state.goals.length, 1, 'Beto (side A) cannot own-goal for side A')
+  assert.equal(state.goals[0].playerId, ana)
+  state = reducer(state, { type: 'DECLARE_WINNER', side: 'A' })
+  assert.deepEqual(state.history[0].scorers, [['Ana (contra)'], []])
+  assert.deepEqual(state.scorers, [])
+}
+
 // a result that contradicts the live score is saved without a score
 {
   const start = nightWithMatch()

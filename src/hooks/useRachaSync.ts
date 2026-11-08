@@ -14,6 +14,7 @@ import { getClientId } from '../lib/clientId'
 import { getUser } from '../lib/session'
 import type { PersistedRachaState } from '../lib/storage'
 import { getSupabase } from '../lib/supabase'
+import { mergeGoals, normalizeGoals, sameMatch } from '../lib/goals'
 
 type Options = {
   snapshot: PersistedRachaState
@@ -62,6 +63,8 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
   const attachedCodeRef = useRef<string | null>(null)
   const codeRef = useRef<string | null>(null)
   const channelRef = useRef<RealtimeChannel | null>(null)
+  /** Last state the server confirmed: the common base when two organizers edit at once. */
+  const serverStateRef = useRef<PersistedRachaState | null>(null)
   snapshotRef.current = snapshot
   revRef.current = rev
   canEditRef.current = canEdit
@@ -79,23 +82,52 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
     [onRemoteState],
   )
 
+  /**
+   * Another organizer saved while this device had unsent edits. Same match:
+   * keep both sides' goals instead of overwriting theirs. Different match:
+   * null, and the local state wins as before.
+   */
+  const mergeRemoteGoals = useCallback((remote: PersistedRachaState): PersistedRachaState | null => {
+    const local = snapshotRef.current
+    if (!sameMatch(local.match, remote.match)) return null
+    const base = serverStateRef.current
+    const baseGoals = base && sameMatch(base.match, local.match) ? normalizeGoals(base.goals) : []
+    return {
+      ...local,
+      goals: mergeGoals(baseGoals, local.goals ?? [], normalizeGoals(remote.goals)),
+    }
+  }, [])
+
+  const adoptMergedState = useCallback(
+    (merged: PersistedRachaState) => {
+      // flushPush reads the ref before React re-renders with the merged state.
+      snapshotRef.current = merged
+      applyRemoteState(merged)
+    },
+    [applyRemoteState],
+  )
+
   const ingestRemote = useCallback(
     (incomingRev: number, state: PersistedRachaState) => {
       if (incomingRev <= revRef.current) return
 
-      // Pending local edit: adopt newer rev and push our state on top.
+      // Pending local edit: adopt newer rev, merge goals, and push on top.
       if (canEditRef.current && localGenRef.current !== pushedGenRef.current) {
         revRef.current = incomingRev
         setRev(incomingRev)
+        const merged = mergeRemoteGoals(state)
+        serverStateRef.current = state
+        if (merged) adoptMergedState(merged)
         void flushPushRef.current()
         return
       }
 
       revRef.current = incomingRev
       setRev(incomingRev)
+      serverStateRef.current = state
       applyRemoteState(state)
     },
-    [applyRemoteState],
+    [applyRemoteState, adoptMergedState, mergeRemoteGoals],
   )
 
   const flushPushRef = useRef<() => Promise<void>>(async () => {})
@@ -131,6 +163,7 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
       setIsOwner(owner)
       setCanEdit(input.canEdit)
       canEditRef.current = input.canEdit
+      serverStateRef.current = input.state ?? null
       if (input.state) {
         applyRemoteState(input.state)
       }
@@ -145,6 +178,7 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
 
   const leaveRacha = useCallback(() => {
     attachedCodeRef.current = null
+    serverStateRef.current = null
     localGenRef.current = 0
     pushedGenRef.current = 0
     snapshotSigRef.current = ''
@@ -303,6 +337,7 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
           const data = await pushRachaState(activeCode, snapshotRef.current, rev)
           revRef.current = data.racha.rev
           setRev(data.racha.rev)
+          serverStateRef.current = data.racha.state
           if (gen === localGenRef.current) {
             pushedGenRef.current = gen
           }
@@ -326,10 +361,14 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
           if (err instanceof ApiError && err.status === 409) {
             const body = err.body as { racha?: { rev: number; state: PersistedRachaState } }
             if (body.racha) {
-              // Organizer keeps local match result and retries on the newer rev.
+              // Organizer keeps local match result and retries on the newer rev,
+              // merging goals the other organizer recorded in the same match.
               rev = body.racha.rev
               revRef.current = rev
               setRev(rev)
+              const merged = mergeRemoteGoals(body.racha.state)
+              serverStateRef.current = body.racha.state
+              if (merged) adoptMergedState(merged)
               continue
             }
           }
@@ -351,7 +390,7 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
         void flushPush()
       }
     }
-  }, [])
+  }, [adoptMergedState, mergeRemoteGoals])
 
   flushPushRef.current = flushPush
 

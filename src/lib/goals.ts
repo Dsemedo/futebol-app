@@ -44,23 +44,31 @@ export function goalMinute(goal: MatchGoal): string | null {
   return `${Math.max(1, Math.ceil(goal.elapsedSeconds / 60))}'`
 }
 
-export function goalScorerName(goal: MatchGoal, players: Player[]): string {
-  if (goal.ownGoal) return 'Gol contra'
-  if (!goal.playerId) return 'Sem autor'
-  return players.find((player) => player.id === goal.playerId)?.name ?? 'Jogador'
+function playerName(players: Player[], playerId: string): string | null {
+  return players.find((player) => player.id === playerId)?.name ?? null
 }
 
-/** "Beto (2)", "Zeca", "Contra", "?" — in the order goals were scored. */
+export function goalScorerName(goal: MatchGoal, players: Player[]): string {
+  if (goal.ownGoal) {
+    const author = goal.playerId ? playerName(players, goal.playerId) : null
+    return author ? `${author} (contra)` : 'Gol contra'
+  }
+  if (!goal.playerId) return 'Sem autor'
+  return playerName(players, goal.playerId) ?? 'Jogador'
+}
+
+/** "Beto (2)", "Zeca", "Ana (contra)", "Contra", "?" — in the order goals were scored. */
 export function scorerLabels(goals: MatchGoal[], side: 'A' | 'B', players: Player[]): string[] {
   const order: string[] = []
   const counts = new Map<string, number>()
   for (const goal of goals) {
     if (goal.side !== side) continue
+    const author = goal.playerId ? playerName(players, goal.playerId) : null
     const label = goal.ownGoal
-      ? 'Contra'
-      : goal.playerId
-        ? (players.find((player) => player.id === goal.playerId)?.name ?? '?')
-        : '?'
+      ? author
+        ? `${author} (contra)`
+        : 'Contra'
+      : (author ?? '?')
     if (!counts.has(label)) order.push(label)
     counts.set(label, (counts.get(label) ?? 0) + 1)
   }
@@ -99,7 +107,7 @@ export function addToTally(
   return next.sort((x, y) => y.goals - x.goals).slice(0, MAX_TALLY_ENTRIES)
 }
 
-/** Keep only goals whose side exists and whose scorer is on that side right now. */
+/** Scorer must be on the credited side right now; an own-goal author must be on the rival side. */
 export function sanitizeGoalsForMatch(goals: MatchGoal[], match: Match): MatchGoal[] {
   return goals
     .filter((goal) => {
@@ -110,6 +118,34 @@ export function sanitizeGoalsForMatch(goals: MatchGoal[], match: Match): MatchGo
       return goal.ownGoal ? rival.playerIds.includes(goal.playerId) : team.playerIds.includes(goal.playerId)
     })
     .slice(0, MAX_GOALS_PER_MATCH)
+}
+
+/**
+ * Three-way merge for two organizers editing the same match at once:
+ * keep the other side's goals, re-apply what this device added or removed
+ * since the last version the server confirmed (`base`).
+ */
+export function mergeGoals(base: MatchGoal[], local: MatchGoal[], remote: MatchGoal[]): MatchGoal[] {
+  const baseIds = new Set(base.map((goal) => goal.id))
+  const localIds = new Set(local.map((goal) => goal.id))
+  const remoteIds = new Set(remote.map((goal) => goal.id))
+  const merged = remote.filter((goal) => !(baseIds.has(goal.id) && !localIds.has(goal.id)))
+  for (const goal of local) {
+    if (!baseIds.has(goal.id) && !remoteIds.has(goal.id)) merged.push(goal)
+  }
+  return merged
+    .map((goal, index) => ({ goal, index }))
+    .sort((x, y) => {
+      const a = x.goal.elapsedSeconds ?? Number.POSITIVE_INFINITY
+      const b = y.goal.elapsedSeconds ?? Number.POSITIVE_INFINITY
+      return a === b ? x.index - y.index : a - b
+    })
+    .map(({ goal }) => goal)
+    .slice(0, MAX_GOALS_PER_MATCH)
+}
+
+export function sameMatch(x: Match | null | undefined, y: Match | null | undefined): boolean {
+  return Boolean(x && y && x.sideA.id === y.sideA.id && x.sideB.id === y.sideB.id)
 }
 
 function cleanString(value: unknown, max: number): string | null {

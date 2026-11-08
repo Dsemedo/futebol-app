@@ -420,7 +420,7 @@ export function reducer(state: State, action: Action): State {
       const goal: MatchGoal = {
         id: createId(),
         side: action.side,
-        playerId: action.ownGoal ? null : action.playerId,
+        playerId: action.playerId,
         elapsedSeconds: Math.max(0, elapsed),
       }
       if (action.ownGoal) goal.ownGoal = true

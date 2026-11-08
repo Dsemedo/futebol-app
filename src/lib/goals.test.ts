@@ -5,7 +5,10 @@ import {
   addToTally,
   goalCountsByPlayer,
   goalMinute,
+  goalScorerName,
+  mergeGoals,
   normalizeGoals,
+  sameMatch,
   normalizeTally,
   sanitizeGoalsForMatch,
   scoreMatchesResult,
@@ -57,6 +60,22 @@ function goal(side: 'A' | 'B', playerId: string | null, extra: Partial<MatchGoal
   ]
   assert.deepEqual(scorerLabels(goals, 'A', players), ['Beto (2)', 'Contra', '?'])
   assert.deepEqual(scorerLabels(goals, 'B', players), ['Gui'])
+
+  const withAuthor = [goal('A', 'a', { ownGoal: true }), goal('A', 'a', { ownGoal: true })]
+  assert.deepEqual(scorerLabels(withAuthor, 'A', players), ['Ana (contra) (2)'])
+  assert.equal(goalScorerName(withAuthor[0], players), 'Ana (contra)')
+  assert.equal(goalScorerName(goal('A', null, { ownGoal: true }), players), 'Gol contra')
+}
+
+// own-goal author must be on the rival side and never feeds the ranking
+{
+  const kept = sanitizeGoalsForMatch(
+    [goal('A', 'a', { ownGoal: true }), goal('A', 'b', { ownGoal: true })],
+    match,
+  )
+  assert.deepEqual(kept.map((g) => g.playerId), ['a'], 'Beto is on side A: cannot own-goal for A')
+  assert.deepEqual(addToTally([], kept, players), [])
+  assert.equal(goalCountsByPlayer(kept).size, 0)
 }
 
 // minute
@@ -88,6 +107,29 @@ function goal(side: 'A' | 'B', playerId: string | null, extra: Partial<MatchGoal
   assert.deepEqual(kept.map((g) => `${g.side}:${g.playerId}`), ['A:b', 'B:g', 'B:null'])
   const many = Array.from({ length: MAX_GOALS_PER_MATCH + 10 }, () => goal('A', 'b'))
   assert.equal(sanitizeGoalsForMatch(many, match).length, MAX_GOALS_PER_MATCH)
+}
+
+// two organizers editing the same match at once keep each other's goals
+{
+  const g1 = goal('B', 'g', { elapsedSeconds: 30 })
+  const g2 = goal('A', null, { ownGoal: true, elapsedSeconds: 60 })
+  const base = [g1, g2]
+  const mine = goal('A', 'z', { elapsedSeconds: 90 })
+  const theirs = goal('B', 'a', { elapsedSeconds: 91 })
+
+  const merged = mergeGoals(base, [g1, g2, mine], [g1, g2, theirs])
+  assert.deepEqual(merged.map((g) => g.id), [g1.id, g2.id, mine.id, theirs.id])
+
+  const iRemovedG1 = mergeGoals(base, [g2], [g1, g2, theirs])
+  assert.deepEqual(iRemovedG1.map((g) => g.id), [g2.id, theirs.id], 'local removal is kept')
+
+  const theyRemovedG2 = mergeGoals(base, [g1, g2, mine], [g1])
+  assert.deepEqual(theyRemovedG2.map((g) => g.id), [g1.id, mine.id], 'remote removal is kept')
+
+  assert.deepEqual(mergeGoals([], [mine], [mine]).map((g) => g.id), [mine.id], 'no duplicates')
+  assert.equal(sameMatch(match, { ...match }), true)
+  assert.equal(sameMatch(match, { sideA: match.sideA, sideB: team('C', []) }), false)
+  assert.equal(sameMatch(null, match), false)
 }
 
 // untrusted remote state never crashes and is trimmed

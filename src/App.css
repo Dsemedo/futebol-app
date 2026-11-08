@@ -2190,6 +2190,25 @@
   background: rgba(240, 199, 94, 0.18);
 }
 
+.chip.is-open {
+  border-color: rgba(232, 120, 96, 0.55);
+}
+
+.chips-own-goal {
+  margin-top: 0.35rem;
+  padding-left: 0.6rem;
+  border-left: 2px solid rgba(232, 120, 96, 0.45);
+}
+
+.chip.is-own-goal,
+.pick.is-own-goal {
+  border-color: rgba(232, 120, 96, 0.45);
+}
+
+.chip.is-own-goal.is-on {
+  border-color: var(--gold);
+}
+
 .sheet-actions {
   display: grid;
   gap: 0.45rem;

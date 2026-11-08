@@ -15,6 +15,7 @@ type Props = {
 
 export function GoalPanel({ match, players, goals, readOnly = false, onAddGoal, onRemoveGoal }: Props) {
   const [pickingSide, setPickingSide] = useState<'A' | 'B' | null>(null)
+  const [pickingOwnGoal, setPickingOwnGoal] = useState(false)
   const canEdit = !readOnly && Boolean(onAddGoal)
   const sideAName = teamNameFromCaptain(players, match.sideA.playerIds)
   const sideBName = teamNameFromCaptain(players, match.sideB.playerIds)
@@ -22,7 +23,7 @@ export function GoalPanel({ match, players, goals, readOnly = false, onAddGoal, 
   useEffect(() => {
     if (!pickingSide) return undefined
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setPickingSide(null)
+      if (event.key === 'Escape') close()
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
@@ -30,13 +31,28 @@ export function GoalPanel({ match, players, goals, readOnly = false, onAddGoal, 
 
   if (!canEdit && goals.length === 0) return null
 
-  const pickTeam = pickingSide === 'A' ? match.sideA : pickingSide === 'B' ? match.sideB : null
   const pickName = pickingSide === 'A' ? sideAName : sideBName
+  const rivalName = pickingSide === 'A' ? sideBName : sideAName
+  const pickTeam = !pickingSide
+    ? null
+    : (pickingSide === 'A') !== pickingOwnGoal
+      ? match.sideA
+      : match.sideB
 
-  function record(playerId: string | null, ownGoal = false) {
-    if (!pickingSide || !onAddGoal) return
-    onAddGoal(pickingSide, playerId, ownGoal)
+  function open(side: 'A' | 'B') {
+    setPickingOwnGoal(false)
+    setPickingSide(side)
+  }
+
+  function close() {
     setPickingSide(null)
+    setPickingOwnGoal(false)
+  }
+
+  function record(playerId: string | null) {
+    if (!pickingSide || !onAddGoal) return
+    onAddGoal(pickingSide, playerId, pickingOwnGoal)
+    close()
   }
 
   return (
@@ -47,7 +63,7 @@ export function GoalPanel({ match, players, goals, readOnly = false, onAddGoal, 
             type="button"
             className="btn btn-goal side-a"
             aria-label={`Gol do ${sideAName}`}
-            onClick={() => setPickingSide('A')}
+            onClick={() => open('A')}
           >
             <span className="btn-goal-verb">⚽ Gol</span>
             <span className="btn-goal-name">{sideAName}</span>
@@ -56,7 +72,7 @@ export function GoalPanel({ match, players, goals, readOnly = false, onAddGoal, 
             type="button"
             className="btn btn-goal side-b"
             aria-label={`Gol do ${sideBName}`}
-            onClick={() => setPickingSide('B')}
+            onClick={() => open('B')}
           >
             <span className="btn-goal-verb">⚽ Gol</span>
             <span className="btn-goal-name">{sideBName}</span>
@@ -97,7 +113,7 @@ export function GoalPanel({ match, players, goals, readOnly = false, onAddGoal, 
 
       {pickTeam
         ? createPortal(
-            <div className="sheet-backdrop" onClick={() => setPickingSide(null)}>
+            <div className="sheet-backdrop" onClick={close}>
               <div
                 className="sheet"
                 role="dialog"
@@ -106,13 +122,15 @@ export function GoalPanel({ match, players, goals, readOnly = false, onAddGoal, 
                 onClick={(event) => event.stopPropagation()}
               >
                 <h3 className="sheet-title">Gol do {pickName}</h3>
-                <p className="sheet-sub">Quem fez?</p>
+                <p className="sheet-sub">
+                  {pickingOwnGoal ? `Gol contra: quem do ${rivalName} fez?` : 'Quem fez?'}
+                </p>
                 <div className="pick-grid">
                   {pickTeam.playerIds.map((playerId) => (
                     <button
                       key={playerId}
                       type="button"
-                      className="pick"
+                      className={`pick ${pickingOwnGoal ? 'is-own-goal' : ''}`}
                       onClick={() => record(playerId)}
                     >
                       {players.find((player) => player.id === playerId)?.name ?? '?'}
@@ -121,11 +139,17 @@ export function GoalPanel({ match, players, goals, readOnly = false, onAddGoal, 
                   <button type="button" className="pick pick-wide" onClick={() => record(null)}>
                     Não sei quem fez
                   </button>
-                  <button type="button" className="pick pick-wide" onClick={() => record(null, true)}>
-                    Gol contra (de alguém do outro time)
-                  </button>
+                  {pickingOwnGoal ? (
+                    <button type="button" className="pick pick-wide" onClick={() => setPickingOwnGoal(false)}>
+                      ← Voltar pro {pickName}
+                    </button>
+                  ) : (
+                    <button type="button" className="pick pick-wide" onClick={() => setPickingOwnGoal(true)}>
+                      Gol contra (alguém do {rivalName})
+                    </button>
+                  )}
                 </div>
-                <button type="button" className="btn btn-ghost sheet-cancel" onClick={() => setPickingSide(null)}>
+                <button type="button" className="btn btn-ghost sheet-cancel" onClick={close}>
                   Cancelar
                 </button>
               </div>
