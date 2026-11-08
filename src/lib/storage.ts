@@ -3,11 +3,14 @@ import type {
   HistoryEntry,
   Match,
   MatchClock,
+  MatchGoal,
   RachaPhase,
   Player,
+  ScorerTally,
   Team,
 } from '../types'
 import { DEFAULT_MATCH_MINUTES } from './racha'
+import { normalizeGoals, normalizeTally } from './goals'
 
 const STORAGE_KEY = 'meu-racha-state-v1'
 const LEGACY_STORAGE_KEY = 'pelada-state-v1'
@@ -24,6 +27,10 @@ export type PersistedRachaState = {
   entrySeq: number
   loans?: FieldLoan[]
   clock?: MatchClock | null
+  /** Goals of the match on the field right now. */
+  goals?: MatchGoal[]
+  /** Night top scorers. */
+  scorers?: ScorerTally[]
 }
 
 function normalizeClock(value: unknown): MatchClock | null {
@@ -132,6 +139,8 @@ export function loadRachaState(): PersistedRachaState | null {
           )
         : [],
       clock: normalizeClock(parsed.clock),
+      goals: match && phase === 'playing' ? normalizeGoals(parsed.goals) : [],
+      scorers: normalizeTally(parsed.scorers),
     }
   } catch {
     return null
@@ -152,6 +161,8 @@ export function saveRachaState(state: PersistedRachaState): void {
       entrySeq: state.entrySeq,
       loans: state.loans ?? [],
       clock: state.clock ?? null,
+      goals: state.goals ?? [],
+      scorers: state.scorers ?? [],
     }
     localStorage.setItem(STORAGE_KEY, JSON.stringify(payload))
     localStorage.removeItem(LEGACY_STORAGE_KEY)

@@ -8,6 +8,8 @@ type Props = {
   tone?: 'a' | 'b' | 'queue'
   badge?: string
   showStreak?: boolean
+  /** Goals per player in the current match (field teams). */
+  goalCounts?: Map<string, number>
   /** When set, tapping a player reveals ↑ ↓ / Próximo controls (queue editing). */
   editablePlayers?: {
     flatOffset: number
@@ -22,6 +24,7 @@ export function TeamBoard({
   tone = 'queue',
   badge,
   showStreak = false,
+  goalCounts,
   editablePlayers,
 }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -107,11 +110,19 @@ export function TeamBoard({
         </>
       ) : (
         <ul>
-          {names.map((name, index) => (
-            <li key={`${team.id}-${team.playerIds[index] ?? name}`}>
-              <span className="team-player-name">{name}</span>
-            </li>
-          ))}
+          {names.map((name, index) => {
+            const goals = goalCounts?.get(team.playerIds[index] ?? '') ?? 0
+            return (
+              <li key={`${team.id}-${team.playerIds[index] ?? name}`}>
+                <span className="team-player-name">{name}</span>
+                {goals > 0 ? (
+                  <span className="team-player-goals" aria-label={`${goals} gol${goals === 1 ? '' : 's'}`}>
+                    ⚽{goals > 1 ? ` ${goals}` : ''}
+                  </span>
+                ) : null}
+              </li>
+            )
+          })}
         </ul>
       )}
     </article>

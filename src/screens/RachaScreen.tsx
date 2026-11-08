@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Participants } from '../components/Participants'
 import { MatchArena } from '../components/MatchArena'
 import { HistoryStrip } from '../components/HistoryStrip'
+import { TopScorers } from '../components/TopScorers'
 import { ActionBar } from '../components/ActionBar'
 import type { TimerStatus } from '../hooks/useMatchTimer'
 import {
@@ -211,6 +212,7 @@ export function RachaScreen({
     onStart: racha.startMatch,
     onWinner: racha.declareWinner,
     onDraw: racha.declareDraw,
+    goals: racha.goals,
   }
 
   return (
@@ -412,6 +414,9 @@ export function RachaScreen({
             onClockReset={racha.resetClock}
             onClockAdjust={racha.adjustClock}
             onReorderQueuePlayers={racha.reorderQueuePlayers}
+            goals={racha.goals}
+            onAddGoal={canEdit ? racha.addGoal : undefined}
+            onRemoveGoal={canEdit ? racha.removeGoal : undefined}
             onTimerStatusChange={onTimerStatusChange}
             onSubstitute={canEdit ? () => setSubOpen((open) => !open) : undefined}
             substituteOpen={showSubPanel}
@@ -436,6 +441,7 @@ export function RachaScreen({
             }
           />
           {racha.history.length > 0 ? <HistoryStrip history={racha.history} /> : null}
+          <TopScorers scorers={racha.scorers} />
         </div>
       ) : null}
 
@@ -492,6 +498,7 @@ export function RachaScreen({
           )}
 
           {racha.history.length > 0 ? <HistoryStrip history={racha.history} /> : null}
+          <TopScorers scorers={racha.scorers} />
         </div>
       ) : null}
 

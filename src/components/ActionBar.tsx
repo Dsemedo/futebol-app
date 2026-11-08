@@ -1,8 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { Match, Player, RachaPhase } from '../types'
+import type { Match, MatchGoal, Player, RachaPhase } from '../types'
 import { teamNameFromCaptain, type TeamFormMode } from '../lib/racha'
+import {
+  scoreMatchesResult,
+  scoreOf,
+  suggestedResult,
+  type ResultGoals,
+  type ResultKind,
+} from '../lib/goals'
 import { unlockAudio } from '../lib/whistle'
+import { ScoreSheet } from './ScoreSheet'
 
 type Props = {
   desk: 'live' | 'prepare'
@@ -12,10 +20,12 @@ type Props = {
   canDraw: boolean
   live: boolean
   playersPerTeam: number
+  /** Goals recorded live for the match on the field. */
+  goals?: MatchGoal[]
   onDrawTeams: (mode: TeamFormMode) => void
   onStart: () => void
-  onWinner: (side: 'A' | 'B') => void
-  onDraw: (nextFirst: 'A' | 'B') => void
+  onWinner: (side: 'A' | 'B', goals?: ResultGoals) => void
+  onDraw: (nextFirst: 'A' | 'B', goals?: ResultGoals) => void
   /** Fixed to the bottom of the screen; otherwise flows with the page content. */
   docked?: boolean
 }
@@ -24,17 +34,19 @@ function TeamButton({
   side,
   name,
   verb,
+  emphasis = '',
   onClick,
 }: {
   side: 'a' | 'b'
   name: string
   verb: string
+  emphasis?: string
   onClick: () => void
 }) {
   return (
     <button
       type="button"
-      className={`btn btn-win btn-win-${side}`}
+      className={`btn btn-win btn-win-${side} ${emphasis}`}
       aria-label={`${name} ${verb}`}
       title={`${name} ${verb}`}
       onClick={onClick}
@@ -53,6 +65,7 @@ export function ActionBar({
   canDraw,
   live,
   playersPerTeam,
+  goals = [],
   onDrawTeams,
   onStart,
   onWinner,
@@ -60,6 +73,8 @@ export function ActionBar({
   docked = true,
 }: Props) {
   const [pickingNext, setPickingNext] = useState(false)
+  const [drawGoals, setDrawGoals] = useState<ResultGoals>(undefined)
+  const [sheetKind, setSheetKind] = useState<ResultKind | null>(null)
   const barRef = useRef<HTMLDivElement>(null)
   const matchKey = match
     ? `${match.sideA.id}:${match.sideA.playerIds.join(',')}|${match.sideB.id}:${match.sideB.playerIds.join(',')}`
@@ -67,7 +82,35 @@ export function ActionBar({
 
   useEffect(() => {
     setPickingNext(false)
+    setDrawGoals(undefined)
+    setSheetKind(null)
   }, [matchKey])
+
+  function finishResult(kind: ResultKind, resultGoals: ResultGoals) {
+    if (kind === 'draw') {
+      setDrawGoals(resultGoals)
+      setPickingNext(true)
+      return
+    }
+    onWinner(kind, resultGoals)
+  }
+
+  function chooseResult(kind: ResultKind, label: string) {
+    if (goals.length === 0) {
+      setSheetKind(kind)
+      return
+    }
+    if (!scoreMatchesResult(kind, goals)) {
+      const { a, b } = scoreOf(goals)
+      const ok = window.confirm(
+        `O placar anotado está ${a} × ${b} e não bate com "${label}".\n\nSalvar esse resultado sem o placar?`,
+      )
+      if (!ok) return
+      finishResult(kind, null)
+      return
+    }
+    finishResult(kind, undefined)
+  }
 
   let content = null
 
@@ -100,6 +143,12 @@ export function ActionBar({
   } else if (desk === 'live' && match && phase === 'playing') {
     const sideAName = teamNameFromCaptain(players, match.sideA.playerIds)
     const sideBName = teamNameFromCaptain(players, match.sideB.playerIds)
+    const suggestion = suggestedResult(goals)
+    const { a, b } = scoreOf(goals)
+    const emphasis = (kind: ResultKind) =>
+      suggestion === null ? '' : suggestion === kind ? 'is-suggested' : 'is-dimmed'
+    const leader =
+      suggestion === 'A' ? `${sideAName} ganhando` : suggestion === 'B' ? `${sideBName} ganhando` : 'empate'
     content = pickingNext ? (
       <>
         <div className="bar-copy">
@@ -113,7 +162,7 @@ export function ActionBar({
             verb="próximo"
             onClick={() => {
               setPickingNext(false)
-              onDraw('A')
+              onDraw('A', drawGoals)
             }}
           />
           <TeamButton
@@ -122,22 +171,52 @@ export function ActionBar({
             verb="próximo"
             onClick={() => {
               setPickingNext(false)
-              onDraw('B')
+              onDraw('B', drawGoals)
             }}
           />
         </div>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPickingNext(false)}>
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm"
+          onClick={() => {
+            setPickingNext(false)
+            setDrawGoals(undefined)
+          }}
+        >
           Voltar
         </button>
       </>
     ) : (
-      <div className="bar-results">
-        <TeamButton side="a" name={sideAName} verb="ganhou" onClick={() => onWinner('A')} />
-        <button type="button" className="btn btn-draw" onClick={() => setPickingNext(true)}>
-          Empate
-        </button>
-        <TeamButton side="b" name={sideBName} verb="ganhou" onClick={() => onWinner('B')} />
-      </div>
+      <>
+        {suggestion ? (
+          <p className="bar-score-note">
+            Placar <b>{a} × {b}</b> · {leader}
+          </p>
+        ) : null}
+        <div className="bar-results">
+          <TeamButton
+            side="a"
+            name={sideAName}
+            verb="ganhou"
+            emphasis={emphasis('A')}
+            onClick={() => chooseResult('A', `${sideAName} ganhou`)}
+          />
+          <button
+            type="button"
+            className={`btn btn-draw ${emphasis('draw')}`}
+            onClick={() => chooseResult('draw', 'Empate')}
+          >
+            Empate
+          </button>
+          <TeamButton
+            side="b"
+            name={sideBName}
+            verb="ganhou"
+            emphasis={emphasis('B')}
+            onClick={() => chooseResult('B', `${sideBName} ganhou`)}
+          />
+        </div>
+      </>
     )
   } else if (desk === 'prepare' && phase !== 'playing') {
     content = (
@@ -211,11 +290,35 @@ export function ActionBar({
     )
   }
 
+  const sheetKindNow = sheetKind
+  const scoreSheet =
+    sheetKindNow && match && phase === 'playing' ? (
+      <ScoreSheet
+        kind={sheetKindNow}
+        match={match}
+        players={players}
+        onSave={(sheetGoals) => {
+          setSheetKind(null)
+          finishResult(sheetKindNow, sheetGoals)
+        }}
+        onSkip={() => {
+          setSheetKind(null)
+          finishResult(sheetKindNow, null)
+        }}
+        onCancel={() => setSheetKind(null)}
+      />
+    ) : null
+
   // Portal to <body>: inside .screen the bar shares its stacking context and the footer paints over it.
-  return createPortal(
-    <div ref={barRef} className="action-bar" role="region" aria-label="Ação do momento">
-      <div className="action-bar-inner">{content}</div>
-    </div>,
-    document.body,
+  return (
+    <>
+      {createPortal(
+        <div ref={barRef} className="action-bar" role="region" aria-label="Ação do momento">
+          <div className="action-bar-inner">{content}</div>
+        </div>,
+        document.body,
+      )}
+      {scoreSheet}
+    </>
   )
 }

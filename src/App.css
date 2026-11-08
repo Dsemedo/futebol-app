@@ -1847,6 +1847,417 @@
   }
 }
 
+/* ---------- placar e gols ---------- */
+.score-side-goals {
+  font-family: var(--font-display);
+  font-size: clamp(2.2rem, 11vw, 3rem);
+  line-height: 0.9;
+  color: var(--mist);
+  font-variant-numeric: tabular-nums;
+}
+
+.goal-panel {
+  margin-top: 0.6rem;
+}
+
+.goal-buttons {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+.btn-goal {
+  display: grid;
+  align-content: center;
+  gap: 0.05rem;
+  min-height: 3.1rem;
+  min-width: 0;
+  padding: 0.45rem 0.6rem;
+  border-radius: 12px;
+  line-height: 1.2;
+}
+
+.btn-goal-verb {
+  font-size: 0.95rem;
+}
+
+.btn-goal-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.btn-goal.side-a {
+  border-color: rgba(126, 207, 154, 0.55);
+  background: rgba(47, 157, 102, 0.22);
+}
+
+.btn-goal.side-b {
+  border-color: rgba(240, 199, 94, 0.55);
+  background: rgba(226, 179, 74, 0.18);
+}
+
+.goal-timeline {
+  list-style: none;
+  margin: 0.6rem 0 0;
+  padding: 0.5rem 0 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  display: grid;
+  gap: 0.25rem;
+}
+
+.goal-timeline li {
+  display: grid;
+  grid-template-columns: 2.4rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.9rem;
+  color: var(--mist);
+}
+
+.goal-minute {
+  color: var(--muted);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.goal-who {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.goal-team {
+  color: var(--muted);
+}
+
+.goal-dot {
+  display: inline-block;
+  width: 0.45rem;
+  height: 0.45rem;
+  margin-right: 0.4rem;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+
+.goal-dot.side-a {
+  background: var(--leaf);
+}
+
+.goal-dot.side-b {
+  background: var(--gold);
+}
+
+.goal-remove {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: #f2b3a3;
+  font: inherit;
+  font-size: 1.15rem;
+  line-height: 1;
+  padding: 0.2rem 0.45rem;
+  cursor: pointer;
+}
+
+.goal-empty {
+  margin: 0.45rem 0 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.team-board li:has(.team-player-goals) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+}
+
+.team-player-goals {
+  flex: 0 0 auto;
+  color: var(--mist);
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.bar-score-note {
+  margin: 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.bar-score-note b {
+  color: var(--mist);
+}
+
+.btn-win.is-dimmed,
+.btn-draw.is-dimmed {
+  opacity: 0.4;
+}
+
+.btn-win.is-suggested,
+.btn-draw.is-suggested {
+  outline: 2px solid var(--mist);
+  outline-offset: 2px;
+}
+
+/* janela que sobe de baixo (escolher autor / súmula) */
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.sheet {
+  width: min(100%, 720px);
+  max-height: 88svh;
+  overflow-y: auto;
+  padding: 1rem 1rem calc(1.1rem + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  border-top: 1px solid rgba(240, 199, 94, 0.3);
+  border-radius: 18px 18px 0 0;
+  background: #0a2a20;
+  color: var(--ink);
+  animation: rise 0.25s ease both;
+}
+
+.sheet-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  color: var(--gold);
+}
+
+.sheet-sub {
+  margin: 0.3rem 0 0.75rem;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.pick-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.45rem;
+}
+
+.pick {
+  min-height: 2.9rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid rgba(126, 207, 154, 0.28);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--mist);
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.pick-wide {
+  grid-column: 1 / -1;
+  text-align: center;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.sheet-cancel {
+  width: 100%;
+  margin-top: 0.75rem;
+}
+
+.score-edit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.score-edit-side {
+  display: grid;
+  justify-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.score-edit-side > span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  letter-spacing: 0.04em;
+}
+
+.score-edit-side.side-a > span {
+  color: var(--leaf);
+}
+
+.score-edit-side.side-b > span {
+  color: var(--gold);
+}
+
+.score-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.score-stepper button {
+  width: 2.4rem;
+  height: 2.4rem;
+  border: 1px solid rgba(126, 207, 154, 0.28);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--mist);
+  font: inherit;
+  font-size: 1.25rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.score-stepper b {
+  min-width: 1.8rem;
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 2.3rem;
+  color: var(--mist);
+}
+
+.score-edit-x {
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  color: var(--muted);
+}
+
+.sheet-warning {
+  min-height: 1.2em;
+  margin: 0.4rem 0 0;
+  color: #ffb4a2;
+  font-size: 0.82rem;
+}
+
+.slot {
+  margin-top: 0.7rem;
+}
+
+.slot-label {
+  margin: 0 0 0.35rem;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.chip {
+  padding: 0.4rem 0.7rem;
+  border: 1px solid rgba(126, 207, 154, 0.25);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--mist);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.chip.is-muted {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.chip.is-on {
+  border-color: var(--gold);
+  background: rgba(240, 199, 94, 0.18);
+}
+
+.sheet-actions {
+  display: grid;
+  gap: 0.45rem;
+  margin-top: 1rem;
+}
+
+.history-score {
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+  letter-spacing: 0.05em;
+}
+
+.history-scorers {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.5rem;
+  margin-top: 0.2rem;
+  font-size: 0.78rem;
+}
+
+.history-scorers span:last-child {
+  text-align: right;
+}
+
+.scorer-rank {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.2rem;
+}
+
+.scorer-rank li {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  color: var(--mist);
+}
+
+.scorer-pos {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  color: var(--muted);
+}
+
+.scorer-rank li:first-child .scorer-pos {
+  color: var(--gold);
+}
+
+.scorer-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.scorer-goals {
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+}
+
+.scorer-goals small {
+  font-family: var(--font-body);
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

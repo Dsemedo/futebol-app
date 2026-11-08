@@ -6,8 +6,10 @@ import type {
   HistoryEntry,
   Match,
   MatchClock,
+  MatchGoal,
   RachaPhase,
   Player,
+  ScorerTally,
   Team,
 } from '../types'
 import {
@@ -32,6 +34,17 @@ import {
   type TeamFormMode,
 } from '../lib/racha'
 import { clearRachaState, loadRachaState, saveRachaState } from '../lib/storage'
+import {
+  MAX_GOALS_PER_MATCH,
+  addToTally,
+  normalizeGoals,
+  normalizeTally,
+  sanitizeGoalsForMatch,
+  scoreMatchesResult,
+  scoreOf,
+  scorerLabels,
+  type ResultGoals,
+} from '../lib/goals'
 
 type State = {
   players: Player[]
@@ -57,6 +70,10 @@ type State = {
    * transfer from an outside team gives them that player's slot. Local only.
    */
   swapOutIds: string[]
+  /** Goals of the match on the field (cleared when the result is marked). */
+  goals: MatchGoal[]
+  /** Night top scorers (cleared by "Zerar racha"). */
+  scorers: ScorerTally[]
 }
 
 type Action =
@@ -70,8 +87,10 @@ type Action =
   | { type: 'SET_MATCH_DURATION'; minutes: number }
   | { type: 'DRAW_TEAMS'; mode: TeamFormMode }
   | { type: 'START_MATCH' }
-  | { type: 'DECLARE_WINNER'; side: 'A' | 'B' }
-  | { type: 'DECLARE_DRAW'; nextFirst: 'A' | 'B' }
+  | { type: 'DECLARE_WINNER'; side: 'A' | 'B'; goals?: ResultGoals }
+  | { type: 'DECLARE_DRAW'; nextFirst: 'A' | 'B'; goals?: ResultGoals }
+  | { type: 'ADD_GOAL'; side: 'A' | 'B'; playerId: string | null; ownGoal: boolean }
+  | { type: 'REMOVE_GOAL'; id: string }
   | { type: 'PAUSE_CLOCK' }
   | { type: 'RESUME_CLOCK' }
   | { type: 'RESET_CLOCK' }
@@ -81,7 +100,7 @@ type Action =
   | { type: 'CLEAR_LOCAL' }
   | { type: 'HYDRATE'; payload: import('../lib/storage').PersistedRachaState }
 
-const emptyState: State = {
+export const emptyState: State = {
   players: [],
   playersPerTeam: 5,
   matchDurationMinutes: DEFAULT_MATCH_MINUTES,
@@ -96,6 +115,8 @@ const emptyState: State = {
   openFieldSide: null,
   loans: [],
   swapOutIds: [],
+  goals: [],
+  scorers: [],
 }
 
 function clockRemaining(clock: MatchClock | null): number {
@@ -345,8 +366,75 @@ function applyRotation(state: State, resolution: RoundResolution): State {
   }
 }
 
-function reducer(state: State, action: Action): State {
+/** Goals that go with this result, or null when the result is saved without a score. */
+function goalsForResult(
+  state: State,
+  kind: 'A' | 'B' | 'draw',
+  provided: ResultGoals,
+): MatchGoal[] | null {
+  if (!state.match || provided === null) return null
+  if (provided === undefined) {
+    if (state.goals.length === 0) return null
+    return scoreMatchesResult(kind, state.goals) ? state.goals : null
+  }
+  const goals = sanitizeGoalsForMatch(normalizeGoals(provided), state.match)
+  return scoreMatchesResult(kind, goals) ? goals : null
+}
+
+/** Clear the live goals and, when a score was recorded, stamp it on the new history entry. */
+function finishWithGoals(
+  before: State,
+  after: State,
+  goals: MatchGoal[] | null,
+  order: ['A', 'B'] | ['B', 'A'],
+): State {
+  const cleared: State = { ...after, goals: [] }
+  if (!goals || after.history === before.history || after.history.length === 0) return cleared
+  const [first, second] = order
+  const { a, b } = scoreOf(goals)
+  const count = (side: 'A' | 'B') => (side === 'A' ? a : b)
+  const [entry, ...rest] = after.history
+  return {
+    ...cleared,
+    history: [
+      {
+        ...entry,
+        score: [count(first), count(second)],
+        scorers: [
+          scorerLabels(goals, first, before.players),
+          scorerLabels(goals, second, before.players),
+        ],
+      },
+      ...rest,
+    ],
+    scorers: addToTally(before.scorers, goals, before.players),
+  }
+}
+
+export function reducer(state: State, action: Action): State {
   switch (action.type) {
+    case 'ADD_GOAL': {
+      if (!state.match || state.phase !== 'playing') return state
+      if (state.goals.length >= MAX_GOALS_PER_MATCH) return state
+      const elapsed = state.matchDurationMinutes * 60 - clockRemaining(state.clock)
+      const goal: MatchGoal = {
+        id: createId(),
+        side: action.side,
+        playerId: action.ownGoal ? null : action.playerId,
+        elapsedSeconds: Math.max(0, elapsed),
+      }
+      if (action.ownGoal) goal.ownGoal = true
+      const [valid] = sanitizeGoalsForMatch([goal], state.match)
+      if (!valid) return state
+      return { ...state, goals: [...state.goals, valid] }
+    }
+
+    case 'REMOVE_GOAL': {
+      if (state.phase !== 'playing') return state
+      const goals = state.goals.filter((goal) => goal.id !== action.id)
+      return goals.length === state.goals.length ? state : { ...state, goals }
+    }
+
     case 'ADD_PLAYER': {
       const name = action.name.trim()
       if (!name) return state
@@ -667,6 +755,7 @@ function reducer(state: State, action: Action): State {
         openFieldSide: null,
         loans: [],
         swapOutIds: [],
+        goals: [],
         lastMessage:
           waiting > 0
             ? `${how}. ${waiting} já na fila por ordem de chegada.`
@@ -683,6 +772,7 @@ function reducer(state: State, action: Action): State {
         openFieldSide: null,
         loans: [],
         swapOutIds: [],
+        goals: [],
         lastMessage:
           'Jogo rolando! No empate os dois saem e você escolhe quem é o próximo na fila.',
       }
@@ -743,12 +833,18 @@ function reducer(state: State, action: Action): State {
       const resolution = resolveWin(winner, loser)
       resolution.history.winnerPlayerIds = [...fieldWinner.playerIds]
       resolution.history.loserPlayerIds = [...fieldLoser.playerIds]
-      return {
-        ...applyRotation(base, resolution),
-        openFieldSide: null,
-        loans: [],
-        swapOutIds: [],
-      }
+      const goals = goalsForResult(state, action.side, action.goals)
+      return finishWithGoals(
+        state,
+        {
+          ...applyRotation(base, resolution),
+          openFieldSide: null,
+          loans: [],
+          swapOutIds: [],
+        },
+        goals,
+        action.side === 'A' ? ['A', 'B'] : ['B', 'A'],
+      )
     }
 
     case 'DECLARE_DRAW': {
@@ -775,12 +871,18 @@ function reducer(state: State, action: Action): State {
         { name: fieldSideA.name, playerIds: [...fieldSideA.playerIds] },
         { name: fieldSideB.name, playerIds: [...fieldSideB.playerIds] },
       ]
-      return {
-        ...applyRotation(base, resolution),
-        openFieldSide: null,
-        loans: [],
-        swapOutIds: [],
-      }
+      const goals = goalsForResult(state, 'draw', action.goals)
+      return finishWithGoals(
+        state,
+        {
+          ...applyRotation(base, resolution),
+          openFieldSide: null,
+          loans: [],
+          swapOutIds: [],
+        },
+        goals,
+        ['A', 'B'],
+      )
     }
 
     case 'RESET_MATCH': {
@@ -795,6 +897,7 @@ function reducer(state: State, action: Action): State {
         openFieldSide: null,
         loans: [],
         swapOutIds: [],
+        goals: [],
         lastMessage: 'Times limpos. Pode sortear de novo.',
       }
     }
@@ -856,6 +959,8 @@ function reducer(state: State, action: Action): State {
         // The synced clock is wall-clock anchored, so viewers see the same
         // remaining time as the organizer.
         clock: playing ? (payload.clock ?? null) : null,
+        goals: playing ? normalizeGoals(payload.goals) : [],
+        scorers: normalizeTally(payload.scorers),
         lastMessage,
       }
     }
@@ -881,6 +986,8 @@ export function useRacha() {
       entrySeq: state.entrySeq,
       loans: state.loans,
       clock: state.clock,
+      goals: state.goals,
+      scorers: state.scorers,
     })
   }, [
     state.players,
@@ -894,6 +1001,8 @@ export function useRacha() {
     state.entrySeq,
     state.loans,
     state.clock,
+    state.goals,
+    state.scorers,
   ])
 
   const addPlayer = useCallback((name: string) => {
@@ -939,12 +1048,20 @@ export function useRacha() {
     dispatch({ type: 'START_MATCH' })
   }, [])
 
-  const declareWinner = useCallback((side: 'A' | 'B') => {
-    dispatch({ type: 'DECLARE_WINNER', side })
+  const declareWinner = useCallback((side: 'A' | 'B', goals?: ResultGoals) => {
+    dispatch({ type: 'DECLARE_WINNER', side, goals })
   }, [])
 
-  const declareDraw = useCallback((nextFirst: 'A' | 'B') => {
-    dispatch({ type: 'DECLARE_DRAW', nextFirst })
+  const declareDraw = useCallback((nextFirst: 'A' | 'B', goals?: ResultGoals) => {
+    dispatch({ type: 'DECLARE_DRAW', nextFirst, goals })
+  }, [])
+
+  const addGoal = useCallback((side: 'A' | 'B', playerId: string | null, ownGoal = false) => {
+    dispatch({ type: 'ADD_GOAL', side, playerId, ownGoal })
+  }, [])
+
+  const removeGoal = useCallback((id: string) => {
+    dispatch({ type: 'REMOVE_GOAL', id })
   }, [])
 
   const pauseClock = useCallback(() => {
@@ -993,6 +1110,8 @@ export function useRacha() {
       entrySeq: state.entrySeq,
       loans: state.loans,
       clock: state.clock,
+      goals: state.goals,
+      scorers: state.scorers,
     }),
     [
       state.players,
@@ -1006,6 +1125,8 @@ export function useRacha() {
       state.entrySeq,
       state.loans,
       state.clock,
+      state.goals,
+      state.scorers,
     ],
   )
 
@@ -1024,6 +1145,8 @@ export function useRacha() {
     startMatch,
     declareWinner,
     declareDraw,
+    addGoal,
+    removeGoal,
     pauseClock,
     resumeClock,
     resetClock,

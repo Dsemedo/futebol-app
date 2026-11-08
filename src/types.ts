@@ -40,6 +40,31 @@ export type HistoryEntry = {
   loserTeam?: HistoryTeamSnapshot
   /** Both sides that left the field on a draw. */
   drawTeams?: HistoryTeamSnapshot[]
+  /**
+   * Final score when it was recorded, ordered like the names above:
+   * [winner, loser] on wins, [drawTeams[0], drawTeams[1]] on draws.
+   */
+  score?: [number, number]
+  /** Scorer labels per side, same order as `score` (e.g. "Beto (2)", "Contra"). */
+  scorers?: [string[], string[]]
+}
+
+/** One goal of the match on the field. `side` is the team credited with it. */
+export type MatchGoal = {
+  id: string
+  side: 'A' | 'B'
+  /** Null when the scorer is unknown or it was an own goal. */
+  playerId: string | null
+  ownGoal?: boolean
+  /** Match time when it was scored (seconds since kickoff). */
+  elapsedSeconds?: number
+}
+
+/** Goals per player for the night (cleared by "Zerar racha"). */
+export type ScorerTally = {
+  playerId: string
+  name: string
+  goals: number
 }
 
 export type DepartingPlacement = 'end' | 'front'

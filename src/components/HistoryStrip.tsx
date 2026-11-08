@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { HistoryEntry, HistoryTeamSnapshot } from '../types'
+import { validScore, validScorers } from '../lib/goals'
 
 type Props = {
   history: HistoryEntry[]
@@ -77,35 +78,46 @@ export function HistoryStrip({ history }: Props) {
       <h2 id="history-title">Últimos resultados</h2>
       <p className="history-hint">Toque no nome do time pra ver quem jogou.</p>
       <ul>
-        {history.map((entry) => (
-          <li key={entry.id}>
-            {entry.isDraw ? (
-              <>
-                <strong>Empate</strong> —{' '}
-                {entry.drawTeams && entry.drawTeams.length >= 2 ? (
-                  <>
-                    <TeamNameButton team={entry.drawTeams[0]} fallbackName={entry.drawTeams[0].name} />
-                    {' / '}
-                    <TeamNameButton team={entry.drawTeams[1]} fallbackName={entry.drawTeams[1].name} />
-                  </>
-                ) : (
-                  entry.loserName
-                )}
-              </>
-            ) : (
-              <>
-                <TeamNameButton
-                  team={entry.winnerTeam}
-                  fallbackName={entry.winnerName}
-                  emphasize
-                />{' '}
-                venceu{' '}
-                <TeamNameButton team={entry.loserTeam} fallbackName={entry.loserName} />
-              </>
-            )}
-            {entry.nextName ? <> · {entry.nextName} subiu</> : null}
-          </li>
-        ))}
+        {history.map((entry) => {
+          const score = validScore(entry.score)
+          const scorers = validScorers(entry.scorers)
+          const hasScorers = Boolean(scorers && (scorers[0].length > 0 || scorers[1].length > 0))
+          return (
+            <li key={entry.id}>
+              {entry.isDraw ? (
+                <>
+                  <strong>Empate{score ? ` ${score[0]} × ${score[1]}` : ''}</strong> —{' '}
+                  {entry.drawTeams && entry.drawTeams.length >= 2 ? (
+                    <>
+                      <TeamNameButton team={entry.drawTeams[0]} fallbackName={entry.drawTeams[0].name} />
+                      {' / '}
+                      <TeamNameButton team={entry.drawTeams[1]} fallbackName={entry.drawTeams[1].name} />
+                    </>
+                  ) : (
+                    entry.loserName
+                  )}
+                </>
+              ) : (
+                <>
+                  <TeamNameButton
+                    team={entry.winnerTeam}
+                    fallbackName={entry.winnerName}
+                    emphasize
+                  />{' '}
+                  {score ? <strong className="history-score">{score[0]} × {score[1]}</strong> : 'venceu'}{' '}
+                  <TeamNameButton team={entry.loserTeam} fallbackName={entry.loserName} />
+                </>
+              )}
+              {entry.nextName ? <> · {entry.nextName} subiu</> : null}
+              {scorers && hasScorers ? (
+                <span className="history-scorers">
+                  <span>⚽ {scorers[0].length > 0 ? scorers[0].join(', ') : '—'}</span>
+                  <span>{scorers[1].length > 0 ? scorers[1].join(', ') : '—'} ⚽</span>
+                </span>
+              ) : null}
+            </li>
+          )
+        })}
       </ul>
     </section>
   )

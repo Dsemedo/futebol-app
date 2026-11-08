@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react'
-import type { Match, MatchClock, Player, Team } from '../types'
+import type { Match, MatchClock, MatchGoal, Player, Team } from '../types'
 import type { TimerStatus } from '../hooks/useMatchTimer'
 import { TeamBoard } from './TeamBoard'
 import { MatchTimer } from './MatchTimer'
+import { GoalPanel } from './GoalPanel'
 import { currentStintMatchNumber, teamNameFromCaptain } from '../lib/racha'
+import { goalCountsByPlayer, scoreOf } from '../lib/goals'
 
 type Props = {
   match: Match
@@ -26,6 +28,9 @@ type Props = {
   afterTeams?: ReactNode
   onSubstitute?: () => void
   substituteOpen?: boolean
+  goals?: MatchGoal[]
+  onAddGoal?: (side: 'A' | 'B', playerId: string | null, ownGoal?: boolean) => void
+  onRemoveGoal?: (id: string) => void
 }
 
 export function MatchArena({
@@ -47,7 +52,13 @@ export function MatchArena({
   afterTeams,
   onSubstitute,
   substituteOpen,
+  goals = [],
+  onAddGoal,
+  onRemoveGoal,
 }: Props) {
+  const playing = phase === 'playing'
+  const score = scoreOf(goals)
+  const goalCounts = goalCountsByPlayer(goals)
   const sideAName = teamNameFromCaptain(players, match.sideA.playerIds)
   const sideBName = teamNameFromCaptain(players, match.sideB.playerIds)
   const stintSide =
@@ -62,10 +73,15 @@ export function MatchArena({
   const nextTeam = queue[0] ?? null
   const waitingTeams = queue.slice(1)
 
-  function scoreSide(team: Team, name: string) {
+  function scoreSide(team: Team, name: string, goalsFor: number) {
     return (
       <>
         <span className="score-side-name">{name}</span>
+        {playing ? (
+          <span className="score-side-goals" aria-label={`${goalsFor} gol${goalsFor === 1 ? '' : 's'}`}>
+            {goalsFor}
+          </span>
+        ) : null}
         {team.stintGames >= 1 ? (
           <span className="score-side-meta">{currentStintMatchNumber(team)}ª partida</span>
         ) : null}
@@ -102,8 +118,8 @@ export function MatchArena({
         readOnly={readOnly}
         matchLabel={`${sideAName} × ${sideBName}`}
         matchDetail={stintLabel}
-        sideA={scoreSide(match.sideA, sideAName)}
-        sideB={scoreSide(match.sideB, sideBName)}
+        sideA={scoreSide(match.sideA, sideAName, score.a)}
+        sideB={scoreSide(match.sideB, sideBName, score.b)}
         onDurationChange={onDurationChange}
         onPause={onClockPause}
         onResume={onClockResume}
@@ -114,10 +130,21 @@ export function MatchArena({
         substituteOpen={substituteOpen}
       />
 
+      {playing ? (
+        <GoalPanel
+          match={match}
+          players={players}
+          goals={goals}
+          readOnly={readOnly}
+          onAddGoal={onAddGoal}
+          onRemoveGoal={onRemoveGoal}
+        />
+      ) : null}
+
       <div className="pitch">
         <div className="team-columns">
-          <TeamBoard team={match.sideA} players={players} tone="a" />
-          <TeamBoard team={match.sideB} players={players} tone="b" />
+          <TeamBoard team={match.sideA} players={players} tone="a" goalCounts={goalCounts} />
+          <TeamBoard team={match.sideB} players={players} tone="b" goalCounts={goalCounts} />
         </div>
       </div>
 
