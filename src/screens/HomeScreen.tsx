@@ -243,13 +243,6 @@ export function HomeScreen({
           </div>
         </div>
         <h1>Olá, {user.name}.</h1>
-        <p className="lede">
-          {approved
-            ? 'Abra um racha e comande times, cronômetro e fila ao vivo.'
-            : rejected
-              ? 'Seu cadastro não foi aprovado para criar rachas.'
-              : 'Conta criada. Assim que o dono aceitar, você poderá criar um racha.'}
-        </p>
       </header>
 
       {pendingCount > 0 ? (
@@ -278,8 +271,8 @@ export function HomeScreen({
               <>
                 <h2>Aguardando aceite</h2>
                 <p>
-                  Você já pode entrar na conta. Criar racha só libera depois que o dono do
-                  app aceitar seu cadastro.
+                  Você já pode entrar na conta. Criar racha só libera depois que seu
+                  cadastro for aprovado.
                 </p>
               </>
             )}
@@ -291,10 +284,6 @@ export function HomeScreen({
         <section className="panel">
           <div className="panel-head">
             <h2>Criar racha</h2>
-            <p>
-              Cada conta cria um racha. Você pode convidar outro usuário pra editar
-              junto.
-            </p>
           </div>
           <form className="auth-form" onSubmit={(e) => void handleCreate(e)}>
             <label>
@@ -317,11 +306,6 @@ export function HomeScreen({
       <section className="panel">
         <div className="panel-head">
           <h2>Rachas</h2>
-          <p>
-            {rachasLoading
-              ? 'Buscando seus rachas…'
-              : 'Os que você criou ou em que é co-organizador.'}
-          </p>
         </div>
         {rachasLoading ? (
           <p className="empty">Carregando…</p>

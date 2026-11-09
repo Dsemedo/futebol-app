@@ -49,7 +49,6 @@ export function ApprovalsScreen({
           </button>
         </div>
         <h1>Aprovações</h1>
-        <p className="lede">Só quem você aceitar pode criar um racha.</p>
       </header>
 
       {error ? (

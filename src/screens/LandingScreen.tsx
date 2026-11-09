@@ -118,8 +118,7 @@ export function LandingScreen({ onLoggedIn, onJoinCode, busy, error }: Props) {
             {tab === 'register' ? (
               <>
                 <p className="hint">
-                  Depois do cadastro, o dono do app precisa aceitar sua conta pra você
-                  criar um racha.
+                  Novas contas passam por aprovação antes de criar um racha.
                 </p>
                 <label>
                   Nome

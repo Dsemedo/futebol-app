@@ -580,7 +580,7 @@ export function resolveWin(winner: Team, loser: Team): RoundResolution {
       winnerPlayerIds: [...winner.playerIds],
       loserPlayerIds: [...loser.playerIds],
     },
-    emptyMessage: `${winner.name} venceu! Sem próximo na fila — adiciona jogadores ou sorteia de novo.`,
+    emptyMessage: `${winner.name} venceu! Sem próximo na fila — adicione jogadores ou sorteie de novo.`,
     message: (nextName) =>
       `${winner.name} ficou (${winnerAfter.stintGames}ª partida)! ${loser.name} saiu · ${nextName} subiu.`,
   }
@@ -917,7 +917,7 @@ export function enterFieldSlot(
   if (!side) {
     return {
       ok: false,
-      reason: 'Não tem vaga em campo. Remove alguém ferido/que saiu primeiro.',
+      reason: 'Não tem vaga em campo. Remova primeiro quem se machucou ou saiu.',
     }
   }
 

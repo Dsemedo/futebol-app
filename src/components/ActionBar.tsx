@@ -153,7 +153,7 @@ export function ActionBar({
       <>
         <div className="bar-copy">
           <p className="bar-title">Empate — quem é o próximo?</p>
-          <p className="bar-hint">Os dois saem; escolhe quem tem prioridade na volta.</p>
+          <p className="bar-hint">Os dois saem; escolha quem tem prioridade na volta.</p>
         </div>
         <div className="bar-pair">
           <TeamButton
@@ -309,7 +309,7 @@ export function ActionBar({
       />
     ) : null
 
-  // Portal to <body>: inside .screen the bar shares its stacking context and the footer paints over it.
+  // Portal to <body>: inside .screen the bar shares its stacking context and later content paints over it.
   return (
     <>
       {createPortal(

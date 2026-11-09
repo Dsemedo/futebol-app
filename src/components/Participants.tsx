@@ -85,15 +85,13 @@ export function Participants({
     <section className="panel" aria-labelledby="participants-title">
       <div className="panel-head">
         <h2 id="participants-title">Participantes</h2>
-        <p>
-          {readOnly
-            ? 'Lista ao vivo do racha.'
-            : canSubstitute
+        {!readOnly && (canSubstitute || drawn) ? (
+          <p>
+            {canSubstitute
               ? 'Tire alguém de campo e coloque outro no lugar.'
-              : drawn
-                ? 'Pra substituir, pause o cronômetro.'
-                : `O sorteio usa os primeiros ${playersPerTeam * 2} da lista.`}
-        </p>
+              : 'Pra substituir, pause o cronômetro.'}
+          </p>
+        ) : null}
       </div>
 
       <p className="meta meta-top">
@@ -193,10 +191,7 @@ export function Participants({
         <div className="substitute-panel" ref={substitutePanelRef}>
           <div className="panel-head compact">
             <h3>{entering.name} entra em campo</h3>
-            <p>
-              Sai do time de fora de vez, ou só joga este tempo e continua no time de fora pro
-              próximo?
-            </p>
+            <p>Fica no time de vez ou só neste jogo?</p>
           </div>
           <div className="winner-actions">
             <button
@@ -207,7 +202,7 @@ export function Participants({
                 setEnteringId(null)
               }}
             >
-              Sai do time de fora
+              Fica no time
             </button>
             <button
               type="button"
@@ -228,7 +223,7 @@ export function Participants({
 
       {players.length === 0 ? (
         <p className="empty">
-          {readOnly ? 'Aguardando o organizador…' : 'Ninguém na lista ainda. Começa pelo primeiro nome.'}
+          {readOnly ? 'Aguardando o organizador…' : 'Ninguém na lista ainda. Comece pelo primeiro nome.'}
         </p>
       ) : (
         groups.map((group) => (

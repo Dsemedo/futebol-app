@@ -107,8 +107,6 @@ export function GoalPanel({ match, players, goals, readOnly = false, onAddGoal, 
             )
           })}
         </ol>
-      ) : canEdit ? (
-        <p className="goal-empty">Gols são opcionais. Anote aqui se quiser placar e artilharia.</p>
       ) : null}
 
       {pickTeam

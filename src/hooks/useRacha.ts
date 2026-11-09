@@ -98,6 +98,7 @@ type Action =
   | { type: 'RESET_MATCH' }
   | { type: 'FULL_RESET' }
   | { type: 'CLEAR_LOCAL' }
+  | { type: 'DISMISS_MESSAGE' }
   | { type: 'HYDRATE'; payload: import('../lib/storage').PersistedRachaState }
 
 export const emptyState: State = {
@@ -521,7 +522,7 @@ export function reducer(state: State, action: Action): State {
         players,
         queue,
         teams,
-        lastMessage: 'Jogador removido da fila.',
+        lastMessage: null,
       }
     }
 
@@ -620,8 +621,8 @@ export function reducer(state: State, action: Action): State {
         openFieldSide: result.side,
         lastMessage:
           result.destination === 'leave'
-            ? `${result.outName} saiu do racha. Escolhe quem de fora entra.`
-            : `${result.outName} foi pra fila de fora. Escolhe quem entra no lugar.`,
+            ? `${result.outName} saiu do racha. Escolha quem de fora entra.`
+            : `${result.outName} foi pra fila de fora. Escolha quem entra no lugar.`,
       }
     }
 
@@ -773,8 +774,7 @@ export function reducer(state: State, action: Action): State {
         loans: [],
         swapOutIds: [],
         goals: [],
-        lastMessage:
-          'Jogo rolando! No empate os dois saem e você escolhe quem é o próximo na fila.',
+        lastMessage: null,
       }
     }
 
@@ -898,7 +898,7 @@ export function reducer(state: State, action: Action): State {
         loans: [],
         swapOutIds: [],
         goals: [],
-        lastMessage: 'Times limpos. Pode sortear de novo.',
+        lastMessage: null,
       }
     }
 
@@ -917,24 +917,14 @@ export function reducer(state: State, action: Action): State {
       return emptyState
     }
 
+    case 'DISMISS_MESSAGE': {
+      return state.lastMessage === null ? state : { ...state, lastMessage: null }
+    }
+
     case 'HYDRATE': {
       const payload = action.payload
       const playing = payload.phase === 'playing' && payload.match
       const players = payload.players ?? []
-      const prevCount = state.players.length
-      const matchChanged =
-        (state.match?.sideA.id ?? '') !== (payload.match?.sideA.id ?? '') ||
-        (state.match?.sideB.id ?? '') !== (payload.match?.sideB.id ?? '') ||
-        (state.match?.sideA.playerIds.join(',') ?? '') !==
-          (payload.match?.sideA.playerIds.join(',') ?? '') ||
-        (state.match?.sideB.playerIds.join(',') ?? '') !==
-          (payload.match?.sideB.playerIds.join(',') ?? '')
-      let lastMessage: string | null = state.lastMessage
-      if (players.length > 0 && players.length !== prevCount) {
-        lastMessage = `${players.length} jogador${players.length === 1 ? '' : 'es'} neste racha.`
-      } else if (matchChanged && playing) {
-        lastMessage = state.lastMessage
-      }
       const rawMatch = payload.match ?? null
       const rawQueue = payload.queue ?? []
       const match = rawMatch ? namedMatch(rawMatch, players) : null
@@ -961,7 +951,7 @@ export function reducer(state: State, action: Action): State {
         clock: playing ? (payload.clock ?? null) : null,
         goals: playing ? normalizeGoals(payload.goals) : [],
         scorers: normalizeTally(payload.scorers),
-        lastMessage,
+        lastMessage: state.lastMessage,
       }
     }
 
@@ -1097,6 +1087,10 @@ export function useRacha() {
     dispatch({ type: 'CLEAR_LOCAL' })
   }, [])
 
+  const dismissMessage = useCallback(() => {
+    dispatch({ type: 'DISMISS_MESSAGE' })
+  }, [])
+
   const snapshot = useMemo(
     () => ({
       players: state.players,
@@ -1155,6 +1149,7 @@ export function useRacha() {
     fullReset,
     hydrate,
     clearLocal,
+    dismissMessage,
     canDraw: canDrawTeams(state.players.length, state.playersPerTeam),
     drawn: state.phase === 'ready' || state.phase === 'playing',
   }

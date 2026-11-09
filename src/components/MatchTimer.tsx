@@ -157,19 +157,21 @@ export const MatchTimer = memo(function MatchTimer({
       <p className="timer-status">
         {playing
           ? finished
-            ? 'Tempo esgotado — marca o vencedor'
+            ? 'Tempo esgotado — marque o vencedor'
               : timer.status === 'paused'
                 ? atFullTime
-                  ? 'Próxima partida pronta — aperte Começar pra soltar o cronômetro'
+                  ? readOnly
+                    ? 'Próxima partida pronta'
+                    : 'Próxima partida pronta — aperte Começar pra soltar o cronômetro'
                   : onSubstitute && !readOnly
                     ? 'Pausado · toque em Trocar jogador pra substituir'
-                    : 'Pausado — escolha fila/sair do racha, depois Entrar (só este jogo ou sai do time)'
+                    : 'Pausado'
               : !onIphone && lockLive.active
                 ? 'Partida em andamento — tempo na tela de bloqueio'
                 : 'Partida em andamento'
           : readOnly
             ? 'Aguardando o organizador começar'
-            : 'Define o tempo e começa quando estiver pronto'}
+            : 'Defina o tempo e comece quando estiver pronto'}
       </p>
 
       {showLockBanner ? (
@@ -217,77 +219,69 @@ export const MatchTimer = memo(function MatchTimer({
         </div>
       ) : null}
 
-      <div className="timer-controls">
-        {!readOnly && playing ? (
-          <>
-            {timer.status === 'running' ? (
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={() => {
-                  onPause()
-                }}
-              >
-                Pausar
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => {
-                  // Silent unlock only — never fetch/play the whistle MP3 here.
-                  void unlockAudio()
-                  onResume()
-                }}
-              >
-                {finished ? 'Recomeçar' : atFullTime ? 'Começar' : 'Continuar'}
-              </button>
-            )}
+      {!readOnly && playing ? (
+        <div className="timer-controls">
+          {timer.status === 'running' ? (
             <button
               type="button"
               className="btn btn-ghost"
               onClick={() => {
-                void unlockAudio()
-                onReset()
+                onPause()
               }}
             >
-              Reiniciar
+              Pausar
             </button>
+          ) : (
             <button
               type="button"
-              className="btn btn-ghost"
-              onClick={() => onAdjust(CLOCK_ADJUST_SECONDS)}
+              className="btn btn-primary"
+              onClick={() => {
+                // Silent unlock only — never fetch/play the whistle MP3 here.
+                void unlockAudio()
+                onResume()
+              }}
             >
-              +30 s
+              {finished ? 'Recomeçar' : atFullTime ? 'Começar' : 'Continuar'}
             </button>
+          )}
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => {
+              void unlockAudio()
+              onReset()
+            }}
+          >
+            Reiniciar
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => onAdjust(CLOCK_ADJUST_SECONDS)}
+          >
+            +30 s
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => onAdjust(-CLOCK_ADJUST_SECONDS)}
+            disabled={timer.remainingSeconds <= 0}
+          >
+            −30 s
+          </button>
+          {onSubstitute && timer.status !== 'running' ? (
             <button
               type="button"
-              className="btn btn-ghost"
-              onClick={() => onAdjust(-CLOCK_ADJUST_SECONDS)}
-              disabled={timer.remainingSeconds <= 0}
+              className={`btn btn-ghost btn-substitute ${substituteOpen ? 'is-active' : ''}`}
+              aria-expanded={substituteOpen}
+              aria-controls="sub-panel"
+              onClick={onSubstitute}
             >
-              −30 s
+              {substituteOpen ? 'Fechar troca' : 'Trocar jogador'}
             </button>
-            {onSubstitute && timer.status !== 'running' ? (
-              <button
-                type="button"
-                className={`btn btn-ghost btn-substitute ${substituteOpen ? 'is-active' : ''}`}
-                aria-expanded={substituteOpen}
-                aria-controls="sub-panel"
-                onClick={onSubstitute}
-              >
-                {substituteOpen ? 'Fechar troca' : 'Trocar jogador'}
-              </button>
-            ) : null}
-          </>
-        ) : readOnly ? (
-          <p className="hint">Só o organizador controla o cronômetro.</p>
-        ) : (
-          <p className="hint">
-            O cronômetro começa ao tocar em “Começar racha”. No fim do tempo, o apito toca.
-          </p>
-        )}
-      </div>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   )
 })

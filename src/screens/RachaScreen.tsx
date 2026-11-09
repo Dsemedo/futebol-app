@@ -17,6 +17,8 @@ import type { useRacha } from '../hooks/useRacha'
 type RachaApi = ReturnType<typeof useRacha>
 type DeskMode = 'prepare' | 'live'
 
+const MESSAGE_VISIBLE_MS = 4000
+
 type Props = {
   racha: RachaApi
   title: string
@@ -103,6 +105,13 @@ export function RachaScreen({
   useEffect(() => {
     if (!canSubstitute) setSubOpen(false)
   }, [canSubstitute])
+
+  const { lastMessage, dismissMessage } = racha
+  useEffect(() => {
+    if (!lastMessage) return undefined
+    const handle = window.setTimeout(dismissMessage, MESSAGE_VISIBLE_MS)
+    return () => window.clearTimeout(handle)
+  }, [lastMessage, dismissMessage])
 
   useEffect(() => {
     if (!showSubPanel) return undefined
@@ -309,10 +318,7 @@ export function RachaScreen({
             <section className="panel">
               <div className="panel-head">
                 <h2>Co-organizadores</h2>
-                <p>
-                  Convide por e-mail (a pessoa precisa já ter conta). Ela poderá editar a
-                  racha junto com você.
-                </p>
+                <p>A pessoa precisa ter conta. Ela edita o racha com você.</p>
               </div>
               <form className="auth-form" onSubmit={(e) => void handleAddEditor(e)}>
                 <label>
@@ -407,7 +413,6 @@ export function RachaScreen({
             clock={racha.clock}
             matchDurationMinutes={racha.matchDurationMinutes}
             readOnly={!canEdit}
-            liveFocus
             onDurationChange={racha.setMatchDuration}
             onClockPause={racha.pauseClock}
             onClockResume={racha.resumeClock}
@@ -453,15 +458,10 @@ export function RachaScreen({
             <section className="panel actions-panel">
               <div className="panel-head">
                 <h2>Montar times</h2>
-                <p>
-                  2 times de {racha.playersPerTeam} com os primeiros da lista; o resto vai
-                  pra fila.
-                </p>
               </div>
               <div className="action-stack">
                 <p className="hint">
-                  Sorteio mistura os primeiros da lista. Alternada: 1º no A, 2º no B…
-                  Chegada: primeiros {racha.playersPerTeam} no A, próximos no B.
+                  Sorteio mistura · Alternada: 1º no A, 2º no B · Chegada: na ordem da lista
                 </p>
                 <ActionBar {...actionBarProps} desk="prepare" docked={false} />
                 {live ? (
@@ -475,27 +475,20 @@ export function RachaScreen({
                 ) : null}
               </div>
             </section>
-          ) : (
+          ) : live ? (
             <section className="panel">
               <div className="panel-head">
                 <h2>Acompanhar</h2>
-                <p>
-                  {live
-                    ? 'Os times já estão montados — toque em Em campo pra ver o jogo.'
-                    : 'Você está só visualizando. Quem organiza atualiza em tempo real.'}
-                </p>
               </div>
-              {live ? (
-                <button
-                  type="button"
-                  className="btn btn-accent btn-lg"
-                  onClick={() => openDesk('live')}
-                >
-                  Ver Em campo
-                </button>
-              ) : null}
+              <button
+                type="button"
+                className="btn btn-accent btn-lg"
+                onClick={() => openDesk('live')}
+              >
+                Ver Em campo
+              </button>
             </section>
-          )}
+          ) : null}
 
           {racha.history.length > 0 ? <HistoryStrip history={racha.history} /> : null}
           <TopScorers scorers={racha.scorers} />

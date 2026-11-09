@@ -107,13 +107,6 @@ export default function App() {
           error={sync.error}
         />
       )}
-
-      <footer className="footer">
-        <p>
-          Vencedor fica · empate: você escolhe o próximo · link = só ver ·
-          co-organizador edita.
-        </p>
-      </footer>
     </div>
   )
 }
