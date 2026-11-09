@@ -3,10 +3,12 @@ import type { RealtimeChannel } from '@supabase/supabase-js'
 import {
   ApiError,
   createRacha,
+  deleteRacha,
   fetchRacha,
   listRachas,
   pushRachaState,
   rachaShareUrl,
+  renameRacha,
   type RachaDetail,
   type RachaSummary,
 } from '../lib/api'
@@ -543,25 +545,32 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
         })
         void refreshMine()
       } catch (err) {
-        // One racha per owned account: if it already exists, open that instead of
-        // leaving the home screen looking empty / broken.
-        if (err instanceof ApiError && err.status === 409) {
-          const mine = await refreshMine()
-          const existing = mine[0]
-          if (existing) {
-            await openOwned(existing.code)
-            return
-          }
-        }
-        // 403 = conta ainda não aceita — surface the server message as-is.
+        // 403 = conta ainda não aceita; 409 = limite de rachas — show the server message as-is.
         setError(err instanceof Error ? err.message : 'Falha ao criar racha')
         throw err
       } finally {
         setCreating(false)
       }
     },
-    [attachRacha, refreshMine, openOwned],
+    [attachRacha, refreshMine],
   )
+
+  const renameCurrent = useCallback(
+    async (nextTitle: string) => {
+      if (!code) return
+      const data = await renameRacha(code, nextTitle)
+      setTitle(data.racha.title)
+      void refreshMine()
+    },
+    [code, refreshMine],
+  )
+
+  /** Deletes the open racha on the server; the caller leaves the screen afterwards. */
+  const deleteCurrent = useCallback(async () => {
+    if (!code) return
+    await deleteRacha(code)
+    void refreshMine()
+  }, [code, refreshMine])
 
   /** Entrada por código: co-organizador logado edita; demais só visualizam. */
   const joinAsViewer = useCallback(
@@ -598,6 +607,8 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
     myRachasLoading,
     shareUrl: code ? rachaShareUrl(code) : null,
     createShared,
+    renameCurrent,
+    deleteCurrent,
     joinAsViewer,
     openOwned,
     leaveRacha,

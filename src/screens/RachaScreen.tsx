@@ -30,6 +30,8 @@ type Props = {
   status: string
   error?: string | null
   onBack: () => void
+  onRename: (title: string) => Promise<void>
+  onDelete: () => Promise<void>
 }
 
 function hasLiveMatch(racha: RachaApi) {
@@ -47,8 +49,15 @@ export function RachaScreen({
   status,
   error,
   onBack,
+  onRename,
+  onDelete,
 }: Props) {
   const [copied, setCopied] = useState(false)
+  const [nameDraft, setNameDraft] = useState(title)
+  const [nameBusy, setNameBusy] = useState(false)
+  const [nameError, setNameError] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
   const [, setTimerStatus] = useState<TimerStatus>('idle')
   const [subOpen, setSubOpen] = useState(false)
   const [editors, setEditors] = useState<RachaEditor[]>([])
@@ -180,7 +189,42 @@ export function RachaScreen({
   }
 
   function toggleSettings() {
+    if (!settingsOpen) {
+      setNameDraft(title)
+      setNameError(null)
+      setDeleteError(null)
+    }
     setSettingsOpen((open) => !open)
+  }
+
+  async function handleRename(event: FormEvent) {
+    event.preventDefault()
+    if (!isOwner) return
+    setNameBusy(true)
+    setNameError(null)
+    try {
+      await onRename(nameDraft.trim())
+    } catch (err) {
+      setNameError(err instanceof Error ? err.message : 'Não deu pra renomear')
+    } finally {
+      setNameBusy(false)
+    }
+  }
+
+  async function handleDelete() {
+    if (!isOwner) return
+    const ok = window.confirm(
+      `Excluir o racha "${title}"?\n\nA lista, os times e o histórico serão apagados. Não dá pra desfazer.`,
+    )
+    if (!ok) return
+    setDeleting(true)
+    setDeleteError(null)
+    try {
+      await onDelete()
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : 'Não deu pra excluir')
+      setDeleting(false)
+    }
   }
 
   function drawAndShow(teamMode: TeamFormMode) {
@@ -296,6 +340,33 @@ export function RachaScreen({
 
       {settingsOpen ? (
         <div className="layout racha-settings-layout" id="racha-settings">
+          {isOwner ? (
+            <section className="panel">
+              <div className="panel-head">
+                <h2>Nome do racha</h2>
+              </div>
+              <form className="auth-form" onSubmit={(e) => void handleRename(e)}>
+                <label>
+                  <span className="sr-only">Nome do racha</span>
+                  <input
+                    value={nameDraft}
+                    onChange={(e) => setNameDraft(e.target.value)}
+                    maxLength={60}
+                    required
+                  />
+                </label>
+                {nameError ? <p className="form-error">{nameError}</p> : null}
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={nameBusy || !nameDraft.trim() || nameDraft.trim() === title}
+                >
+                  {nameBusy ? 'Salvando…' : 'Salvar nome'}
+                </button>
+              </form>
+            </section>
+          ) : null}
+
           <section className="panel">
             <div className="panel-head">
               <h2>Compartilhar</h2>
@@ -389,6 +460,26 @@ export function RachaScreen({
                     Zerar racha
                   </button>
                 </div>
+              </div>
+            </section>
+          ) : null}
+
+          {isOwner ? (
+            <section className="panel actions-panel">
+              <div className="panel-head">
+                <h2>Excluir racha</h2>
+                <p>Apaga o racha de vez, com lista, times e histórico.</p>
+              </div>
+              {deleteError ? <p className="form-error">{deleteError}</p> : null}
+              <div className="secondary-actions">
+                <button
+                  type="button"
+                  className="btn btn-ghost danger"
+                  onClick={() => void handleDelete()}
+                  disabled={deleting}
+                >
+                  {deleting ? 'Excluindo…' : 'Excluir racha'}
+                </button>
               </div>
             </section>
           ) : null}

@@ -5,9 +5,9 @@ import jwt from 'jsonwebtoken'
 import { describeDbError, ensureSchema } from './db.js'
 import {
   addEditor,
-  countOwnedRachas,
   createRacha,
   createUser,
+  deleteRacha,
   findRachaByCode,
   findUserByEmail,
   findUserById,
@@ -16,6 +16,7 @@ import {
   listUsersForAdmin,
   rejectUser,
   removeEditor,
+  renameRacha,
   setUserApproved,
   toPublicUser,
   updateRachaState,
@@ -25,6 +26,15 @@ import {
 } from './store.js'
 
 const JWT_SECRET = process.env.JWT_SECRET || 'meu-racha-dev-secret-change-me'
+
+const MAX_OWNED_RACHAS = 5
+const MAX_TITLE_LENGTH = 60
+
+function rachaTitle(value: unknown): string {
+  return String(value ?? '')
+    .trim()
+    .slice(0, MAX_TITLE_LENGTH)
+}
 
 type AuthPayload = { sub: string; email: string; name: string }
 
@@ -336,16 +346,20 @@ app.post('/api/rachas', requireAuth, async (req, res) => {
       })
       return
     }
-    const ownedCount = await countOwnedRachas(auth.sub)
-    if (ownedCount > 0) {
+    const title = rachaTitle(req.body?.title) || 'Racha'
+    // A new racha always starts empty: client state may belong to another racha/account.
+    const racha = await createRacha({
+      ownerId: auth.sub,
+      title,
+      state: defaultState(),
+      maxOwned: MAX_OWNED_RACHAS,
+    })
+    if (!racha) {
       res.status(409).json({
-        error: 'Nesta versão, cada conta pode criar somente um racha.',
+        error: `Você já tem ${MAX_OWNED_RACHAS} rachas, o limite por conta. Exclua um para criar outro.`,
       })
       return
     }
-    const title = String(req.body?.title || 'Racha').trim()
-    // A new racha always starts empty: client state may belong to another racha/account.
-    const racha = await createRacha({ ownerId: auth.sub, title, state: defaultState() })
     res.status(201).json({
       racha: {
         id: racha.id,
@@ -359,19 +373,57 @@ app.post('/api/rachas', requireAuth, async (req, res) => {
       },
     })
   } catch (err) {
-    if (
-      err &&
-      typeof err === 'object' &&
-      'code' in err &&
-      (err as { code?: string }).code === '23505'
-    ) {
-      res.status(409).json({
-        error: 'Nesta versão, cada conta pode criar somente um racha.',
-      })
-      return
-    }
     console.error(err)
     res.status(500).json({ error: 'Falha ao criar racha.' })
+  }
+})
+
+app.patch('/api/rachas/:code', requireAuth, async (req, res) => {
+  try {
+    const auth = (req as express.Request & { auth: AuthPayload }).auth
+    const racha = await findRachaByCode(req.params.code)
+    if (!racha) {
+      res.status(404).json({ error: 'Racha não encontrado.' })
+      return
+    }
+    if (racha.ownerId !== auth.sub) {
+      res.status(403).json({ error: 'Só o dono pode renomear o racha.' })
+      return
+    }
+    const title = rachaTitle(req.body?.title)
+    if (!title) {
+      res.status(400).json({ error: 'Informe o nome do racha.' })
+      return
+    }
+    const updated = await renameRacha(racha.id, title)
+    if (!updated) {
+      res.status(404).json({ error: 'Racha não encontrado.' })
+      return
+    }
+    res.json({ racha: { code: updated.code, title: updated.title, updatedAt: updated.updatedAt } })
+  } catch (err) {
+    console.error(err)
+    res.status(500).json({ error: 'Falha ao renomear racha.' })
+  }
+})
+
+app.delete('/api/rachas/:code', requireAuth, async (req, res) => {
+  try {
+    const auth = (req as express.Request & { auth: AuthPayload }).auth
+    const racha = await findRachaByCode(req.params.code)
+    if (!racha) {
+      res.status(404).json({ error: 'Racha não encontrado.' })
+      return
+    }
+    if (racha.ownerId !== auth.sub) {
+      res.status(403).json({ error: 'Só o dono pode excluir o racha.' })
+      return
+    }
+    await deleteRacha(racha.id)
+    res.json({ ok: true })
+  } catch (err) {
+    console.error(err)
+    res.status(500).json({ error: 'Falha ao excluir racha.' })
   }
 })
 

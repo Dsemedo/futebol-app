@@ -65,6 +65,11 @@ export default function App() {
     racha.clearLocal()
   }
 
+  async function handleDeleteRacha() {
+    await sync.deleteCurrent()
+    handleBackFromRacha()
+  }
+
   return (
     <div className="app">
       <div className="atmosphere" aria-hidden="true">
@@ -86,6 +91,8 @@ export default function App() {
           status={sync.status}
           error={sync.error}
           onBack={handleBackFromRacha}
+          onRename={sync.renameCurrent}
+          onDelete={handleDeleteRacha}
         />
       ) : user ? (
         <HomeScreen

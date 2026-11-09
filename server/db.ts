@@ -44,7 +44,7 @@ create table if not exists rachas (
 
 create index if not exists rachas_owner_id_idx on rachas (owner_id);
 create index if not exists rachas_updated_at_idx on rachas (updated_at desc);
-create unique index if not exists rachas_single_owner_idx on rachas (owner_id);
+drop index if exists rachas_single_owner_idx;
 
 create table if not exists racha_editors (
   racha_id text not null references rachas (id) on delete cascade,

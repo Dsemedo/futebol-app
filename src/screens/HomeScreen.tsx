@@ -11,6 +11,8 @@ import {
 import { ApprovalsScreen } from './ApprovalsScreen'
 
 const ADMIN_REFRESH_MS = 60_000
+/** Same cap as MAX_OWNED_RACHAS in server/app.ts; the server is what enforces it. */
+const MAX_OWNED_RACHAS = 5
 
 type Props = {
   user: SessionUser
@@ -44,6 +46,7 @@ export function HomeScreen({
   const [adminLoading, setAdminLoading] = useState(false)
   const [view, setView] = useState<'home' | 'approvals'>('home')
   const [menuOpen, setMenuOpen] = useState(false)
+  const [createOpen, setCreateOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
   const initial = (user.name.trim()[0] ?? '?').toUpperCase()
 
@@ -67,7 +70,9 @@ export function HomeScreen({
   const approved = Boolean(user.isAppOwner) || user.approved !== false
   const isAppOwner = Boolean(user.isAppOwner)
   const ownedCount = rachas.filter((r) => r.role !== 'editor').length
-  const showCreate = !rachasLoading && ownedCount === 0 && approved
+  const canCreate = !rachasLoading && approved && ownedCount < MAX_OWNED_RACHAS
+  const showCreate = canCreate && (ownedCount === 0 || createOpen)
+  const atLimit = !rachasLoading && approved && ownedCount >= MAX_OWNED_RACHAS
   const pendingUsers = adminUsers.filter((u) => !u.approved && !u.rejected && !u.isAppOwner)
   const rejected = !approved && Boolean(user.rejected)
 
@@ -299,6 +304,18 @@ export function HomeScreen({
             <button type="submit" className="btn btn-accent btn-lg" disabled={creating || opening}>
               {creating ? 'Abrindo…' : 'Criar racha'}
             </button>
+            {ownedCount > 0 ? (
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => {
+                  setCreateOpen(false)
+                  setLocalError(null)
+                }}
+              >
+                Cancelar
+              </button>
+            ) : null}
           </form>
         </section>
       ) : null}
@@ -358,8 +375,26 @@ export function HomeScreen({
         {(localError || error) && !showCreate ? (
           <p className="form-error">{localError || error}</p>
         ) : null}
+        {canCreate && ownedCount > 0 && !createOpen ? (
+          <div className="secondary-actions">
+            <button
+              type="button"
+              className="btn btn-accent"
+              onClick={() => {
+                setCreateOpen(true)
+                setLocalError(null)
+              }}
+            >
+              + Novo racha
+            </button>
+          </div>
+        ) : null}
+        {atLimit ? (
+          <p className="hint">
+            Limite de {MAX_OWNED_RACHAS} rachas por conta. Exclua um para criar outro.
+          </p>
+        ) : null}
       </section>
-
     </main>
   )
 }

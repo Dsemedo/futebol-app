@@ -119,6 +119,17 @@ export function createRacha(input: { title: string }) {
   })
 }
 
+export function renameRacha(code: string, title: string) {
+  return request<{ racha: { code: string; title: string; updatedAt: number } }>(
+    `/api/rachas/${code.toUpperCase()}`,
+    { method: 'PATCH', body: JSON.stringify({ title }) },
+  )
+}
+
+export function deleteRacha(code: string) {
+  return request<{ ok: boolean }>(`/api/rachas/${code.toUpperCase()}`, { method: 'DELETE' })
+}
+
 export function fetchRacha(code: string) {
   return request<{ racha: RachaDetail }>(`/api/rachas/${code.toUpperCase()}`)
 }

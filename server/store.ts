@@ -202,14 +202,6 @@ export type EditorRecord = {
   createdAt: number
 }
 
-export async function countOwnedRachas(userId: string): Promise<number> {
-  const result = await getPool().query<{ count: string }>(
-    'select count(*)::text as count from rachas where owner_id = $1',
-    [userId],
-  )
-  return Number(result.rows[0]?.count ?? 0)
-}
-
 export async function listRachasForUser(userId: string): Promise<RachaWithRole[]> {
   const result = await getPool().query<RachaRow & { role: RachaAccessRole }>(
     `select * from (
@@ -309,11 +301,13 @@ export async function findRachaById(id: string): Promise<RachaRecord | undefined
   return result.rows[0] ? mapRacha(result.rows[0]) : undefined
 }
 
+/** Returns null when the owner already has `maxOwned` rachas. */
 export async function createRacha(input: {
   ownerId: string
   title: string
   state: RachaState
-}): Promise<RachaRecord> {
+  maxOwned: number
+}): Promise<RachaRecord | null> {
   const now = Date.now()
   const racha: RachaRecord = {
     id: createId(),
@@ -325,21 +319,57 @@ export async function createRacha(input: {
     createdAt: now,
     updatedAt: now,
   }
-  await getPool().query(
-    `insert into rachas (id, code, title, owner_id, state, rev, created_at, updated_at)
-     values ($1, $2, $3, $4, $5::jsonb, $6, $7, $8)`,
-    [
-      racha.id,
-      racha.code,
-      racha.title,
-      racha.ownerId,
-      JSON.stringify(racha.state),
-      racha.rev,
-      racha.createdAt,
-      racha.updatedAt,
-    ],
+  const client = await getPool().connect()
+  try {
+    await client.query('begin')
+    // Locking the owner row serializes concurrent creates, so the count below stays accurate.
+    await client.query('select id from users where id = $1 for update', [input.ownerId])
+    const owned = await client.query<{ count: string }>(
+      'select count(*)::text as count from rachas where owner_id = $1',
+      [input.ownerId],
+    )
+    if (Number(owned.rows[0]?.count ?? 0) >= input.maxOwned) {
+      await client.query('rollback')
+      return null
+    }
+    await client.query(
+      `insert into rachas (id, code, title, owner_id, state, rev, created_at, updated_at)
+       values ($1, $2, $3, $4, $5::jsonb, $6, $7, $8)`,
+      [
+        racha.id,
+        racha.code,
+        racha.title,
+        racha.ownerId,
+        JSON.stringify(racha.state),
+        racha.rev,
+        racha.createdAt,
+        racha.updatedAt,
+      ],
+    )
+    await client.query('commit')
+    return racha
+  } catch (err) {
+    await client.query('rollback').catch(() => {})
+    throw err
+  } finally {
+    client.release()
+  }
+}
+
+export async function renameRacha(id: string, title: string): Promise<RachaRecord | undefined> {
+  const result = await getPool().query<RachaRow>(
+    `update rachas set title = $2, updated_at = $3
+     where id = $1
+     returning id, code, title, owner_id, state, rev, created_at, updated_at`,
+    [id, title, Date.now()],
   )
-  return racha
+  return result.rows[0] ? mapRacha(result.rows[0]) : undefined
+}
+
+/** Co-organizer links go with it (`on delete cascade`). */
+export async function deleteRacha(id: string): Promise<boolean> {
+  const result = await getPool().query('delete from rachas where id = $1', [id])
+  return (result.rowCount ?? 0) > 0
 }
 
 export async function updateRachaState(
