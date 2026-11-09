@@ -582,7 +582,7 @@ export function resolveWin(winner: Team, loser: Team): RoundResolution {
     },
     emptyMessage: `${winner.name} venceu! Sem próximo na fila — adicione jogadores ou sorteie de novo.`,
     message: (nextName) =>
-      `${winner.name} ficou (${winnerAfter.stintGames}ª partida)! ${loser.name} saiu · ${nextName} subiu.`,
+      `${winner.name} ficou (${currentStintMatchNumber(winnerAfter)}ª partida)! ${loser.name} saiu · ${nextName} subiu.`,
   }
 }
 
