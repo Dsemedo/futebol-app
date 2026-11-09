@@ -314,6 +314,10 @@
   gap: 0.55rem;
 }
 
+.racha-list ~ .secondary-actions {
+  margin-top: 1rem;
+}
+
 .home-topbar {
   display: flex;
   align-items: center;
