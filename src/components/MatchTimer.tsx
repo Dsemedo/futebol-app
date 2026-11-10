@@ -32,7 +32,6 @@ type Props = {
   sideB?: ReactNode
   /** Shown as a pill only while the clock is stopped. */
   onSubstitute?: () => void
-  substituteOpen?: boolean
   onDurationChange: (minutes: number) => void
   onPause: () => void
   onResume: () => void
@@ -53,7 +52,6 @@ export const MatchTimer = memo(function MatchTimer({
   sideA,
   sideB,
   onSubstitute,
-  substituteOpen = false,
   onDurationChange,
   onPause,
   onResume,
@@ -164,7 +162,7 @@ export const MatchTimer = memo(function MatchTimer({
                     ? 'Próxima partida pronta'
                     : 'Próxima partida pronta — aperte Começar pra soltar o cronômetro'
                   : onSubstitute && !readOnly
-                    ? 'Pausado · toque em Trocar jogador pra substituir'
+                    ? 'Pausado · toque num jogador pra trocar'
                     : 'Pausado'
               : !onIphone && lockLive.active
                 ? 'Partida em andamento — tempo na tela de bloqueio'
@@ -270,14 +268,8 @@ export const MatchTimer = memo(function MatchTimer({
             −30 s
           </button>
           {onSubstitute && timer.status !== 'running' ? (
-            <button
-              type="button"
-              className={`btn btn-ghost btn-substitute ${substituteOpen ? 'is-active' : ''}`}
-              aria-expanded={substituteOpen}
-              aria-controls="sub-panel"
-              onClick={onSubstitute}
-            >
-              {substituteOpen ? 'Fechar troca' : 'Trocar jogador'}
+            <button type="button" className="btn btn-ghost btn-substitute" onClick={onSubstitute}>
+              Trocar jogador
             </button>
           ) : null}
         </div>

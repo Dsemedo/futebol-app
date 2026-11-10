@@ -10,6 +10,12 @@ type Props = {
   showStreak?: boolean
   /** Goals per player in the current match (field teams). */
   goalCounts?: Map<string, number>
+  /** Field teams: tapping a player opens the swap sheet (clock paused). */
+  onPlayerTap?: (playerId: string) => void
+  /** Field teams playing short: offer to complete them. */
+  onFill?: () => void
+  /** Players on a "só nesta partida" swap. */
+  tempPlayerIds?: Set<string>
   /** When set, tapping a player reveals ↑ ↓ / Próximo controls (queue editing). */
   editablePlayers?: {
     flatOffset: number
@@ -25,6 +31,9 @@ export function TeamBoard({
   badge,
   showStreak = false,
   goalCounts,
+  onPlayerTap,
+  onFill,
+  tempPlayerIds,
   editablePlayers,
 }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -109,21 +118,49 @@ export function TeamBoard({
           ) : null}
         </>
       ) : (
-        <ul>
-          {names.map((name, index) => {
-            const goals = goalCounts?.get(team.playerIds[index] ?? '') ?? 0
-            return (
-              <li key={`${team.id}-${team.playerIds[index] ?? name}`}>
-                <span className="team-player-name">{name}</span>
-                {goals > 0 ? (
-                  <span className="team-player-goals" aria-label={`${goals} gol${goals === 1 ? '' : 's'}`}>
-                    ⚽{goals > 1 ? ` ${goals}` : ''}
-                  </span>
-                ) : null}
-              </li>
-            )
-          })}
-        </ul>
+        <>
+          <ul>
+            {names.map((name, index) => {
+              const playerId = team.playerIds[index] ?? ''
+              const goals = goalCounts?.get(playerId) ?? 0
+              const extras = (
+                <>
+                  {tempPlayerIds?.has(playerId) ? <span className="tag-temp">só nesta</span> : null}
+                  {goals > 0 ? (
+                    <span className="team-player-goals" aria-label={`${goals} gol${goals === 1 ? '' : 's'}`}>
+                      ⚽{goals > 1 ? ` ${goals}` : ''}
+                    </span>
+                  ) : null}
+                </>
+              )
+              return (
+                <li key={`${team.id}-${playerId || name}`}>
+                  {onPlayerTap && playerId ? (
+                    <button
+                      type="button"
+                      className="team-player-btn"
+                      onClick={() => onPlayerTap(playerId)}
+                      aria-label={`Trocar ${name}`}
+                    >
+                      <span className="team-player-name">{name}</span>
+                      {extras}
+                    </button>
+                  ) : (
+                    <>
+                      <span className="team-player-name">{name}</span>
+                      {extras}
+                    </>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+          {onFill ? (
+            <button type="button" className="btn btn-ghost btn-fill" onClick={onFill}>
+              + Completar time
+            </button>
+          ) : null}
+        </>
       )}
     </article>
   )

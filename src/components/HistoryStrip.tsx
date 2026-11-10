@@ -70,15 +70,22 @@ function TeamNameButton({
   )
 }
 
+const VISIBLE = 2
+
 export function HistoryStrip({ history }: Props) {
+  const [expanded, setExpanded] = useState(false)
+  const listId = useId()
   if (history.length === 0) return null
+
+  const hidden = history.length - VISIBLE
+  const shown = expanded ? history : history.slice(0, VISIBLE)
 
   return (
     <section className="history" aria-labelledby="history-title">
       <h2 id="history-title">Últimos resultados</h2>
       <p className="history-hint">Toque no nome do time pra ver quem jogou.</p>
-      <ul>
-        {history.map((entry) => {
+      <ul id={listId}>
+        {shown.map((entry) => {
           const score = validScore(entry.score)
           const scorers = validScorers(entry.scorers)
           const hasScorers = Boolean(scorers && (scorers[0].length > 0 || scorers[1].length > 0))
@@ -119,6 +126,17 @@ export function HistoryStrip({ history }: Props) {
           )
         })}
       </ul>
+      {hidden > 0 ? (
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm history-more"
+          aria-expanded={expanded}
+          aria-controls={listId}
+          onClick={() => setExpanded((open) => !open)}
+        >
+          {expanded ? 'Ver menos' : `Ver mais (${hidden})`}
+        </button>
+      ) : null}
     </section>
   )
 }

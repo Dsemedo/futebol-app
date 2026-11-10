@@ -25,7 +25,11 @@ type Props = {
   /** Rendered right below the two field teams. */
   afterTeams?: ReactNode
   onSubstitute?: () => void
-  substituteOpen?: boolean
+  /** Clock paused and organizer: field players open the swap sheet. */
+  onFieldPlayerTap?: (playerId: string) => void
+  onFillSide?: (side: 'A' | 'B') => void
+  playersPerTeam: number
+  tempPlayerIds?: Set<string>
   goals?: MatchGoal[]
   onAddGoal?: (side: 'A' | 'B', playerId: string | null, ownGoal?: boolean) => void
   onRemoveGoal?: (id: string) => void
@@ -48,7 +52,10 @@ export function MatchArena({
   onTimerStatusChange,
   afterTeams,
   onSubstitute,
-  substituteOpen,
+  onFieldPlayerTap,
+  onFillSide,
+  playersPerTeam,
+  tempPlayerIds,
   goals = [],
   onAddGoal,
   onRemoveGoal,
@@ -108,7 +115,6 @@ export function MatchArena({
         onAdjust={onClockAdjust}
         onStatusChange={onTimerStatusChange}
         onSubstitute={onSubstitute}
-        substituteOpen={substituteOpen}
       />
 
       {playing ? (
@@ -124,8 +130,22 @@ export function MatchArena({
 
       <div className="pitch">
         <div className="team-columns">
-          <TeamBoard team={match.sideA} players={players} tone="a" goalCounts={goalCounts} />
-          <TeamBoard team={match.sideB} players={players} tone="b" goalCounts={goalCounts} />
+          {(['A', 'B'] as const).map((side) => {
+            const team = side === 'A' ? match.sideA : match.sideB
+            const short = team.playerIds.length < playersPerTeam && queue.length > 0
+            return (
+              <TeamBoard
+                key={side}
+                team={team}
+                players={players}
+                tone={side === 'A' ? 'a' : 'b'}
+                goalCounts={goalCounts}
+                tempPlayerIds={tempPlayerIds}
+                onPlayerTap={onFieldPlayerTap}
+                onFill={short && onFillSide ? () => onFillSide(side) : undefined}
+              />
+            )
+          })}
         </div>
       </div>
 

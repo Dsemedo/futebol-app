@@ -69,14 +69,22 @@ export type ScorerTally = {
 
 export type DepartingPlacement = 'end' | 'front'
 
-/** Temporary sub: on the field now, but still belongs to a queue team. */
+/** Legacy temporary sub, still read from older saved rachas. */
 export type FieldLoan = {
   playerId: string
   homeTeamId: string
 }
 
-export type FieldExitDestination = 'queue' | 'leave'
-export type FieldEnterMode = 'transfer' | 'loan'
+/** Where a player stood before a "só nesta partida" swap. */
+export type LineupSlot = { side: 'A' | 'B'; index: number } | { teamId: string; index: number }
+
+/** A swap that is undone when the result of the current match is marked. */
+export type MatchSwap = {
+  outId: string
+  inId: string
+  outHome: LineupSlot
+  inHome: LineupSlot
+}
 
 /**
  * Match clock anchored to wall-clock time so it keeps "running" even if the

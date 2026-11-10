@@ -4,6 +4,7 @@ import type {
   Match,
   MatchClock,
   MatchGoal,
+  MatchSwap,
   RachaPhase,
   Player,
   ScorerTally,
@@ -11,6 +12,7 @@ import type {
 } from '../types'
 import { DEFAULT_MATCH_MINUTES } from './racha'
 import { normalizeGoals, normalizeTally } from './goals'
+import { normalizeMatchSwaps } from './lineup'
 
 const STORAGE_KEY = 'meu-racha-state-v1'
 const LEGACY_STORAGE_KEY = 'pelada-state-v1'
@@ -26,6 +28,8 @@ export type PersistedRachaState = {
   history: HistoryEntry[]
   entrySeq: number
   loans?: FieldLoan[]
+  /** "Só nesta partida" swaps of the match on the field. */
+  matchSwaps?: MatchSwap[]
   clock?: MatchClock | null
   /** Goals of the match on the field right now. */
   goals?: MatchGoal[]
@@ -138,6 +142,7 @@ export function loadRachaState(): PersistedRachaState | null {
               ),
           )
         : [],
+      matchSwaps: normalizeMatchSwaps(parsed.matchSwaps),
       clock: normalizeClock(parsed.clock),
       goals: match && phase === 'playing' ? normalizeGoals(parsed.goals) : [],
       scorers: normalizeTally(parsed.scorers),
@@ -160,6 +165,7 @@ export function saveRachaState(state: PersistedRachaState): void {
       history: state.history,
       entrySeq: state.entrySeq,
       loans: state.loans ?? [],
+      matchSwaps: state.matchSwaps ?? [],
       clock: state.clock ?? null,
       goals: state.goals ?? [],
       scorers: state.scorers ?? [],

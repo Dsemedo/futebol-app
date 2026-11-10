@@ -1,12 +1,11 @@
 import { useReducer, useCallback, useEffect, useMemo } from 'react'
 import type {
-  FieldEnterMode,
-  FieldExitDestination,
   FieldLoan,
   HistoryEntry,
   Match,
   MatchClock,
   MatchGoal,
+  MatchSwap,
   RachaPhase,
   Player,
   ScorerTally,
@@ -21,8 +20,6 @@ import {
   createId,
   enterField,
   formTeams,
-  enterFieldSlot,
-  removeFieldPlayer as removeFieldPlayerFromMatch,
   resolveDraw,
   resolveDrawTeams,
   resolveWin,
@@ -34,6 +31,13 @@ import {
   type TeamFormMode,
 } from '../lib/racha'
 import { clearRachaState, loadRachaState, saveRachaState } from '../lib/storage'
+import {
+  fillFieldSlot,
+  leaveFromField,
+  normalizeMatchSwaps,
+  revertMatchSwaps,
+  swapPlayers,
+} from '../lib/lineup'
 import {
   MAX_GOALS_PER_MATCH,
   addToTally,
@@ -62,27 +66,30 @@ type State = {
    */
   clock: MatchClock | null
   entrySeq: number
-  /** Prefer filling this side after a mid-game removal. */
-  openFieldSide: 'A' | 'B' | null
   loans: FieldLoan[]
-  /**
-   * Came off the field to the queue during this stop, oldest first. The next
-   * transfer from an outside team gives them that player's slot. Local only.
-   */
-  swapOutIds: string[]
+  /** "Só nesta partida" swaps, undone when the result is marked. */
+  matchSwaps: MatchSwap[]
   /** Goals of the match on the field (cleared when the result is marked). */
   goals: MatchGoal[]
   /** Night top scorers (cleared by "Zerar racha"). */
   scorers: ScorerTally[]
+  /** Lineup before the last swap, while its "Desfazer" is on screen. Local only. */
+  undo: LineupUndo | null
 }
+
+type LineupUndo = Pick<State, 'players' | 'match' | 'queue' | 'teams' | 'loans' | 'matchSwaps'>
+
+export type SwapScope = 'all' | 'match'
 
 type Action =
   | { type: 'ADD_PLAYER'; name: string }
   | { type: 'REMOVE_PLAYER'; id: string }
   | { type: 'REORDER_PLAYERS'; fromIndex: number; toIndex: number }
   | { type: 'REORDER_QUEUE_PLAYERS'; fromIndex: number; toIndex: number }
-  | { type: 'REMOVE_FIELD_PLAYER'; id: string; destination: FieldExitDestination }
-  | { type: 'ENTER_FIELD_SLOT'; id: string; mode: FieldEnterMode }
+  | { type: 'SWAP_PLAYERS'; outId: string; inId: string; scope: SwapScope }
+  | { type: 'LEAVE_FROM_FIELD'; outId: string; replacementId: string | null }
+  | { type: 'FILL_FIELD_SLOT'; side: 'A' | 'B'; inId: string }
+  | { type: 'UNDO_LINEUP' }
   | { type: 'SET_PLAYERS_PER_TEAM'; value: number }
   | { type: 'SET_MATCH_DURATION'; minutes: number }
   | { type: 'DRAW_TEAMS'; mode: TeamFormMode }
@@ -113,11 +120,11 @@ export const emptyState: State = {
   lastMessage: null,
   clock: null,
   entrySeq: 0,
-  openFieldSide: null,
   loans: [],
-  swapOutIds: [],
+  matchSwaps: [],
   goals: [],
   scorers: [],
+  undo: null,
 }
 
 function clockRemaining(clock: MatchClock | null): number {
@@ -156,9 +163,56 @@ function createInitialState(): State {
     clock: restoredPlaying ? (saved.clock ?? null) : null,
     // Don't toast on the home screen — players show only inside a racha.
     lastMessage: null,
-    openFieldSide: null,
     loans: saved.loans ?? [],
+    matchSwaps: restoredPlaying ? normalizeMatchSwaps(saved.matchSwaps) : [],
+    undo: null,
   }
+}
+
+function clockStopped(clock: MatchClock | null): boolean {
+  return !clock || clock.status === 'paused' || clock.endAt <= Date.now()
+}
+
+function lineupUndo(state: State): LineupUndo {
+  return {
+    players: state.players,
+    match: state.match,
+    queue: state.queue,
+    teams: state.teams,
+    loans: state.loans,
+    matchSwaps: state.matchSwaps,
+  }
+}
+
+/** Lineup changes need the match on and the clock stopped. */
+function lineupBlocked(state: State): string | null {
+  if (state.phase !== 'playing' || !state.match) return 'Só dá pra trocar com a partida montada.'
+  if (!clockStopped(state.clock)) return 'Pause o cronômetro pra trocar.'
+  return null
+}
+
+/** Legacy loans go home and "só nesta partida" swaps are undone before the rotation. */
+function lineupBeforeRotation(state: State): State {
+  if (!state.match) return state
+  const cleaned = returnFieldLoans(state.match, state.queue, state.loans, state.players)
+  const reverted = revertMatchSwaps(
+    { match: cleaned.match, queue: cleaned.queue, players: state.players },
+    state.matchSwaps,
+  )
+  const match = namedMatch(reverted.match, state.players)
+  const queue = reverted.queue.map((team) => withCaptainName(team, state.players))
+  return {
+    ...state,
+    match,
+    queue,
+    loans: cleaned.loans,
+    matchSwaps: [],
+    teams: syncTeams(match, queue, state.teams, state.players),
+  }
+}
+
+function sideName(match: Match, side: 'A' | 'B'): string {
+  return side === 'A' ? match.sideA.name : match.sideB.name
 }
 
 function fieldPlayerIds(match: Match | null): Set<string> {
@@ -261,8 +315,8 @@ function applyDoubleRotate(
       clock: null,
       history: pushHistory(state, resolution.history, null),
       lastMessage: resolution.emptyMessage,
-      openFieldSide: null,
       loans: [],
+      matchSwaps: [],
     }
   }
 
@@ -412,7 +466,16 @@ function finishWithGoals(
   }
 }
 
+/** Any other change after a swap makes its "Desfazer" stale, so it goes away. */
 export function reducer(state: State, action: Action): State {
+  const next = reduce(state, action)
+  if (next.undo && next.undo === state.undo && action.type !== 'HYDRATE') {
+    return { ...next, undo: null }
+  }
+  return next
+}
+
+function reduce(state: State, action: Action): State {
   switch (action.type) {
     case 'ADD_GOAL': {
       if (!state.match || state.phase !== 'playing') return state
@@ -479,7 +542,7 @@ export function reducer(state: State, action: Action): State {
         return {
           ...state,
           lastMessage:
-            'Quem está em campo: pause o cronômetro e use × pra tirar da lista.',
+            'Quem está em campo: pause o cronômetro e toque no jogador pra trocar ou tirar do racha.',
         }
       }
 
@@ -522,6 +585,9 @@ export function reducer(state: State, action: Action): State {
         players,
         queue,
         teams,
+        matchSwaps: state.matchSwaps.filter(
+          (swap) => swap.outId !== action.id && swap.inId !== action.id,
+        ),
         lastMessage: null,
       }
     }
@@ -583,93 +649,105 @@ export function reducer(state: State, action: Action): State {
       }
     }
 
-    case 'REMOVE_FIELD_PLAYER': {
-      if (state.phase !== 'playing' || !state.match) {
-        return {
-          ...state,
-          lastMessage: 'Só dá pra tirar de campo durante o jogo (cronômetro pausado).',
-        }
-      }
-      const result = removeFieldPlayerFromMatch(
-        {
-          players: state.players,
-          match: state.match,
-          queue: state.queue,
-          teams: state.teams,
-          playersPerTeam: state.playersPerTeam,
-          loans: state.loans,
-        },
-        action.id,
-        action.destination,
+    case 'SWAP_PLAYERS': {
+      const blocked = lineupBlocked(state)
+      if (blocked) return { ...state, lastMessage: blocked }
+      const result = swapPlayers(
+        { match: state.match!, queue: state.queue, players: state.players },
+        action.outId,
+        action.inId,
       )
-      if (!result.ok) {
-        return { ...state, lastMessage: result.reason }
-      }
-      const match = namedMatch(result.match, result.players)
-      const queue = result.queue.map((team) => withCaptainName(team, result.players))
-      const wasLoan = state.loans.some((loan) => loan.playerId === action.id)
-      const swapOutIds = state.swapOutIds.filter((id) => id !== action.id)
-      if (action.destination === 'queue' && !wasLoan) swapOutIds.push(action.id)
+      if (!result.ok) return { ...state, lastMessage: result.reason }
+      const touched = new Set([action.outId, action.inId])
+      const forMatch = action.scope === 'match'
+      const where =
+        'side' in result.outTo
+          ? null
+          : result.outTo.queuePosition === 0
+            ? 'pro próximo time'
+            : `pro ${result.outTo.queuePosition + 1}º time de fora`
+      const lastMessage = !where
+        ? `${result.outName} e ${result.inName} trocaram de time${forMatch ? ' só nesta partida' : ''}`
+        : forMatch
+          ? `${result.inName} entrou só nesta partida · ${result.outName} volta depois`
+          : `${result.inName} entrou no ${sideName(result.match, result.inSide)} · ${result.outName} foi ${where}`
       return {
         ...state,
-        players: result.players,
-        match,
-        queue,
-        teams: syncTeams(match, queue, result.teams, result.players),
-        loans: result.loans,
-        swapOutIds,
-        openFieldSide: result.side,
-        lastMessage:
-          result.destination === 'leave'
-            ? `${result.outName} saiu do racha. Escolha quem de fora entra.`
-            : `${result.outName} foi pra fila de fora. Escolha quem entra no lugar.`,
+        match: result.match,
+        queue: result.queue,
+        teams: syncTeams(result.match, result.queue, state.teams, state.players),
+        loans: state.loans.filter((loan) => !touched.has(loan.playerId)),
+        matchSwaps: forMatch ? [...state.matchSwaps, result.swap] : state.matchSwaps,
+        undo: lineupUndo(state),
+        lastMessage,
       }
     }
 
-    case 'ENTER_FIELD_SLOT': {
-      if (state.phase !== 'playing' || !state.match) {
-        return {
-          ...state,
-          lastMessage: 'Só dá pra entrar em campo durante o jogo (cronômetro pausado).',
-        }
-      }
-      const result = enterFieldSlot(
+    case 'LEAVE_FROM_FIELD': {
+      const blocked = lineupBlocked(state)
+      if (blocked) return { ...state, lastMessage: blocked }
+      const result = leaveFromField(
         {
-          players: state.players,
-          match: state.match,
+          match: state.match!,
           queue: state.queue,
+          players: state.players,
           playersPerTeam: state.playersPerTeam,
-          loans: state.loans,
-          swapOutIds: state.swapOutIds,
         },
-        action.id,
-        action.mode,
-        state.openFieldSide ?? undefined,
+        action.outId,
+        action.replacementId,
       )
-      if (!result.ok) {
-        return { ...state, lastMessage: result.reason }
-      }
-      const match = namedMatch(result.match, result.players)
-      const queue = result.queue.map((team) => withCaptainName(team, result.players))
-      const stillOpen =
-        match.sideA.playerIds.length < state.playersPerTeam ||
-        match.sideB.playerIds.length < state.playersPerTeam
+      if (!result.ok) return { ...state, lastMessage: result.reason }
+      const touched = new Set([action.outId, action.replacementId ?? ''])
+      const teamName = sideName(result.match, result.side)
+      const left = (result.side === 'A' ? result.match.sideA : result.match.sideB).playerIds.length
       return {
         ...state,
         players: result.players,
-        match,
-        queue,
-        teams: syncTeams(match, queue, result.teams, result.players),
-        loans: result.loans,
-        swapOutIds: state.swapOutIds.filter(
-          (id) => id !== result.swappedOutId && id !== action.id,
+        match: result.match,
+        queue: result.queue,
+        teams: syncTeams(result.match, result.queue, state.teams, result.players),
+        loans: state.loans.filter((loan) => !touched.has(loan.playerId)),
+        matchSwaps: state.matchSwaps.filter(
+          (swap) => !touched.has(swap.outId) && !touched.has(swap.inId),
         ),
-        openFieldSide: stillOpen ? state.openFieldSide : null,
-        lastMessage:
-          result.mode === 'loan'
-            ? `${result.inName} entrou só neste jogo no ${result.teamName} (continua no time de fora).`
-            : `${result.inName} entrou no ${result.teamName} e saiu do time de fora.`,
+        undo: lineupUndo(state),
+        lastMessage: result.replacementName
+          ? `${result.outName} saiu do racha · ${result.replacementName} entrou no ${teamName}`
+          : `${result.outName} saiu do racha · ${teamName} joga com ${left}`,
       }
+    }
+
+    case 'FILL_FIELD_SLOT': {
+      const blocked = lineupBlocked(state)
+      if (blocked) return { ...state, lastMessage: blocked }
+      const result = fillFieldSlot(
+        {
+          match: state.match!,
+          queue: state.queue,
+          players: state.players,
+          playersPerTeam: state.playersPerTeam,
+        },
+        action.side,
+        action.inId,
+      )
+      if (!result.ok) return { ...state, lastMessage: result.reason }
+      return {
+        ...state,
+        match: result.match,
+        queue: result.queue,
+        teams: syncTeams(result.match, result.queue, state.teams, state.players),
+        loans: state.loans.filter((loan) => loan.playerId !== action.inId),
+        matchSwaps: state.matchSwaps.filter(
+          (swap) => swap.outId !== action.inId && swap.inId !== action.inId,
+        ),
+        undo: lineupUndo(state),
+        lastMessage: `${result.inName} entrou no ${result.teamName}`,
+      }
+    }
+
+    case 'UNDO_LINEUP': {
+      if (!state.undo) return state
+      return { ...state, ...state.undo, undo: null, lastMessage: 'Troca desfeita' }
     }
 
     case 'SET_PLAYERS_PER_TEAM': {
@@ -753,9 +831,8 @@ export function reducer(state: State, action: Action): State {
         phase: 'ready',
         clock: null,
         entrySeq: 2,
-        openFieldSide: null,
         loans: [],
-        swapOutIds: [],
+        matchSwaps: [],
         goals: [],
         lastMessage:
           waiting > 0
@@ -770,9 +847,8 @@ export function reducer(state: State, action: Action): State {
         ...state,
         phase: 'playing',
         clock: runningClock(state.matchDurationMinutes * 60),
-        openFieldSide: null,
         loans: [],
-        swapOutIds: [],
+        matchSwaps: [],
         goals: [],
         lastMessage: null,
       }
@@ -813,21 +889,7 @@ export function reducer(state: State, action: Action): State {
         action.side === 'A' ? state.match.sideA : state.match.sideB
       const fieldLoser =
         action.side === 'A' ? state.match.sideB : state.match.sideA
-      const cleaned = returnFieldLoans(
-        state.match,
-        state.queue,
-        state.loans,
-        state.players,
-      )
-      const match = namedMatch(cleaned.match, state.players)
-      const queue = cleaned.queue.map((team) => withCaptainName(team, state.players))
-      const base: State = {
-        ...state,
-        match,
-        queue,
-        loans: cleaned.loans,
-        teams: syncTeams(match, queue, state.teams, state.players),
-      }
+      const base = lineupBeforeRotation(state)
       const winner = action.side === 'A' ? base.match!.sideA : base.match!.sideB
       const loser = action.side === 'A' ? base.match!.sideB : base.match!.sideA
       const resolution = resolveWin(winner, loser)
@@ -838,9 +900,8 @@ export function reducer(state: State, action: Action): State {
         state,
         {
           ...applyRotation(base, resolution),
-          openFieldSide: null,
           loans: [],
-          swapOutIds: [],
+          matchSwaps: [],
         },
         goals,
         action.side === 'A' ? ['A', 'B'] : ['B', 'A'],
@@ -851,21 +912,7 @@ export function reducer(state: State, action: Action): State {
       if (!state.match || state.phase !== 'playing') return state
       const fieldSideA = state.match.sideA
       const fieldSideB = state.match.sideB
-      const cleaned = returnFieldLoans(
-        state.match,
-        state.queue,
-        state.loans,
-        state.players,
-      )
-      const match = namedMatch(cleaned.match, state.players)
-      const queue = cleaned.queue.map((team) => withCaptainName(team, state.players))
-      const base: State = {
-        ...state,
-        match,
-        queue,
-        loans: cleaned.loans,
-        teams: syncTeams(match, queue, state.teams, state.players),
-      }
+      const base = lineupBeforeRotation(state)
       const resolution = resolveDraw(base.match!.sideA, base.match!.sideB, action.nextFirst)
       resolution.history.drawSides = [
         { name: fieldSideA.name, playerIds: [...fieldSideA.playerIds] },
@@ -876,9 +923,8 @@ export function reducer(state: State, action: Action): State {
         state,
         {
           ...applyRotation(base, resolution),
-          openFieldSide: null,
           loans: [],
-          swapOutIds: [],
+          matchSwaps: [],
         },
         goals,
         ['A', 'B'],
@@ -894,9 +940,8 @@ export function reducer(state: State, action: Action): State {
         phase: 'setup',
         clock: null,
         entrySeq: 0,
-        openFieldSide: null,
         loans: [],
-        swapOutIds: [],
+        matchSwaps: [],
         goals: [],
         lastMessage: null,
       }
@@ -918,7 +963,9 @@ export function reducer(state: State, action: Action): State {
     }
 
     case 'DISMISS_MESSAGE': {
-      return state.lastMessage === null ? state : { ...state, lastMessage: null }
+      return state.lastMessage === null && state.undo === null
+        ? state
+        : { ...state, lastMessage: null, undo: null }
     }
 
     case 'HYDRATE': {
@@ -942,10 +989,8 @@ export function reducer(state: State, action: Action): State {
         history: payload.history ?? [],
         entrySeq: payload.entrySeq ?? 0,
         loans: payload.loans ?? [],
-        openFieldSide: null,
-        swapOutIds: playing
-          ? state.swapOutIds.filter((id) => queue.some((team) => team.playerIds.includes(id)))
-          : [],
+        matchSwaps: playing ? normalizeMatchSwaps(payload.matchSwaps) : [],
+        undo: state.undo,
         // The synced clock is wall-clock anchored, so viewers see the same
         // remaining time as the organizer.
         clock: playing ? (payload.clock ?? null) : null,
@@ -975,6 +1020,7 @@ export function useRacha() {
       history: state.history,
       entrySeq: state.entrySeq,
       loans: state.loans,
+      matchSwaps: state.matchSwaps,
       clock: state.clock,
       goals: state.goals,
       scorers: state.scorers,
@@ -990,6 +1036,7 @@ export function useRacha() {
     state.history,
     state.entrySeq,
     state.loans,
+    state.matchSwaps,
     state.clock,
     state.goals,
     state.scorers,
@@ -1011,15 +1058,20 @@ export function useRacha() {
     dispatch({ type: 'REORDER_QUEUE_PLAYERS', fromIndex, toIndex })
   }, [])
 
-  const removeFieldPlayer = useCallback(
-    (id: string, destination: FieldExitDestination) => {
-      dispatch({ type: 'REMOVE_FIELD_PLAYER', id, destination })
-    },
-    [],
-  )
+  const swapPlayersOnField = useCallback((outId: string, inId: string, scope: SwapScope) => {
+    dispatch({ type: 'SWAP_PLAYERS', outId, inId, scope })
+  }, [])
 
-  const enterFieldSlotPlayer = useCallback((id: string, mode: FieldEnterMode) => {
-    dispatch({ type: 'ENTER_FIELD_SLOT', id, mode })
+  const leaveRachaFromField = useCallback((outId: string, replacementId: string | null) => {
+    dispatch({ type: 'LEAVE_FROM_FIELD', outId, replacementId })
+  }, [])
+
+  const fillShortTeam = useCallback((side: 'A' | 'B', inId: string) => {
+    dispatch({ type: 'FILL_FIELD_SLOT', side, inId })
+  }, [])
+
+  const undoLineup = useCallback(() => {
+    dispatch({ type: 'UNDO_LINEUP' })
   }, [])
 
   const setPlayersPerTeam = useCallback((value: number) => {
@@ -1103,6 +1155,7 @@ export function useRacha() {
       history: state.history,
       entrySeq: state.entrySeq,
       loans: state.loans,
+      matchSwaps: state.matchSwaps,
       clock: state.clock,
       goals: state.goals,
       scorers: state.scorers,
@@ -1118,6 +1171,7 @@ export function useRacha() {
       state.history,
       state.entrySeq,
       state.loans,
+      state.matchSwaps,
       state.clock,
       state.goals,
       state.scorers,
@@ -1131,8 +1185,10 @@ export function useRacha() {
     removePlayer,
     reorderPlayers,
     reorderQueuePlayers,
-    removeFieldPlayer,
-    enterFieldSlot: enterFieldSlotPlayer,
+    swapPlayers: swapPlayersOnField,
+    leaveFromField: leaveRachaFromField,
+    fillFieldSlot: fillShortTeam,
+    undoLineup,
     setPlayersPerTeam,
     setMatchDuration,
     drawTeams,

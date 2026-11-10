@@ -4,15 +4,12 @@ import {
   canDrawTeams,
   currentStintMatchNumber,
   enterField,
-  enterFieldSlot,
   formatClock,
   formTeams,
   flattenQueuePlayerIds,
-  hasFieldVacancy,
   pickDrawLeaving,
   placeTeamAtFront,
   queueTeam,
-  removeFieldPlayer,
   reorderQueuePlayerIds,
   resolveDraw,
   resolveDrawTeams,
@@ -304,177 +301,16 @@ if (!tooFew.ok) {
   assert.deepEqual(ids.sort(), ['a1', 'a2', 'a3', 'b1', 'b2'].sort())
 }
 
-// Exit to queue keeps player; leave removes from the day list.
-const subPlayers = [
-  { id: 'f1', name: 'Campo1' },
-  { id: 'f2', name: 'Campo2' },
-  { id: 'b1', name: 'Banco1' },
-]
-const subMatch = {
-  sideA: queueTeam('ta', 'Time A', ['f1']),
-  sideB: queueTeam('tb', 'Time B', ['f2']),
-}
-const subQueue = [queueTeam('tc', 'Time C', ['b1'])]
-const toQueueExit = removeFieldPlayer(
-  {
-    players: subPlayers,
-    match: subMatch,
-    queue: subQueue,
-    teams: [subMatch.sideA, subMatch.sideB, ...subQueue],
-    playersPerTeam: 1,
-    loans: [],
-  },
-  'f1',
-  'queue',
-)
-assert.equal(toQueueExit.ok, true)
-if (toQueueExit.ok) {
-  assert.ok(toQueueExit.players.some((p) => p.id === 'f1'))
-  assert.ok(toQueueExit.queue.some((t) => t.playerIds.includes('f1')))
-  assert.equal(hasFieldVacancy(toQueueExit.match, 1), true)
-}
-
-const leaveDay = removeFieldPlayer(
-  {
-    players: subPlayers,
-    match: subMatch,
-    queue: subQueue,
-    teams: [subMatch.sideA, subMatch.sideB, ...subQueue],
-    playersPerTeam: 1,
-    loans: [],
-  },
-  'f1',
-  'leave',
-)
-assert.equal(leaveDay.ok, true)
-if (leaveDay.ok) {
-  assert.ok(!leaveDay.players.some((p) => p.id === 'f1'))
-}
-
-// Loan keeps player on outside team; returnLoans strips them from the field.
-const loaned = enterFieldSlot(
-  {
-    players: subPlayers,
-    match: {
-      sideA: queueTeam('ta', 'Time A', []),
-      sideB: queueTeam('tb', 'Time B', ['f2']),
-    },
-    queue: [queueTeam('tc', 'Time C', ['b1'])],
-    playersPerTeam: 1,
-    loans: [],
-  },
-  'b1',
-  'loan',
-  'A',
-)
-assert.equal(loaned.ok, true)
-if (loaned.ok) {
-  assert.deepEqual(loaned.match.sideA.playerIds, ['b1'])
-  assert.ok(loaned.queue[0].playerIds.includes('b1'))
-  assert.equal(loaned.loans[0]?.homeTeamId, 'tc')
-  const returned = returnFieldLoans(loaned.match, loaned.queue, loaned.loans)
+// Legacy loans from older saved rachas go back to their outside team.
+{
+  const returned = returnFieldLoans(
+    { sideA: queueTeam('ta', 'Time A', ['b1']), sideB: queueTeam('tb', 'Time B', ['f2']) },
+    [queueTeam('tc', 'Time C', [])],
+    [{ playerId: 'b1', homeTeamId: 'tc' }],
+  )
   assert.deepEqual(returned.match.sideA.playerIds, [])
-  assert.ok(returned.queue[0].playerIds.includes('b1'))
+  assert.deepEqual(returned.queue[0].playerIds, ['b1'])
   assert.equal(returned.loans.length, 0)
-}
-
-// Transfer from the door team keeps it full (6-a-side).
-const swapPlayers: Player[] = [
-  ...['a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'b1', 'b2', 'b3', 'b4', 'b5', 'b6'],
-  ...['n1', 'n2', 'n3', 'n4', 'n5', 'n6', 'w1', 'w2'],
-].map((id) => ({ id, name: id.toUpperCase() }))
-const swapMatch = {
-  sideA: queueTeam('A', 'Time A1', ['a1', 'a2', 'a3', 'a4', 'a5', 'a6']),
-  sideB: queueTeam('B', 'Time B1', ['b1', 'b2', 'b3', 'b4', 'b5', 'b6']),
-}
-const swapQueue = [
-  queueTeam('N', 'Time N1', ['n1', 'n2', 'n3', 'n4', 'n5', 'n6']),
-  queueTeam('W', 'Time W1', ['w1', 'w2']),
-]
-const swapBase = {
-  players: swapPlayers,
-  match: swapMatch,
-  queue: swapQueue,
-  teams: [swapMatch.sideA, swapMatch.sideB, ...swapQueue],
-  playersPerTeam: 6,
-  loans: [],
-}
-
-const outToQueue = removeFieldPlayer(swapBase, 'a6', 'queue')
-assert.equal(outToQueue.ok, true)
-if (outToQueue.ok) {
-  assert.deepEqual(outToQueue.queue[1].playerIds, ['w1', 'w2', 'a6'], 'exit lands on first open team')
-  const swapped = enterFieldSlot(
-    { ...outToQueue, playersPerTeam: 6, swapOutIds: ['a6'] },
-    'n3',
-    'transfer',
-    'A',
-  )
-  assert.equal(swapped.ok, true)
-  if (swapped.ok) {
-    assert.ok(swapped.match.sideA.playerIds.includes('n3'))
-    assert.deepEqual(
-      swapped.queue[0].playerIds,
-      ['n1', 'n2', 'a6', 'n4', 'n5', 'n6'],
-      'player who left the field takes the open door slot',
-    )
-    assert.deepEqual(swapped.queue[1].playerIds, ['w1', 'w2'])
-    assert.equal(swapped.swappedOutId, 'a6')
-  }
-}
-
-const outForGood = removeFieldPlayer(swapBase, 'a6', 'leave')
-assert.equal(outForGood.ok, true)
-if (outForGood.ok) {
-  const pulled = enterFieldSlot(
-    { ...outForGood, playersPerTeam: 6, swapOutIds: [] },
-    'n3',
-    'transfer',
-    'A',
-  )
-  assert.equal(pulled.ok, true)
-  if (pulled.ok) {
-    assert.deepEqual(
-      pulled.queue[0].playerIds,
-      ['n1', 'n2', 'n4', 'n5', 'n6', 'w1'],
-      'first of the next team moves up when nobody swaps in',
-    )
-    assert.deepEqual(pulled.queue[1].playerIds, ['w2'])
-    assert.equal(pulled.swappedOutId, null)
-  }
-}
-
-const loanMoves = enterFieldSlot(
-  {
-    players: swapPlayers,
-    match: {
-      sideA: queueTeam('A', 'Time A1', ['a1', 'a2', 'a3', 'a4', 'a5', 'w1']),
-      sideB: queueTeam('B', 'Time B1', ['b1', 'b2', 'b3', 'b4', 'b5']),
-    },
-    queue: swapQueue,
-    playersPerTeam: 6,
-    loans: [{ playerId: 'w1', homeTeamId: 'W' }],
-  },
-  'n3',
-  'transfer',
-  'B',
-)
-assert.equal(loanMoves.ok, true)
-if (loanMoves.ok) {
-  assert.ok(loanMoves.queue[0].playerIds.includes('w1'))
-  assert.equal(loanMoves.loans[0]?.homeTeamId, 'N', 'loan follows the player to the new team')
-}
-
-const scrapEntry = enterFieldSlot(
-  { ...swapBase, match: { ...swapMatch, sideA: queueTeam('A', 'Time A1', ['a1', 'a2', 'a3', 'a4', 'a5']) } },
-  'w1',
-  'transfer',
-  'A',
-)
-assert.equal(scrapEntry.ok, true)
-if (scrapEntry.ok) {
-  assert.deepEqual(scrapEntry.queue[0].playerIds, ['n1', 'n2', 'n3', 'n4', 'n5', 'n6'])
-  assert.deepEqual(scrapEntry.queue[1].playerIds, ['w2'], 'last scrap team just shrinks')
 }
 
 console.log('racha.test.ts: ok')

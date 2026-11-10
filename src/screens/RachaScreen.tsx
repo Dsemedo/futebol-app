@@ -4,6 +4,7 @@ import { MatchArena } from '../components/MatchArena'
 import { HistoryStrip } from '../components/HistoryStrip'
 import { TopScorers } from '../components/TopScorers'
 import { ActionBar } from '../components/ActionBar'
+import { SwapSheet, type SwapTarget } from '../components/SwapSheet'
 import type { TimerStatus } from '../hooks/useMatchTimer'
 import {
   addRachaEditor,
@@ -11,13 +12,15 @@ import {
   removeRachaEditor,
   type RachaEditor,
 } from '../lib/api'
-import { hasFieldVacancy, type TeamFormMode } from '../lib/racha'
-import type { useRacha } from '../hooks/useRacha'
+import type { TeamFormMode } from '../lib/racha'
+import type { SwapScope, useRacha } from '../hooks/useRacha'
 
 type RachaApi = ReturnType<typeof useRacha>
 type DeskMode = 'prepare' | 'live'
 
 const MESSAGE_VISIBLE_MS = 4000
+/** Longer when the message offers "Desfazer". */
+const UNDO_VISIBLE_MS = 6000
 
 type Props = {
   racha: RachaApi
@@ -59,7 +62,7 @@ export function RachaScreen({
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [, setTimerStatus] = useState<TimerStatus>('idle')
-  const [subOpen, setSubOpen] = useState(false)
+  const [swapTarget, setSwapTarget] = useState<SwapTarget | null>(null)
   const [editors, setEditors] = useState<RachaEditor[]>([])
   const [editorEmail, setEditorEmail] = useState('')
   const [editorsBusy, setEditorsBusy] = useState(false)
@@ -69,7 +72,6 @@ export function RachaScreen({
   )
   const [settingsOpen, setSettingsOpen] = useState(false)
   const wasLiveRef = useRef(hasLiveMatch(racha))
-  const subPanelRef = useRef<HTMLDivElement>(null)
 
   const inMatch = racha.phase === 'ready' || racha.phase === 'playing'
   const live = hasLiveMatch(racha)
@@ -83,11 +85,7 @@ export function RachaScreen({
     racha.clock?.status === 'paused' ||
     (racha.clock?.status === 'running' && racha.clock.endAt <= Date.now())
   const canSubstitute = canEdit && racha.phase === 'playing' && clockStopped
-  const showSubPanel = subOpen && canSubstitute
-  const fieldVacancy = Boolean(
-    racha.match && hasFieldVacancy(racha.match, racha.playersPerTeam),
-  )
-  const loanPlayerIds = new Set(racha.loans.map((loan) => loan.playerId))
+  const tempPlayerIds = new Set(racha.matchSwaps.map((swap) => swap.inId))
 
   const onTimerStatusChange = useCallback((status: TimerStatus) => {
     setTimerStatus(status)
@@ -112,23 +110,33 @@ export function RachaScreen({
   }, [refreshEditors])
 
   useEffect(() => {
-    if (!canSubstitute) setSubOpen(false)
+    if (!canSubstitute) setSwapTarget(null)
   }, [canSubstitute])
 
-  const { lastMessage, dismissMessage } = racha
+  const { lastMessage, dismissMessage, undo } = racha
+  const canUndo = Boolean(undo)
   useEffect(() => {
     if (!lastMessage) return undefined
-    const handle = window.setTimeout(dismissMessage, MESSAGE_VISIBLE_MS)
+    const handle = window.setTimeout(dismissMessage, canUndo ? UNDO_VISIBLE_MS : MESSAGE_VISIBLE_MS)
     return () => window.clearTimeout(handle)
-  }, [lastMessage, dismissMessage])
+  }, [lastMessage, canUndo, dismissMessage])
 
-  useEffect(() => {
-    if (!showSubPanel) return undefined
-    const frame = window.requestAnimationFrame(() => {
-      subPanelRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
-    })
-    return () => window.cancelAnimationFrame(frame)
-  }, [showSubPanel])
+  function handleSwap(outId: string, inId: string, scope: SwapScope) {
+    setSwapTarget(null)
+    racha.swapPlayers(outId, inId, scope)
+  }
+
+  function handleLeave(outId: string, replacementId: string | null) {
+    setSwapTarget(null)
+    racha.leaveFromField(outId, replacementId)
+  }
+
+  function handleFill(side: 'A' | 'B', inId: string) {
+    setSwapTarget(null)
+    racha.fillFieldSlot(side, inId)
+  }
+
+  const closeSwapSheet = useCallback(() => setSwapTarget(null), [])
 
   // Jump to Em campo only when a match appears or disappears — never trap the user.
   useEffect(() => {
@@ -239,14 +247,9 @@ export function RachaScreen({
       drawn={racha.drawn}
       fieldPlayerIds={fieldPlayerIds}
       readOnly={!canEdit}
-      canSubstitute={canSubstitute}
-      hasFieldVacancy={fieldVacancy}
-      loanPlayerIds={loanPlayerIds}
       onAdd={racha.addPlayer}
       onRemove={racha.removePlayer}
       onReorder={racha.reorderPlayers}
-      onRemoveFieldPlayer={racha.removeFieldPlayer}
-      onEnterField={racha.enterFieldSlot}
       onPlayersPerTeam={racha.setPlayersPerTeam}
     />
   )
@@ -333,8 +336,13 @@ export function RachaScreen({
       ) : null}
 
       {racha.lastMessage ? (
-        <div className="toast" role="status">
-          {racha.lastMessage}
+        <div className={`toast ${canUndo ? 'toast-undo' : ''}`} role="status">
+          <span>{racha.lastMessage}</span>
+          {canUndo && canEdit ? (
+            <button type="button" onClick={racha.undoLineup}>
+              Desfazer
+            </button>
+          ) : null}
         </div>
       ) : null}
 
@@ -514,28 +522,33 @@ export function RachaScreen({
             onAddGoal={canEdit ? racha.addGoal : undefined}
             onRemoveGoal={canEdit ? racha.removeGoal : undefined}
             onTimerStatusChange={onTimerStatusChange}
-            onSubstitute={canEdit ? () => setSubOpen((open) => !open) : undefined}
-            substituteOpen={showSubPanel}
+            onSubstitute={canEdit ? () => setSwapTarget({ mode: 'pick' }) : undefined}
+            onFieldPlayerTap={
+              canSubstitute ? (outId) => setSwapTarget({ mode: 'swap', outId }) : undefined
+            }
+            onFillSide={canSubstitute ? (side) => setSwapTarget({ mode: 'fill', side }) : undefined}
+            playersPerTeam={racha.playersPerTeam}
+            tempPlayerIds={tempPlayerIds}
             afterTeams={
-              <>
-                {canEdit && racha.phase === 'ready' ? (
-                  <ActionBar {...actionBarProps} desk="live" docked={false} />
-                ) : null}
-                {showSubPanel ? (
-                  <div className="sub-desk" id="sub-panel" ref={subPanelRef}>
-                    {participantsPanel}
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm"
-                      onClick={() => setSubOpen(false)}
-                    >
-                      Fechar troca
-                    </button>
-                  </div>
-                ) : null}
-              </>
+              canEdit && racha.phase === 'ready' ? (
+                <ActionBar {...actionBarProps} desk="live" docked={false} />
+              ) : null
             }
           />
+          {swapTarget && canSubstitute ? (
+            <SwapSheet
+              key={swapTarget.mode === 'swap' ? swapTarget.outId : swapTarget.mode}
+              target={swapTarget}
+              match={racha.match}
+              queue={racha.queue}
+              players={racha.players}
+              onPickOut={(outId) => setSwapTarget({ mode: 'swap', outId })}
+              onSwap={handleSwap}
+              onLeave={handleLeave}
+              onFill={handleFill}
+              onClose={closeSwapSheet}
+            />
+          ) : null}
           {racha.history.length > 0 ? <HistoryStrip history={racha.history} /> : null}
           <TopScorers scorers={racha.scorers} />
         </div>
