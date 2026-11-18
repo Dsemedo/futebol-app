@@ -1,5 +1,10 @@
-import { useState, type FormEvent } from 'react'
-import type { Player } from '../types'
+import { useMemo, useState, type FormEvent } from 'react'
+import type { MonthlyTally, Player, ScorerTally } from '../types'
+import {
+  buildAvailableRoster,
+  normalizeTextKey,
+  validateFullPlayerName,
+} from '../lib/roster'
 
 type Props = {
   players: Player[]
@@ -7,8 +12,12 @@ type Props = {
   drawn: boolean
   fieldPlayerIds: Set<string>
   readOnly?: boolean
+  roster?: string[]
+  monthlyScorers?: MonthlyTally
+  nightScorers?: ScorerTally[]
   onAdd: (name: string) => void
   onRemove: (id: string) => void
+  onRemoveFromRoster?: (name: string) => void
   onReorder: (fromIndex: number, toIndex: number) => void
   onPlayersPerTeam: (value: number) => void
 }
@@ -19,12 +28,44 @@ export function Participants({
   drawn,
   fieldPlayerIds,
   readOnly = false,
+  roster = [],
+  monthlyScorers = {},
+  nightScorers = [],
   onAdd,
   onRemove,
+  onRemoveFromRoster,
   onReorder,
   onPlayersPerTeam,
 }: Props) {
   const [name, setName] = useState('')
+  const [nameError, setNameError] = useState<string | null>(null)
+  const [showAllRoster, setShowAllRoster] = useState(false)
+
+  const availableRoster = useMemo(
+    () =>
+      buildAvailableRoster({
+        roster,
+        players,
+        monthlyScorers,
+        nightScorers,
+      }),
+    [roster, players, monthlyScorers, nightScorers],
+  )
+
+  const queryKey = normalizeTextKey(name)
+  const matchingSuggestions = useMemo(() => {
+    if (!queryKey) return []
+    return availableRoster
+      .filter((candidate) => {
+        const key = normalizeTextKey(candidate.name)
+        return (
+          key.startsWith(queryKey) ||
+          key.includes(` ${queryKey}`) ||
+          key.includes(queryKey)
+        )
+      })
+      .slice(0, 6)
+  }, [availableRoster, queryKey])
 
   const needed = playersPerTeam * 2
   const entries = players.map((player, index) => ({ player, index }))
@@ -52,12 +93,46 @@ export function Participants({
         ]
   ).filter((group) => group.entries.length > 0)
 
+  function handleSelectFromRoster(candidateName: string) {
+    if (readOnly) return
+    setNameError(null)
+    onAdd(candidateName)
+    setName('')
+  }
+
   function handleSubmit(event: FormEvent) {
     event.preventDefault()
     if (readOnly) return
-    onAdd(name)
+
+    // If the typed name matches a known player in the roster, use the canonical name
+    const exactMatch = availableRoster.find(
+      (candidate) => normalizeTextKey(candidate.name) === queryKey,
+    )
+    if (exactMatch) {
+      handleSelectFromRoster(exactMatch.name)
+      return
+    }
+
+    // If user typed a single word or partial name that uniquely matches 1 person in the roster,
+    // point them to the suggestion or validate full name
+    const validation = validateFullPlayerName(name)
+    if (!validation.ok) {
+      if (matchingSuggestions.length > 0) {
+        setNameError(
+          `${validation.error} Se for alguém do elenco abaixo, basta tocar no nome!`,
+        )
+      } else {
+        setNameError(validation.error)
+      }
+      return
+    }
+
+    setNameError(null)
+    onAdd(validation.formatted)
     setName('')
   }
+
+  const quickChips = showAllRoster ? availableRoster : availableRoster.slice(0, 8)
 
   return (
     <section className="panel" aria-labelledby="participants-title">
@@ -71,23 +146,107 @@ export function Participants({
       </p>
 
       {!readOnly ? (
-        <form className="add-form" onSubmit={handleSubmit}>
-          <label className="sr-only" htmlFor="player-name">
-            Nome do jogador
-          </label>
-          <input
-            id="player-name"
-            type="text"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder={drawn ? 'Chegou agora? Digite o nome' : 'Nome do jogador'}
-            autoComplete="off"
-            maxLength={40}
-          />
-          <button type="submit" className="btn btn-primary" disabled={!name.trim()}>
-            Adicionar
-          </button>
-        </form>
+        <div className="participants-entry-box">
+          <form className="add-form" onSubmit={handleSubmit}>
+            <label className="sr-only" htmlFor="player-name">
+              Nome e sobrenome do jogador
+            </label>
+            <input
+              id="player-name"
+              type="text"
+              value={name}
+              onChange={(event) => {
+                setName(event.target.value)
+                if (nameError) setNameError(null)
+              }}
+              placeholder={
+                drawn
+                  ? 'Chegou agora? Nome e sobrenome'
+                  : 'Nome e sobrenome (ex: Luiz Pelissoni)'
+              }
+              autoComplete="off"
+              maxLength={40}
+            />
+            <button type="submit" className="btn btn-primary" disabled={!name.trim()}>
+              Adicionar
+            </button>
+          </form>
+
+          {nameError ? (
+            <p className="form-error roster-error" role="alert">
+              {nameError}
+            </p>
+          ) : null}
+
+          {queryKey && matchingSuggestions.length > 0 ? (
+            <div className="roster-autocomplete" aria-label="Sugestões do elenco">
+              <span className="roster-section-label">Já no elenco — toque pra adicionar:</span>
+              <div className="roster-chip-list">
+                {matchingSuggestions.map((item) => (
+                  <button
+                    key={item.name}
+                    type="button"
+                    className="roster-chip is-highlight"
+                    onClick={() => handleSelectFromRoster(item.name)}
+                  >
+                    <span className="roster-chip-plus">+</span>
+                    <strong>{item.name}</strong>
+                    {item.monthGoals > 0 || item.monthAssists > 0 ? (
+                      <small>
+                        {item.monthGoals > 0 ? `${item.monthGoals}G` : ''}
+                        {item.monthGoals > 0 && item.monthAssists > 0 ? ' · ' : ''}
+                        {item.monthAssists > 0 ? `${item.monthAssists}A` : ''}
+                      </small>
+                    ) : null}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : !queryKey && availableRoster.length > 0 ? (
+            <div className="roster-quick-bank" aria-label="Elenco salvo do racha">
+              <div className="roster-bank-head">
+                <span className="roster-section-label">
+                  Elenco do racha ({availableRoster.length}) — 1 toque pra escalar:
+                </span>
+                {availableRoster.length > 8 ? (
+                  <button
+                    type="button"
+                    className="roster-toggle-btn"
+                    onClick={() => setShowAllRoster((v) => !v)}
+                  >
+                    {showAllRoster ? 'Mostrar menos' : `Ver todos (${availableRoster.length})`}
+                  </button>
+                ) : null}
+              </div>
+              <div className="roster-chip-list">
+                {quickChips.map((item) => (
+                  <div key={item.name} className="roster-chip-wrap">
+                    <button
+                      type="button"
+                      className="roster-chip"
+                      onClick={() => handleSelectFromRoster(item.name)}
+                    >
+                      <span className="roster-chip-plus">+</span>
+                      <span>{item.name}</span>
+                      {item.monthGoals > 0 ? <small>{item.monthGoals}G</small> : null}
+                    </button>
+                    {onRemoveFromRoster && showAllRoster ? (
+                      <button
+                        type="button"
+                        className="roster-chip-delete"
+                        onClick={() => onRemoveFromRoster(item.name)}
+                        aria-label={`Esquecer ${item.name} do elenco`}
+                        title="Remover do elenco salvo"
+                      >
+                        ×
+                      </button>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </div>
       ) : null}
 
       <div className="field-row">
@@ -125,7 +284,9 @@ export function Participants({
 
       {players.length === 0 ? (
         <p className="empty">
-          {readOnly ? 'Aguardando o organizador…' : 'Ninguém na lista ainda. Comece pelo primeiro nome.'}
+          {readOnly
+            ? 'Aguardando o organizador…'
+            : 'Ninguém na lista de hoje ainda. Toque num nome do elenco ou cadastre nome e sobrenome.'}
         </p>
       ) : (
         groups.map((group) => (

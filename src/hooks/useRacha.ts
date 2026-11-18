@@ -53,6 +53,7 @@ import {
   scorerLabels,
   type ResultGoals,
 } from '../lib/goals'
+import { addNameToRoster, normalizeRoster, normalizeTextKey } from '../lib/roster'
 
 type State = {
   players: Player[]
@@ -79,6 +80,8 @@ type State = {
   scorers: ScorerTally[]
   /** Monthly top scorers keyed by "YYYY-MM" (preserved across "Zerar racha"). */
   monthlyScorers: MonthlyTally
+  /** Saved player names across weeks (preserved across "Zerar racha"). */
+  roster: string[]
   /** Snapshot before the last swap or match result, while "Desfazer" is on screen. Local only. */
   undo: UndoState | null
 }
@@ -105,6 +108,7 @@ export type SwapScope = 'all' | 'match'
 type Action =
   | { type: 'ADD_PLAYER'; name: string }
   | { type: 'REMOVE_PLAYER'; id: string }
+  | { type: 'REMOVE_FROM_ROSTER'; name: string }
   | { type: 'REORDER_PLAYERS'; fromIndex: number; toIndex: number }
   | { type: 'REORDER_QUEUE_PLAYERS'; fromIndex: number; toIndex: number }
   | { type: 'SWAP_PLAYERS'; outId: string; inId: string; scope: SwapScope }
@@ -160,6 +164,7 @@ export const emptyState: State = {
   goals: [],
   scorers: [],
   monthlyScorers: {},
+  roster: [],
   undo: null,
 }
 
@@ -188,10 +193,16 @@ function createInitialState(): State {
   const queue = (saved.queue ?? []).map((team) => withCaptainName(team, players))
   const teams = (saved.teams ?? []).map((team) => withCaptainName(team, players))
 
+  let roster = normalizeRoster(saved.roster)
+  for (const p of players) {
+    roster = addNameToRoster(roster, p.name)
+  }
+
   return {
     ...emptyState,
     ...saved,
     players,
+    roster,
     match,
     queue,
     teams: match ? syncTeams(match, queue, teams, players) : teams,
@@ -548,19 +559,25 @@ function reduce(state: State, action: Action): State {
     }
 
     case 'ADD_PLAYER': {
-      const name = action.name.trim()
+      const name = action.name.trim().replace(/\s+/g, ' ')
       if (!name) return state
-      if (state.players.some((p) => p.name.toLowerCase() === name.toLowerCase())) {
+      const nameKey = normalizeTextKey(name)
+      if (state.players.some((p) => normalizeTextKey(p.name) === nameKey)) {
         return { ...state, lastMessage: 'Esse nome já está na lista.' }
       }
 
-      const player: Player = { id: createId(), name }
+      const canonicalFromRoster = state.roster.find((r) => normalizeTextKey(r) === nameKey)
+      const finalName = canonicalFromRoster ?? name
+
+      const player: Player = { id: createId(), name: finalName }
       const players = [...state.players, player]
+      const roster = addNameToRoster(state.roster, finalName)
 
       if (state.phase === 'setup' || !state.match) {
         return {
           ...state,
           players,
+          roster,
           lastMessage: null,
         }
       }
@@ -576,11 +593,21 @@ function reduce(state: State, action: Action): State {
       return {
         ...state,
         players,
+        roster,
         queue: assigned.queue,
         teams: assigned.teams,
         lastMessage: assigned.created
-          ? `${name} abriu o ${assigned.targetName} na fila.`
-          : `${name} entrou no ${assigned.targetName} (próximos da fila).`,
+          ? `${finalName} abriu o ${assigned.targetName} na fila.`
+          : `${finalName} entrou no ${assigned.targetName} (próximos da fila).`,
+      }
+    }
+
+    case 'REMOVE_FROM_ROSTER': {
+      const targetKey = normalizeTextKey(action.name)
+      if (!targetKey) return state
+      return {
+        ...state,
+        roster: state.roster.filter((item) => normalizeTextKey(item) !== targetKey),
       }
     }
 
@@ -1009,7 +1036,8 @@ function reduce(state: State, action: Action): State {
         playersPerTeam: state.playersPerTeam,
         matchDurationMinutes: state.matchDurationMinutes,
         monthlyScorers: state.monthlyScorers,
-        lastMessage: 'Tudo zerado. Nomes e times limpos.',
+        roster: state.roster,
+        lastMessage: 'Noite zerada. Elenco e ranking mensal mantidos.',
       }
     }
 
@@ -1044,9 +1072,14 @@ function reduce(state: State, action: Action): State {
       const match = rawMatch ? namedMatch(rawMatch, players) : null
       const queue = rawQueue.map((team) => withCaptainName(team, players))
       const teams = (payload.teams ?? []).map((team) => withCaptainName(team, players))
+      let roster = normalizeRoster(payload.roster)
+      for (const p of players) {
+        roster = addNameToRoster(roster, p.name)
+      }
       return {
         ...emptyState,
         players,
+        roster,
         playersPerTeam: payload.playersPerTeam ?? 5,
         matchDurationMinutes: payload.matchDurationMinutes ?? DEFAULT_MATCH_MINUTES,
         teams: match ? syncTeams(match, queue, teams, players) : teams,
@@ -1093,6 +1126,7 @@ export function useRacha() {
       goals: state.goals,
       scorers: state.scorers,
       monthlyScorers: state.monthlyScorers,
+      roster: state.roster,
     })
   }, [
     state.players,
@@ -1110,6 +1144,7 @@ export function useRacha() {
     state.goals,
     state.scorers,
     state.monthlyScorers,
+    state.roster,
   ])
 
   const addPlayer = useCallback((name: string) => {
@@ -1118,6 +1153,10 @@ export function useRacha() {
 
   const removePlayer = useCallback((id: string) => {
     dispatch({ type: 'REMOVE_PLAYER', id })
+  }, [])
+
+  const removeFromRoster = useCallback((name: string) => {
+    dispatch({ type: 'REMOVE_FROM_ROSTER', name })
   }, [])
 
   const reorderPlayers = useCallback((fromIndex: number, toIndex: number) => {
@@ -1242,6 +1281,7 @@ export function useRacha() {
       goals: state.goals,
       scorers: state.scorers,
       monthlyScorers: state.monthlyScorers,
+      roster: state.roster,
     }),
     [
       state.players,
@@ -1259,6 +1299,7 @@ export function useRacha() {
       state.goals,
       state.scorers,
       state.monthlyScorers,
+      state.roster,
     ],
   )
 
@@ -1267,6 +1308,7 @@ export function useRacha() {
     snapshot,
     addPlayer,
     removePlayer,
+    removeFromRoster,
     reorderPlayers,
     reorderQueuePlayers,
     swapPlayers: swapPlayersOnField,

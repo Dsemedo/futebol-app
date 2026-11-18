@@ -14,6 +14,7 @@ import type {
 import { DEFAULT_MATCH_MINUTES } from './racha'
 import { normalizeGoals, normalizeMonthlyTally, normalizeTally } from './goals'
 import { normalizeMatchSwaps } from './lineup'
+import { normalizeRoster } from './roster'
 
 const STORAGE_KEY = 'meu-racha-state-v1'
 const LEGACY_STORAGE_KEY = 'pelada-state-v1'
@@ -38,6 +39,8 @@ export type PersistedRachaState = {
   scorers?: ScorerTally[]
   /** Monthly rankings keyed by "YYYY-MM". */
   monthlyScorers?: MonthlyTally
+  /** Saved player names across weeks for 1-tap autocomplete. */
+  roster?: string[]
 }
 
 function normalizeClock(value: unknown): MatchClock | null {
@@ -150,6 +153,7 @@ export function loadRachaState(): PersistedRachaState | null {
       goals: match && phase === 'playing' ? normalizeGoals(parsed.goals) : [],
       scorers: normalizeTally(parsed.scorers),
       monthlyScorers: normalizeMonthlyTally(parsed.monthlyScorers),
+      roster: normalizeRoster(parsed.roster),
     }
   } catch {
     return null
@@ -174,6 +178,7 @@ export function saveRachaState(state: PersistedRachaState): void {
       goals: state.goals ?? [],
       scorers: state.scorers ?? [],
       monthlyScorers: state.monthlyScorers ?? {},
+      roster: state.roster ?? [],
     }
     localStorage.setItem(STORAGE_KEY, JSON.stringify(payload))
     localStorage.removeItem(LEGACY_STORAGE_KEY)

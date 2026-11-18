@@ -278,10 +278,19 @@ export function formatMonthKey(monthKey: string): string {
   return `${MONTH_NAMES[monthIndex] ?? monthStr} ${year}`
 }
 
+function normalizeNameKey(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase()
+}
+
 function findMonthlyEntry(list: ScorerTally[], playerId: string, name: string | undefined) {
-  const normalizedName = name?.trim().toLowerCase()
+  const normalizedName = name ? normalizeNameKey(name) : ''
   if (normalizedName) {
-    const byName = list.find((entry) => entry.name.trim().toLowerCase() === normalizedName)
+    const byName = list.find((entry) => normalizeNameKey(entry.name) === normalizedName)
     if (byName) return byName
   }
   return list.find((entry) => entry.playerId === playerId)

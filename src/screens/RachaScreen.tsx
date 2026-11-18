@@ -269,8 +269,12 @@ export function RachaScreen({
       drawn={racha.drawn}
       fieldPlayerIds={fieldPlayerIds}
       readOnly={!canEdit}
+      roster={racha.roster}
+      monthlyScorers={racha.monthlyScorers}
+      nightScorers={racha.scorers}
       onAdd={racha.addPlayer}
       onRemove={racha.removePlayer}
+      onRemoveFromRoster={racha.removeFromRoster}
       onReorder={racha.reorderPlayers}
       onPlayersPerTeam={racha.setPlayersPerTeam}
     />

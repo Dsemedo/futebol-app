@@ -2730,6 +2730,127 @@
   color: var(--muted);
 }
 
+.participants-entry-box {
+  display: grid;
+  gap: 0.55rem;
+  margin-bottom: 0.85rem;
+}
+
+.participants-entry-box .add-form {
+  margin-bottom: 0;
+}
+
+.roster-error {
+  margin: 0;
+}
+
+.roster-autocomplete,
+.roster-quick-bank {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 12px;
+  border: 1px solid rgba(126, 207, 154, 0.22);
+  background: rgba(0, 0, 0, 0.2);
+}
+
+.roster-autocomplete {
+  border-color: rgba(240, 199, 94, 0.42);
+  background: rgba(240, 199, 94, 0.07);
+}
+
+.roster-bank-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.roster-section-label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--muted);
+  letter-spacing: 0.03em;
+}
+
+.roster-toggle-btn {
+  border: 0;
+  background: transparent;
+  color: var(--gold);
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 0.1rem 0.25rem;
+  cursor: pointer;
+}
+
+.roster-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.roster-chip-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+}
+
+.roster-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.4rem 0.65rem;
+  border-radius: 999px;
+  border: 1px solid rgba(126, 207, 154, 0.28);
+  background: rgba(11, 61, 46, 0.65);
+  color: var(--mist);
+  font-size: 0.84rem;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.1s ease;
+}
+
+.roster-chip:hover,
+.roster-chip:focus-visible {
+  border-color: var(--gold);
+  background: rgba(11, 61, 46, 0.92);
+  outline: none;
+}
+
+.roster-chip.is-highlight {
+  border-color: rgba(240, 199, 94, 0.55);
+  background: rgba(11, 61, 46, 0.85);
+}
+
+.roster-chip-plus {
+  color: var(--gold);
+  font-weight: 800;
+}
+
+.roster-chip small {
+  padding: 0.1rem 0.38rem;
+  border-radius: 999px;
+  background: rgba(240, 199, 94, 0.16);
+  color: var(--gold);
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+
+.roster-chip-delete {
+  border: 0;
+  background: rgba(255, 110, 110, 0.15);
+  color: #ff9a9a;
+  width: 1.45rem;
+  height: 1.45rem;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
