@@ -16,15 +16,6 @@ type Props = {
 
 type FilterMode = 'all' | 'owners' | 'collaborators' | 'empty'
 
-function formatShortDate(value?: number) {
-  if (!value) return null
-  return new Date(value).toLocaleDateString('pt-BR', {
-    day: '2-digit',
-    month: 'short',
-    year: '2-digit',
-  })
-}
-
 export function AdminScreen({
   stats,
   users,
@@ -73,12 +64,11 @@ export function AdminScreen({
 
   return (
     <main className="screen home-screen admin-screen">
-      <header className="hero home-hero admin-hero">
+      <header className="hero home-hero">
         <div className="home-topbar">
           <button type="button" className="btn btn-ghost btn-sm" onClick={onBack}>
             ← Voltar
           </button>
-          <span className="admin-hero-kicker">MEU RACHA · ADMIN</span>
           <button
             type="button"
             className="btn btn-ghost btn-sm"
@@ -88,7 +78,7 @@ export function AdminScreen({
             {loading ? 'Atualizando…' : 'Atualizar'}
           </button>
         </div>
-        <h1>Painel Executivo</h1>
+        <h1>Painel do Admin</h1>
       </header>
 
       {error ? (
@@ -97,45 +87,44 @@ export function AdminScreen({
         </div>
       ) : null}
 
-      <section className="panel admin-scoreboard" aria-label="Indicadores gerais">
-        <div className="admin-kpi-primary">
-          <div className="admin-kpi-hero">
-            <span className="admin-kpi-num is-gold">{computedStats.totalUsers}</span>
-            <span className="admin-kpi-cap">Contas cadastradas</span>
-          </div>
-          <div className="admin-kpi-hero">
-            <span className="admin-kpi-num is-gold">{computedStats.totalRachas}</span>
-            <span className="admin-kpi-cap">Rachas criados</span>
-          </div>
-          <div className="admin-kpi-hero">
-            <span className="admin-kpi-num is-leaf">{computedStats.totalPlayersAcrossRachas}</span>
-            <span className="admin-kpi-cap">Jogadores nas listas</span>
-          </div>
+      <section className="panel" aria-label="Resumo da plataforma">
+        <div className="panel-head compact">
+          <h2>Resumo</h2>
         </div>
-
-        <div className="admin-kpi-secondary">
-          <div className="admin-kpi-sub">
+        <div className="admin-stats-grid">
+          <div className="admin-stat-box">
+            <strong>{computedStats.totalUsers}</strong>
+            <span>Contas</span>
+          </div>
+          <div className="admin-stat-box">
             <strong>{computedStats.ownersCount}</strong>
             <span>Donos de racha</span>
           </div>
-          <div className="admin-kpi-sub">
+          <div className="admin-stat-box">
             <strong>{computedStats.collaboratorsCount}</strong>
             <span>Co-organizadores</span>
           </div>
-          <div className="admin-kpi-sub">
+          <div className="admin-stat-box">
+            <strong>{computedStats.totalRachas}</strong>
+            <span>Rachas criados</span>
+          </div>
+          <div className="admin-stat-box">
+            <strong>{computedStats.totalPlayersAcrossRachas}</strong>
+            <span>Jogadores</span>
+          </div>
+          <div className="admin-stat-box">
             <strong>{computedStats.totalMatchesAcrossRachas}</strong>
-            <span>Partidas jogadas</span>
+            <span>Partidas</span>
           </div>
         </div>
       </section>
 
-      <section className="panel admin-directory-panel" aria-labelledby="admin-users-title">
+      <section className="panel" aria-labelledby="admin-users-title">
         <div className="admin-directory-head">
           <div className="admin-directory-title-row">
-            <h2 id="admin-users-title">Contas e Rachas</h2>
-            <span className="racha-chip is-owner">
-              {filteredUsers.length} de {users.length}
-            </span>
+            <div className="panel-head">
+              <h2 id="admin-users-title">Usuários ({filteredUsers.length})</h2>
+            </div>
           </div>
 
           <div className="admin-search-box">
@@ -144,7 +133,7 @@ export function AdminScreen({
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
-              strokeWidth="2.2"
+              strokeWidth="2"
               strokeLinecap="round"
               strokeLinejoin="round"
               aria-hidden="true"
@@ -156,7 +145,7 @@ export function AdminScreen({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar pessoa, e-mail, nome ou código do racha…"
+              placeholder="Buscar nome, e-mail ou código do racha…"
               aria-label="Buscar usuário ou racha"
             />
             {search ? (
@@ -171,174 +160,112 @@ export function AdminScreen({
             ) : null}
           </div>
 
-          <div className="admin-segmented" role="tablist" aria-label="Filtrar contas">
+          <div className="chips" role="tablist" aria-label="Filtrar usuários">
             <button
               type="button"
               role="tab"
               aria-selected={filter === 'all'}
-              className={`admin-seg-btn ${filter === 'all' ? 'is-active' : ''}`}
+              className={`chip ${filter === 'all' ? 'is-on' : 'is-muted'}`}
               onClick={() => setFilter('all')}
             >
-              <span>Todos</span>
-              <small>{users.length}</small>
+              Todos ({users.length})
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={filter === 'owners'}
-              className={`admin-seg-btn ${filter === 'owners' ? 'is-active' : ''}`}
+              className={`chip ${filter === 'owners' ? 'is-on' : 'is-muted'}`}
               onClick={() => setFilter('owners')}
             >
-              <span>Donos</span>
-              <small>{computedStats.ownersCount}</small>
+              Donos ({computedStats.ownersCount})
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={filter === 'collaborators'}
-              className={`admin-seg-btn ${filter === 'collaborators' ? 'is-active' : ''}`}
+              className={`chip ${filter === 'collaborators' ? 'is-on' : 'is-muted'}`}
               onClick={() => setFilter('collaborators')}
             >
-              <span>Co-org</span>
-              <small>{computedStats.collaboratorsCount}</small>
+              Co-org ({computedStats.collaboratorsCount})
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={filter === 'empty'}
-              className={`admin-seg-btn ${filter === 'empty' ? 'is-active' : ''}`}
+              className={`chip ${filter === 'empty' ? 'is-on' : 'is-muted'}`}
               onClick={() => setFilter('empty')}
             >
-              <span>Sem racha</span>
-              <small>{emptyCount}</small>
+              Sem racha ({emptyCount})
             </button>
           </div>
         </div>
 
         {filteredUsers.length === 0 ? (
           <p className="empty">
-            {loading ? 'Carregando dados…' : 'Nenhuma conta encontrada para este filtro.'}
+            {loading ? 'Carregando…' : 'Nenhum usuário encontrado.'}
           </p>
         ) : (
           <ul className="admin-user-list">
             {filteredUsers.map((account) => {
-              const ownedRachas = account.rachas?.filter((r) => r.role === 'owner') ?? []
-              const collabRachas = account.rachas?.filter((r) => r.role === 'editor') ?? []
-              const initial = (account.name.trim()[0] ?? '?').toUpperCase()
-              const joined = formatShortDate(account.createdAt)
+              const userRachas = account.rachas ?? []
 
               return (
                 <li key={account.id} className="admin-user-card">
-                  <div className="admin-user-top">
-                    <div className="admin-user-avatar" aria-hidden="true">
-                      {initial}
-                    </div>
-                    <div className="admin-user-identity">
+                  <div className="admin-user-head">
+                    <div className="admin-user-copy">
                       <div className="admin-user-name-line">
                         <strong>{account.name}</strong>
                         {account.isAppOwner ? (
-                          <span className="admin-badge is-gold">Admin</span>
-                        ) : null}
-                        {account.ownedRachasCount > 0 ? (
-                          <span className="admin-badge is-leaf">
-                            Dono · {account.ownedRachasCount}
-                          </span>
-                        ) : null}
-                        {account.collaboratorRachasCount > 0 ? (
-                          <span className="admin-badge is-gold">
-                            Co-org · {account.collaboratorRachasCount}
-                          </span>
-                        ) : null}
-                        {account.ownedRachasCount === 0 &&
-                        account.collaboratorRachasCount === 0 ? (
-                          <span className="admin-badge">Sem racha</span>
+                          <span className="racha-chip is-editor">Admin</span>
                         ) : null}
                       </div>
-                      <div className="admin-user-subline">
-                        <span>{account.email}</span>
-                        {joined ? <span>· desde {joined}</span> : null}
-                      </div>
+                      <span>{account.email}</span>
                     </div>
 
                     {!account.isAppOwner ? (
                       <button
                         type="button"
-                        className="admin-delete-btn"
+                        className="btn btn-ghost danger btn-sm"
                         disabled={busy}
                         onClick={() => setDeleteTarget(account)}
-                        title="Excluir conta"
                       >
                         Excluir
                       </button>
                     ) : null}
                   </div>
 
-                  <div className="admin-user-statbar">
-                    <div>
-                      <b>{account.ownedRachasCount}</b>
-                      <span>racha{account.ownedRachasCount === 1 ? '' : 's'} criado{account.ownedRachasCount === 1 ? '' : 's'}</span>
-                    </div>
-                    <div>
-                      <b>{account.collaboratorRachasCount}</b>
-                      <span>como co-org</span>
-                    </div>
-                    <div>
-                      <b>{account.totalPlayersInOwnedRachas}</b>
-                      <span>jogador{account.totalPlayersInOwnedRachas === 1 ? '' : 'es'} nas listas</span>
-                    </div>
-                  </div>
-
-                  {ownedRachas.length > 0 || collabRachas.length > 0 ? (
-                    <div className="admin-user-rachas">
-                      {ownedRachas.map((r) => (
-                        <button
-                          key={`own-${r.id}`}
-                          type="button"
-                          className="admin-racha-row"
-                          onClick={() => onOpenRacha(r.code)}
-                        >
-                          <div className="admin-racha-row-left">
-                            <span className="admin-racha-row-title">{r.title}</span>
-                            <span className="admin-racha-row-meta">
-                              {r.playersCount} jogador{r.playersCount === 1 ? '' : 'es'} ·{' '}
-                              {r.matchesCount} jogo{r.matchesCount === 1 ? '' : 's'}
-                              {r.collaboratorsCount > 0
-                                ? ` · ${r.collaboratorsCount} co-org`
-                                : ''}
-                            </span>
-                          </div>
-                          <div className="admin-racha-row-right">
-                            <span className="admin-code-pill is-owner">Dono · {r.code}</span>
-                            <span className="admin-racha-arrow" aria-hidden="true">
-                              →
-                            </span>
-                          </div>
-                        </button>
-                      ))}
-                      {collabRachas.map((r) => (
-                        <button
-                          key={`col-${r.id}`}
-                          type="button"
-                          className="admin-racha-row"
-                          onClick={() => onOpenRacha(r.code)}
-                        >
-                          <div className="admin-racha-row-left">
-                            <span className="admin-racha-row-title">{r.title}</span>
-                            <span className="admin-racha-row-meta">
-                              {r.playersCount} jogador{r.playersCount === 1 ? '' : 'es'} ·{' '}
-                              {r.matchesCount} jogo{r.matchesCount === 1 ? '' : 's'}
-                            </span>
-                          </div>
-                          <div className="admin-racha-row-right">
-                            <span className="admin-code-pill is-editor">Co-org · {r.code}</span>
-                            <span className="admin-racha-arrow" aria-hidden="true">
-                              →
-                            </span>
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                  ) : null}
+                  {userRachas.length > 0 ? (
+                    <ul className="racha-list admin-racha-sublist">
+                      {userRachas.map((r) => {
+                        const isEditor = r.role === 'editor'
+                        return (
+                          <li key={`${r.role}-${r.id}`}>
+                            <button
+                              type="button"
+                              className="racha-list-item"
+                              onClick={() => onOpenRacha(r.code)}
+                            >
+                              <span className="racha-list-title">{r.title}</span>
+                              <span className="racha-list-chips">
+                                <span
+                                  className={`racha-chip ${isEditor ? 'is-editor' : 'is-owner'}`}
+                                >
+                                  {isEditor ? 'Co-organizador' : 'Dono'}
+                                </span>
+                                <span className="racha-chip">Código {r.code}</span>
+                                <span className="racha-chip">
+                                  {r.playersCount} jogador{r.playersCount === 1 ? '' : 'es'} ·{' '}
+                                  {r.matchesCount} jogo{r.matchesCount === 1 ? '' : 's'}
+                                </span>
+                              </span>
+                            </button>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  ) : (
+                    <p className="admin-user-empty">Sem racha vinculado</p>
+                  )}
                 </li>
               )
             })}

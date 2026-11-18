@@ -261,31 +261,12 @@ export function HomeScreen({
 
       {isAppOwner ? (
         <button type="button" className="admin-dock" onClick={openAdmin}>
-          <div className="admin-dock-head">
-            <span className="admin-dock-badge">ADMIN</span>
-            <span className="admin-dock-title">Visão geral da plataforma</span>
-            <span className="admin-dock-cta">Abrir painel →</span>
-          </div>
-          {adminStats ? (
-            <div className="admin-dock-metrics">
-              <div>
-                <strong>{adminStats.totalUsers}</strong>
-                <span>Contas</span>
-              </div>
-              <div>
-                <strong>{adminStats.ownersCount}</strong>
-                <span>Donos</span>
-              </div>
-              <div>
-                <strong>{adminStats.totalRachas}</strong>
-                <span>Rachas</span>
-              </div>
-              <div>
-                <strong>{adminStats.totalPlayersAcrossRachas}</strong>
-                <span>Jogadores</span>
-              </div>
-            </div>
-          ) : null}
+          <span className="admin-dock-title">Painel do Admin</span>
+          <span className="admin-dock-cta">
+            {adminStats
+              ? `${adminStats.totalUsers} contas · ${adminStats.totalRachas} rachas →`
+              : 'Ver contas e rachas →'}
+          </span>
         </button>
       ) : null}
 
