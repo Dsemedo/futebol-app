@@ -17,7 +17,6 @@ type Props = {
   nightScorers?: ScorerTally[]
   onAdd: (name: string) => void
   onRemove: (id: string) => void
-  onRemoveFromRoster?: (name: string) => void
   onReorder: (fromIndex: number, toIndex: number) => void
   onPlayersPerTeam: (value: number) => void
 }
@@ -33,13 +32,11 @@ export function Participants({
   nightScorers = [],
   onAdd,
   onRemove,
-  onRemoveFromRoster,
   onReorder,
   onPlayersPerTeam,
 }: Props) {
   const [name, setName] = useState('')
   const [nameError, setNameError] = useState<string | null>(null)
-  const [showAllRoster, setShowAllRoster] = useState(false)
 
   const availableRoster = useMemo(
     () =>
@@ -138,8 +135,6 @@ export function Participants({
     setName('')
   }
 
-  const quickChips = showAllRoster ? availableRoster : availableRoster.slice(0, 8)
-
   return (
     <section className="panel" aria-labelledby="participants-title">
       <div className="panel-head">
@@ -205,49 +200,6 @@ export function Participants({
                       </small>
                     ) : null}
                   </button>
-                ))}
-              </div>
-            </div>
-          ) : !queryKey && availableRoster.length > 0 ? (
-            <div className="roster-quick-bank" aria-label="Elenco salvo do racha">
-              <div className="roster-bank-head">
-                <span className="roster-section-label">
-                  Elenco do racha ({availableRoster.length}) — 1 toque pra escalar:
-                </span>
-                {availableRoster.length > 8 ? (
-                  <button
-                    type="button"
-                    className="roster-toggle-btn"
-                    onClick={() => setShowAllRoster((v) => !v)}
-                  >
-                    {showAllRoster ? 'Mostrar menos' : `Ver todos (${availableRoster.length})`}
-                  </button>
-                ) : null}
-              </div>
-              <div className="roster-chip-list">
-                {quickChips.map((item) => (
-                  <div key={item.name} className="roster-chip-wrap">
-                    <button
-                      type="button"
-                      className="roster-chip"
-                      onClick={() => handleSelectFromRoster(item.name)}
-                    >
-                      <span className="roster-chip-plus">+</span>
-                      <span>{item.name}</span>
-                      {item.monthGoals > 0 ? <small>{item.monthGoals}G</small> : null}
-                    </button>
-                    {onRemoveFromRoster && showAllRoster ? (
-                      <button
-                        type="button"
-                        className="roster-chip-delete"
-                        onClick={() => onRemoveFromRoster(item.name)}
-                        aria-label={`Esquecer ${item.name} do elenco`}
-                        title="Remover do elenco salvo"
-                      >
-                        ×
-                      </button>
-                    ) : null}
-                  </div>
                 ))}
               </div>
             </div>
