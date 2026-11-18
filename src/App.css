@@ -2600,6 +2600,136 @@
   font-size: 0.78rem;
 }
 
+.admin-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  gap: 0.65rem;
+}
+
+.admin-kpi-card {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.75rem 0.85rem;
+  border-radius: 12px;
+  border: 1px solid rgba(126, 207, 154, 0.22);
+  background: rgba(0, 0, 0, 0.22);
+}
+
+.admin-kpi-value {
+  font-family: var(--font-display);
+  font-size: 1.9rem;
+  line-height: 1;
+  color: var(--gold);
+}
+
+.admin-kpi-label {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.admin-controls {
+  display: grid;
+  gap: 0.6rem;
+  margin-bottom: 0.85rem;
+}
+
+.admin-search {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.admin-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.admin-user-card {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0.9rem 1rem;
+  border-radius: 14px;
+  border: 1px solid rgba(126, 207, 154, 0.18);
+  background: rgba(0, 0, 0, 0.22);
+}
+
+.admin-user-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+
+.admin-user-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.admin-user-date {
+  font-size: 0.78rem !important;
+  opacity: 0.85;
+}
+
+.admin-user-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  padding: 0.5rem 0.7rem;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 0.83rem;
+  color: var(--muted);
+}
+
+.admin-user-metrics strong {
+  color: var(--gold);
+}
+
+.admin-user-rachas {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.admin-racha-pill {
+  display: grid;
+  gap: 0.2rem;
+  width: 100%;
+  text-align: left;
+  padding: 0.6rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid rgba(126, 207, 154, 0.22);
+  background: rgba(11, 61, 46, 0.45);
+  color: var(--mist);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.admin-racha-pill:hover,
+.admin-racha-pill:focus-visible {
+  border-color: var(--gold);
+  background: rgba(11, 61, 46, 0.72);
+  outline: none;
+}
+
+.admin-racha-pill-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+}
+
+.admin-racha-pill-sub {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

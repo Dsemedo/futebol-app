@@ -141,21 +141,16 @@ export function LandingScreen({
         ) : (
           <form className="auth-form" onSubmit={(e) => void handleAuth(e)}>
             {tab === 'register' ? (
-              <>
-                <p className="hint">
-                  Novas contas passam por aprovação antes de criar um racha.
-                </p>
-                <label>
-                  Nome
-                  <input
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    required
-                    maxLength={40}
-                    autoComplete="name"
-                  />
-                </label>
-              </>
+              <label>
+                Nome
+                <input
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  required
+                  maxLength={40}
+                  autoComplete="name"
+                />
+              </label>
             ) : null}
             <label>
               E-mail

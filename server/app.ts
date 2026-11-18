@@ -12,9 +12,9 @@ import {
   findRachaByCode,
   findUserByEmail,
   findUserById,
+  getAdminOverview,
   listEditors,
   listRachasForUser,
-  listUsersForAdmin,
   rejectUser,
   removeEditor,
   renameRacha,
@@ -51,6 +51,7 @@ function isAppOwner(user: Pick<UserRecord, 'email'>): boolean {
 function clientUser(user: UserRecord) {
   return {
     ...toPublicUser(user),
+    approved: true,
     isAppOwner: isAppOwner(user),
   }
 }
@@ -152,7 +153,7 @@ app.post('/api/auth/register', async (req, res) => {
       email,
       name,
       passwordHash,
-      approved: isAppOwner({ email }),
+      approved: true,
     })
     const token = signToken(user)
     res.status(201).json({
@@ -234,12 +235,30 @@ async function requireAppOwner(
   return user
 }
 
+app.get('/api/admin/overview', requireAuth, async (req, res) => {
+  try {
+    if (!(await requireAppOwner(req, res))) return
+    const overview = await getAdminOverview()
+    res.json({
+      stats: overview.stats,
+      users: overview.users.map((user) => ({
+        ...user,
+        isAppOwner: isAppOwner(user),
+      })),
+    })
+  } catch (err) {
+    console.error(err)
+    res.status(500).json({ error: 'Falha ao carregar painel de administrador.' })
+  }
+})
+
 app.get('/api/admin/users', requireAuth, async (req, res) => {
   try {
     if (!(await requireAppOwner(req, res))) return
-    const users = await listUsersForAdmin()
+    const overview = await getAdminOverview()
     res.json({
-      users: users.map((user) => ({
+      stats: overview.stats,
+      users: overview.users.map((user) => ({
         ...user,
         isAppOwner: isAppOwner(user),
       })),
@@ -247,6 +266,31 @@ app.get('/api/admin/users', requireAuth, async (req, res) => {
   } catch (err) {
     console.error(err)
     res.status(500).json({ error: 'Falha ao listar contas.' })
+  }
+})
+
+app.delete('/api/admin/users/:id', requireAuth, async (req, res) => {
+  try {
+    const owner = await requireAppOwner(req, res)
+    if (!owner) return
+    if (req.params.id === owner.id) {
+      res.status(400).json({ error: 'Você não pode excluir a própria conta.' })
+      return
+    }
+    const target = await findUserById(req.params.id)
+    if (!target) {
+      res.status(404).json({ error: 'Conta não encontrada.' })
+      return
+    }
+    if (isAppOwner(target)) {
+      res.status(400).json({ error: 'Não dá pra excluir o dono do app.' })
+      return
+    }
+    await deleteUser(req.params.id)
+    res.json({ ok: true })
+  } catch (err) {
+    console.error(err)
+    res.status(500).json({ error: 'Falha ao excluir conta.' })
   }
 })
 
@@ -359,12 +403,6 @@ app.post('/api/rachas', requireAuth, async (req, res) => {
     const user = await findUserById(auth.sub)
     if (!user) {
       res.status(401).json({ error: 'Sessão inválida.' })
-      return
-    }
-    if (!user.approved && !isAppOwner(user)) {
-      res.status(403).json({
-        error: 'Sua conta ainda aguarda aceite do dono do app pra criar um racha.',
-      })
       return
     }
     const title = rachaTitle(req.body?.title) || 'Racha'

@@ -7,6 +7,33 @@ export type AuthUser = SessionUser & {
   createdAt?: number
 }
 
+export type AdminUserRacha = {
+  id: string
+  code: string
+  title: string
+  role: 'owner' | 'editor'
+  playersCount: number
+  matchesCount: number
+  collaboratorsCount: number
+  updatedAt: number
+}
+
+export type AdminUserOverview = AuthUser & {
+  ownedRachasCount: number
+  collaboratorRachasCount: number
+  totalPlayersInOwnedRachas: number
+  rachas: AdminUserRacha[]
+}
+
+export type AdminOverviewStats = {
+  totalUsers: number
+  ownersCount: number
+  collaboratorsCount: number
+  totalRachas: number
+  totalPlayersAcrossRachas: number
+  totalMatchesAcrossRachas: number
+}
+
 export type RachaSummary = {
   id: string
   code: string
@@ -90,8 +117,18 @@ export function deleteMyAccount() {
   return request<{ ok: boolean }>('/api/me', { method: 'DELETE' })
 }
 
+export function fetchAdminOverview() {
+  return request<{ stats: AdminOverviewStats; users: AdminUserOverview[] }>('/api/admin/overview')
+}
+
+export function deleteAdminUser(userId: string) {
+  return request<{ ok: boolean }>(`/api/admin/users/${encodeURIComponent(userId)}`, {
+    method: 'DELETE',
+  })
+}
+
 export function listAdminUsers() {
-  return request<{ users: AuthUser[] }>('/api/admin/users')
+  return request<{ stats?: AdminOverviewStats; users: AdminUserOverview[] }>('/api/admin/users')
 }
 
 export function approveAdminUser(userId: string) {

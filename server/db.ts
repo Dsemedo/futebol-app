@@ -28,7 +28,7 @@ create table if not exists users (
   name text not null,
   password_hash text not null,
   created_at bigint not null,
-  approved boolean not null default false
+  approved boolean not null default true
 );
 
 create table if not exists rachas (
@@ -190,21 +190,20 @@ async function migrateApprovedColumn(db: pg.Pool): Promise<void> {
     alter table users add column if not exists approved boolean
   `)
   await db.query(`
-    update users set approved = true where approved is null
+    alter table users add column if not exists rejected_at bigint
+  `)
+  await db.query(`
+    update users set approved = true where approved is null or (approved = false and rejected_at is null)
   `)
   await db.query(`
     alter table users
-      alter column approved set default false,
+      alter column approved set default true,
       alter column approved set not null
-  `)
-  // Null = pending (or revoked back to pending); set = owner rejected the signup.
-  await db.query(`
-    alter table users add column if not exists rejected_at bigint
   `)
 
   const ownerEmail = (process.env.APP_OWNER_EMAIL || '').trim().toLowerCase()
   if (ownerEmail) {
-    await db.query('update users set approved = true where email = $1', [ownerEmail])
+    await db.query('update users set approved = true, rejected_at = null where email = $1', [ownerEmail])
   }
 }
 

@@ -148,7 +148,7 @@ export async function createUser(input: {
     name: input.name.trim(),
     passwordHash: input.passwordHash,
     createdAt: Date.now(),
-    approved: Boolean(input.approved),
+    approved: input.approved ?? true,
     rejected: false,
   }
   await getPool().query(
@@ -157,6 +157,161 @@ export async function createUser(input: {
     [user.id, user.email, user.name, user.passwordHash, user.createdAt, user.approved],
   )
   return user
+}
+
+export type AdminUserRachaItem = {
+  id: string
+  code: string
+  title: string
+  role: 'owner' | 'editor'
+  playersCount: number
+  matchesCount: number
+  collaboratorsCount: number
+  updatedAt: number
+}
+
+export type AdminUserOverview = PublicUser & {
+  ownedRachasCount: number
+  collaboratorRachasCount: number
+  totalPlayersInOwnedRachas: number
+  rachas: AdminUserRachaItem[]
+}
+
+export type AdminOverviewStats = {
+  totalUsers: number
+  ownersCount: number
+  collaboratorsCount: number
+  totalRachas: number
+  totalPlayersAcrossRachas: number
+  totalMatchesAcrossRachas: number
+}
+
+export async function getAdminOverview(): Promise<{
+  stats: AdminOverviewStats
+  users: AdminUserOverview[]
+}> {
+  const pool = getPool()
+  const [usersRes, rachasRes, editorsRes] = await Promise.all([
+    pool.query<UserRow>(`select ${USER_SELECT} from users order by created_at desc`),
+    pool.query<RachaRow>(
+      `select id, code, title, owner_id, state, rev, created_at, updated_at
+       from rachas
+       order by updated_at desc`,
+    ),
+    pool.query<{ racha_id: string; user_id: string; created_at: string | number }>(
+      `select racha_id, user_id, created_at from racha_editors`,
+    ),
+  ])
+
+  const users = usersRes.rows.map((row) => toPublicUser(mapUser(row)))
+  const rachas = rachasRes.rows.map(mapRacha)
+  const editors = editorsRes.rows
+
+  const editorsByRacha = new Map<string, string[]>()
+  const rachaIdsByEditor = new Map<string, string[]>()
+  for (const e of editors) {
+    const rList = editorsByRacha.get(e.racha_id) ?? []
+    rList.push(e.user_id)
+    editorsByRacha.set(e.racha_id, rList)
+
+    const uList = rachaIdsByEditor.get(e.user_id) ?? []
+    uList.push(e.racha_id)
+    rachaIdsByEditor.set(e.user_id, uList)
+  }
+
+  const rachaById = new Map<string, RachaRecord>()
+  const ownedByUser = new Map<string, RachaRecord[]>()
+  let totalPlayersAcrossRachas = 0
+  let totalMatchesAcrossRachas = 0
+
+  const rachaMeta = new Map<string, { playersCount: number; matchesCount: number; collaboratorsCount: number }>()
+
+  for (const r of rachas) {
+    rachaById.set(r.id, r)
+    const list = ownedByUser.get(r.ownerId) ?? []
+    list.push(r)
+    ownedByUser.set(r.ownerId, list)
+
+    const playersArr = Array.isArray((r.state as { players?: unknown[] })?.players)
+      ? ((r.state as { players: unknown[] }).players)
+      : []
+    const historyArr = Array.isArray((r.state as { history?: unknown[] })?.history)
+      ? ((r.state as { history: unknown[] }).history)
+      : []
+    const playersCount = playersArr.length
+    const matchesCount = historyArr.length
+    const collaboratorsCount = (editorsByRacha.get(r.id) ?? []).length
+
+    totalPlayersAcrossRachas += playersCount
+    totalMatchesAcrossRachas += matchesCount
+    rachaMeta.set(r.id, { playersCount, matchesCount, collaboratorsCount })
+  }
+
+  let ownersCount = 0
+  let collaboratorsCount = 0
+
+  const userOverviews: AdminUserOverview[] = users.map((u) => {
+    const owned = ownedByUser.get(u.id) ?? []
+    const collabIds = rachaIdsByEditor.get(u.id) ?? []
+    const collabRachas = collabIds
+      .map((id) => rachaById.get(id))
+      .filter((r): r is RachaRecord => Boolean(r))
+
+    if (owned.length > 0) ownersCount += 1
+    if (collabRachas.length > 0) collaboratorsCount += 1
+
+    let totalPlayersInOwnedRachas = 0
+    const items: AdminUserRachaItem[] = []
+
+    for (const r of owned) {
+      const meta = rachaMeta.get(r.id) ?? { playersCount: 0, matchesCount: 0, collaboratorsCount: 0 }
+      totalPlayersInOwnedRachas += meta.playersCount
+      items.push({
+        id: r.id,
+        code: r.code,
+        title: r.title,
+        role: 'owner',
+        playersCount: meta.playersCount,
+        matchesCount: meta.matchesCount,
+        collaboratorsCount: meta.collaboratorsCount,
+        updatedAt: r.updatedAt,
+      })
+    }
+
+    for (const r of collabRachas) {
+      const meta = rachaMeta.get(r.id) ?? { playersCount: 0, matchesCount: 0, collaboratorsCount: 0 }
+      items.push({
+        id: r.id,
+        code: r.code,
+        title: r.title,
+        role: 'editor',
+        playersCount: meta.playersCount,
+        matchesCount: meta.matchesCount,
+        collaboratorsCount: meta.collaboratorsCount,
+        updatedAt: r.updatedAt,
+      })
+    }
+
+    return {
+      ...u,
+      ownedRachasCount: owned.length,
+      collaboratorRachasCount: collabRachas.length,
+      totalPlayersInOwnedRachas,
+      rachas: items,
+    }
+  })
+
+  return {
+    stats: {
+      totalUsers: users.length,
+      ownersCount,
+      collaboratorsCount,
+      totalRachas: rachas.length,
+      totalPlayersAcrossRachas,
+      totalMatchesAcrossRachas,
+    },
+    users: userOverviews,
+  }
 }
 
 export async function listUsersForAdmin(): Promise<PublicUser[]> {

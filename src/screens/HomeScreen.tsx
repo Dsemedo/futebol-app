@@ -1,17 +1,16 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import type { SessionUser } from '../lib/session'
 import {
-  approveAdminUser,
+  deleteAdminUser,
   deleteMyAccount,
-  rejectAdminUser,
-  listAdminUsers,
-  revokeAdminUser,
-  type AuthUser,
+  fetchAdminOverview,
+  type AdminOverviewStats,
+  type AdminUserOverview,
   type RachaSummary,
 } from '../lib/api'
 import { ConfirmSheet } from '../components/ConfirmSheet'
 import { PrivacySheet } from '../components/PrivacySheet'
-import { ApprovalsScreen } from './ApprovalsScreen'
+import { AdminScreen } from './AdminScreen'
 
 const ADMIN_REFRESH_MS = 60_000
 /** Same cap as MAX_OWNED_RACHAS in server/app.ts; the server is what enforces it. */
@@ -40,16 +39,16 @@ export function HomeScreen({
   onLogout,
   onOpen,
   onCreate,
-  onOpenLocal,
 }: Props) {
   const [title, setTitle] = useState('Racha de hoje')
   const [localError, setLocalError] = useState<string | null>(null)
   const [openingCode, setOpeningCode] = useState<string | null>(null)
-  const [adminUsers, setAdminUsers] = useState<AuthUser[]>([])
+  const [adminStats, setAdminStats] = useState<AdminOverviewStats | null>(null)
+  const [adminUsers, setAdminUsers] = useState<AdminUserOverview[]>([])
   const [adminBusy, setAdminBusy] = useState(false)
   const [adminError, setAdminError] = useState<string | null>(null)
   const [adminLoading, setAdminLoading] = useState(false)
-  const [view, setView] = useState<'home' | 'approvals'>('home')
+  const [view, setView] = useState<'home' | 'admin'>('home')
   const [menuOpen, setMenuOpen] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
   const [privacyOpen, setPrivacyOpen] = useState(false)
@@ -75,28 +74,26 @@ export function HomeScreen({
     }
   }, [menuOpen])
 
-  // Legacy sessions may omit `approved` until /api/me refreshes — treat as allowed.
-  const approved = Boolean(user.isAppOwner) || user.approved !== false
   const isAppOwner = Boolean(user.isAppOwner)
   const ownedCount = rachas.filter((r) => r.role !== 'editor').length
-  const canCreate = !rachasLoading && approved && ownedCount < MAX_OWNED_RACHAS
+  const canCreate = !rachasLoading && ownedCount < MAX_OWNED_RACHAS
   const showCreate = canCreate && (ownedCount === 0 || createOpen)
-  const atLimit = !rachasLoading && approved && ownedCount >= MAX_OWNED_RACHAS
-  const pendingUsers = adminUsers.filter((u) => !u.approved && !u.rejected && !u.isAppOwner)
-  const rejected = !approved && Boolean(user.rejected)
+  const atLimit = !rachasLoading && ownedCount >= MAX_OWNED_RACHAS
 
   const refreshAdmin = useCallback(async () => {
     if (!isAppOwner) {
       setAdminUsers([])
+      setAdminStats(null)
       return
     }
     setAdminLoading(true)
     try {
-      const data = await listAdminUsers()
+      const data = await fetchAdminOverview()
+      setAdminStats(data.stats)
       setAdminUsers(data.users)
       setAdminError(null)
     } catch (err) {
-      setAdminError(err instanceof Error ? err.message : 'Falha ao carregar contas')
+      setAdminError(err instanceof Error ? err.message : 'Falha ao carregar painel do admin')
     } finally {
       setAdminLoading(false)
     }
@@ -116,9 +113,9 @@ export function HomeScreen({
     }
   }, [isAppOwner, refreshAdmin])
 
-  function openApprovals() {
+  function openAdmin() {
     setMenuOpen(false)
-    setView('approvals')
+    setView('admin')
     void refreshAdmin()
   }
 
@@ -144,40 +141,14 @@ export function HomeScreen({
     }
   }
 
-  async function handleApprove(userId: string) {
+  async function handleDeleteUser(userId: string) {
     setAdminBusy(true)
     setAdminError(null)
     try {
-      await approveAdminUser(userId)
+      await deleteAdminUser(userId)
       await refreshAdmin()
     } catch (err) {
-      setAdminError(err instanceof Error ? err.message : 'Não deu pra aceitar')
-    } finally {
-      setAdminBusy(false)
-    }
-  }
-
-  async function handleReject(userId: string) {
-    setAdminBusy(true)
-    setAdminError(null)
-    try {
-      await rejectAdminUser(userId)
-      await refreshAdmin()
-    } catch (err) {
-      setAdminError(err instanceof Error ? err.message : 'Não deu pra reprovar')
-    } finally {
-      setAdminBusy(false)
-    }
-  }
-
-  async function handleRevoke(userId: string) {
-    setAdminBusy(true)
-    setAdminError(null)
-    try {
-      await revokeAdminUser(userId)
-      await refreshAdmin()
-    } catch (err) {
-      setAdminError(err instanceof Error ? err.message : 'Não deu pra revogar')
+      setAdminError(err instanceof Error ? err.message : 'Não deu pra excluir conta')
     } finally {
       setAdminBusy(false)
     }
@@ -196,23 +167,21 @@ export function HomeScreen({
     }
   }
 
-  if (isAppOwner && view === 'approvals') {
+  if (isAppOwner && view === 'admin') {
     return (
-      <ApprovalsScreen
+      <AdminScreen
+        stats={adminStats}
         users={adminUsers}
         loading={adminLoading}
         busy={adminBusy}
         error={adminError}
-        onApprove={(id) => void handleApprove(id)}
-        onReject={(id) => void handleReject(id)}
-        onRevoke={(id) => void handleRevoke(id)}
+        onOpenRacha={(code) => void handleOpen(code)}
+        onDeleteUser={(id) => void handleDeleteUser(id)}
         onRefresh={() => void refreshAdmin()}
         onBack={() => setView('home')}
       />
     )
   }
-
-  const pendingCount = isAppOwner ? pendingUsers.length : 0
 
   return (
     <main className="screen home-screen">
@@ -226,19 +195,10 @@ export function HomeScreen({
               aria-haspopup="menu"
               aria-expanded={menuOpen}
               aria-controls="account-menu"
-              aria-label={
-                pendingCount > 0
-                  ? `Conta de ${user.name}, ${pendingCount} aprovação(ões) pendente(s)`
-                  : `Conta de ${user.name}`
-              }
+              aria-label={`Conta de ${user.name}`}
               onClick={() => setMenuOpen((open) => !open)}
             >
               {initial}
-              {pendingCount > 0 ? (
-                <span className="avatar-badge" aria-hidden="true">
-                  {pendingCount}
-                </span>
-              ) : null}
             </button>
             {menuOpen ? (
               <div className="account-popover" id="account-menu" role="menu">
@@ -251,10 +211,10 @@ export function HomeScreen({
                     type="button"
                     role="menuitem"
                     className="btn btn-ghost btn-sm menu-approvals"
-                    onClick={openApprovals}
+                    onClick={openAdmin}
                   >
-                    <span>Aprovações</span>
-                    {pendingCount > 0 ? <span className="menu-count">{pendingCount}</span> : null}
+                    <span>Painel do Admin</span>
+                    {adminStats ? <span className="menu-count">{adminStats.totalUsers}</span> : null}
                   </button>
                 ) : null}
                 <button
@@ -297,44 +257,15 @@ export function HomeScreen({
         <h1>Olá, {user.name}.</h1>
       </header>
 
-      {pendingCount > 0 ? (
-        <button type="button" className="approval-banner" onClick={openApprovals}>
+      {isAppOwner ? (
+        <button type="button" className="approval-banner" onClick={openAdmin}>
           <span>
-            {pendingCount === 1
-              ? '1 conta aguardando aprovação'
-              : `${pendingCount} contas aguardando aprovação`}
+            {adminStats
+              ? `Painel do Admin · ${adminStats.totalUsers} conta(s) · ${adminStats.totalRachas} racha(s) · ${adminStats.totalPlayersAcrossRachas} pessoa(s)`
+              : 'Painel do Admin · Ver usuários e rachas'}
           </span>
-          <span className="approval-banner-cta">Revisar</span>
+          <span className="approval-banner-cta">Abrir painel</span>
         </button>
-      ) : null}
-
-      {!approved ? (
-        <section className="panel pending-panel">
-          <div className="panel-head">
-            {rejected ? (
-              <>
-                <h2>Cadastro não aprovado</h2>
-                <p>
-                  Você ainda pode acompanhar rachas pelo link, entrar como co-organizador ou
-                  organizar um racha local neste aparelho.
-                </p>
-              </>
-            ) : (
-              <>
-                <h2>Aguardando aceite pra link ao vivo</h2>
-                <p>
-                  Criar link compartilhado libera após aprovação, mas você já pode organizar seu
-                  racha completo neste aparelho agora mesmo.
-                </p>
-              </>
-            )}
-          </div>
-          <div className="secondary-actions">
-            <button type="button" className="btn btn-cta btn-lg" onClick={onOpenLocal}>
-              Organizar racha neste celular
-            </button>
-          </div>
-        </section>
       ) : null}
 
       {showCreate ? (

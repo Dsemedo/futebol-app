@@ -418,7 +418,7 @@ export function RachaScreen({
               <h2>Compartilhar</h2>
               <p>
                 {isLocalMode
-                  ? 'Este racha está salvo só neste celular. Crie ou entre numa conta aprovada pra gerar um link ao vivo pra galera.'
+                  ? 'Este racha está salvo só neste celular. Crie ou entre numa conta pra gerar um link ao vivo pra galera.'
                   : 'Quem abre o link só acompanha — sem editar.'}
               </p>
             </div>
