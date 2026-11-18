@@ -89,7 +89,7 @@ export function MonthlyRanking({ monthlyScorers, nightScorers }: Props) {
           className={`ranking-period-btn ${period === 'night' ? 'is-active' : ''}`}
           onClick={() => setPeriod('night')}
         >
-          <span>Hoje (Noite)</span>
+          <span>Hoje</span>
           {hasNightData ? <small>{nightScorers.length}</small> : null}
         </button>
         <button
@@ -106,7 +106,7 @@ export function MonthlyRanking({ monthlyScorers, nightScorers }: Props) {
       <div className="panel-head">
         <div className="monthly-head-row">
           <h2 id="monthly-ranking-title">
-            {period === 'night' ? 'Artilharia da noite' : 'Ranking mensal'}
+            {period === 'night' ? 'Ranking de hoje' : 'Ranking mensal'}
           </h2>
           <span className={`racha-chip ${period === 'night' ? 'is-owner' : 'is-editor'}`}>
             {period === 'night' ? 'Hoje' : formatMonthKey(activeMonth)}
@@ -114,8 +114,8 @@ export function MonthlyRanking({ monthlyScorers, nightScorers }: Props) {
         </div>
         <p>
           {period === 'night'
-            ? 'Quem está decidindo a pelada de hoje.'
-            : 'Acumulado das peladas do mês. Mantido mesmo ao zerar o racha da noite.'}
+            ? 'Quem está decidindo o racha de hoje.'
+            : 'Acumulado dos rachas do mês. Mantido mesmo ao zerar o racha.'}
         </p>
       </div>
 
