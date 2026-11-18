@@ -64,28 +64,29 @@ export function validateFullPlayerName(raw: string): NameValidationResult {
   return { ok: true, formatted: cleaned }
 }
 
-/** Sanitize a persisted roster list of player names. */
+/** Sanitize a persisted roster list of player names (only valid Nome + Sobrenome). */
 export function normalizeRoster(value: unknown): string[] {
   if (!Array.isArray(value)) return []
   const seen = new Set<string>()
   const out: string[] = []
   for (const item of value) {
     if (typeof item !== 'string') continue
-    const cleaned = cleanPlayerName(item)
-    if (!cleaned || cleaned.length > 60) continue
-    const key = normalizeTextKey(cleaned)
+    const validation = validateFullPlayerName(item)
+    if (!validation.ok || validation.formatted.length > 60) continue
+    const key = normalizeTextKey(validation.formatted)
     if (seen.has(key)) continue
     seen.add(key)
-    out.push(cleaned)
+    out.push(validation.formatted)
     if (out.length >= MAX_ROSTER_SIZE) break
   }
   return out
 }
 
-/** Add a name to the saved roster if not already present (case/accent-insensitive). */
+/** Add a name to the saved roster if it has Nome + Sobrenome and is not already present. */
 export function addNameToRoster(roster: string[], name: string): string[] {
-  const cleaned = cleanPlayerName(name)
-  if (!cleaned) return roster
+  const validation = validateFullPlayerName(name)
+  if (!validation.ok) return roster
+  const cleaned = validation.formatted
   const key = normalizeTextKey(cleaned)
   if (roster.some((existing) => normalizeTextKey(existing) === key)) {
     return roster
@@ -102,6 +103,7 @@ export type RosterCandidate = {
 /**
  * Build the unified list of known players for a racha (excluding those already in tonight's list),
  * combining the explicit `roster`, `monthlyScorers`, and `nightScorers`.
+ * Only includes players with valid Nome + Sobrenome so legacy single-name entries cannot bypass validation.
  */
 export function buildAvailableRoster(params: {
   roster: string[]
@@ -113,8 +115,9 @@ export function buildAvailableRoster(params: {
   const byKey = new Map<string, RosterCandidate>()
 
   const upsert = (rawName: string, goals = 0, assists = 0) => {
-    const name = cleanPlayerName(rawName)
-    if (!name) return
+    const validation = validateFullPlayerName(rawName)
+    if (!validation.ok) return
+    const name = validation.formatted
     const key = normalizeTextKey(name)
     if (!key || activeKeys.has(key)) return
     const existing = byKey.get(key)

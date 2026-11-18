@@ -95,8 +95,14 @@ export function Participants({
 
   function handleSelectFromRoster(candidateName: string) {
     if (readOnly) return
+    const validation = validateFullPlayerName(candidateName)
+    if (!validation.ok) {
+      setName(`${candidateName.replace(/\./g, '').trim()} `)
+      setNameError(validation.error)
+      return
+    }
     setNameError(null)
-    onAdd(candidateName)
+    onAdd(validation.formatted)
     setName('')
   }
 

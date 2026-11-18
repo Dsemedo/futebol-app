@@ -67,12 +67,30 @@ import { emptyState, reducer } from '../hooks/useRacha'
   assert.deepEqual(s.roster, ['Luiz Pelissoni'])
 }
 
-// 3. addNameToRoster helper
+// 3. addNameToRoster and buildAvailableRoster ignore legacy single-word or abbreviated names
 {
   let r: string[] = []
   r = addNameToRoster(r, 'Luiz Pelissoni')
   r = addNameToRoster(r, 'luiz pelissoni')
+  r = addNameToRoster(r, 'Cauan')
+  r = addNameToRoster(r, 'Gabriel H.')
   assert.deepEqual(r, ['Luiz Pelissoni'])
+
+  const available = buildAvailableRoster({
+    roster: ['Ballock', 'Diego Semedo'],
+    players: [],
+    monthlyScorers: {
+      '2026-11': [
+        { playerId: '1', name: 'Cauan', goals: 4, assists: 1 },
+        { playerId: '2', name: 'Gabriel H.', goals: 2, assists: 0 },
+        { playerId: '3', name: 'Luiz Pelissoni', goals: 3, assists: 1 },
+      ],
+    },
+  })
+  assert.deepEqual(
+    available.map((item) => item.name),
+    ['Luiz Pelissoni', 'Diego Semedo'],
+  )
 }
 
 console.log('roster.test.ts: ok')
