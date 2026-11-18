@@ -4,6 +4,7 @@ import { MatchArena } from '../components/MatchArena'
 import { HistoryStrip } from '../components/HistoryStrip'
 import { TopScorers } from '../components/TopScorers'
 import { ActionBar } from '../components/ActionBar'
+import { ConfirmSheet } from '../components/ConfirmSheet'
 import { SwapSheet, type SwapTarget } from '../components/SwapSheet'
 import type { TimerStatus } from '../hooks/useMatchTimer'
 import {
@@ -61,6 +62,7 @@ export function RachaScreen({
   const [nameError, setNameError] = useState<string | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
   const [, setTimerStatus] = useState<TimerStatus>('idle')
   const [swapTarget, setSwapTarget] = useState<SwapTarget | null>(null)
   const [editors, setEditors] = useState<RachaEditor[]>([])
@@ -152,12 +154,24 @@ export function RachaScreen({
 
   async function copyShare() {
     if (!shareUrl) return
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title,
+          text: `Acompanhe o racha "${title}" ao vivo:`,
+          url: shareUrl,
+        })
+        return
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') return
+      }
+    }
     try {
       await navigator.clipboard.writeText(shareUrl)
       setCopied(true)
       window.setTimeout(() => setCopied(false), 2000)
     } catch {
-      window.prompt('Copie o link:', shareUrl)
+      // Share URL is already rendered below the button.
     }
   }
 
@@ -221,10 +235,6 @@ export function RachaScreen({
 
   async function handleDelete() {
     if (!isOwner) return
-    const ok = window.confirm(
-      `Excluir o racha "${title}"?\n\nA lista, os times e o histórico serão apagados. Não dá pra desfazer.`,
-    )
-    if (!ok) return
     setDeleting(true)
     setDeleteError(null)
     try {
@@ -483,7 +493,10 @@ export function RachaScreen({
                 <button
                   type="button"
                   className="btn btn-ghost danger"
-                  onClick={() => void handleDelete()}
+                  onClick={() => {
+                    setDeleteError(null)
+                    setDeleteConfirmOpen(true)
+                  }}
                   disabled={deleting}
                 >
                   {deleting ? 'Excluindo…' : 'Excluir racha'}
@@ -601,6 +614,18 @@ export function RachaScreen({
 
       {canEdit && !settingsOpen && showLiveDesk && racha.phase === 'playing' ? (
         <ActionBar {...actionBarProps} desk="live" />
+      ) : null}
+
+      {deleteConfirmOpen ? (
+        <ConfirmSheet
+          title={`Excluir "${title}"?`}
+          description="A lista, os times e o histórico serão apagados. Não dá pra desfazer."
+          confirmLabel="Excluir racha"
+          busy={deleting}
+          error={deleteError}
+          onConfirm={() => void handleDelete()}
+          onCancel={() => setDeleteConfirmOpen(false)}
+        />
       ) : null}
     </main>
   )

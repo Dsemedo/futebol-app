@@ -2,12 +2,15 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import type { SessionUser } from '../lib/session'
 import {
   approveAdminUser,
+  deleteMyAccount,
   rejectAdminUser,
   listAdminUsers,
   revokeAdminUser,
   type AuthUser,
   type RachaSummary,
 } from '../lib/api'
+import { ConfirmSheet } from '../components/ConfirmSheet'
+import { PrivacySheet } from '../components/PrivacySheet'
 import { ApprovalsScreen } from './ApprovalsScreen'
 
 const ADMIN_REFRESH_MS = 60_000
@@ -47,6 +50,10 @@ export function HomeScreen({
   const [view, setView] = useState<'home' | 'approvals'>('home')
   const [menuOpen, setMenuOpen] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
+  const [privacyOpen, setPrivacyOpen] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [deletingAccount, setDeletingAccount] = useState(false)
+  const [deleteAccountError, setDeleteAccountError] = useState<string | null>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const initial = (user.name.trim()[0] ?? '?').toUpperCase()
 
@@ -174,6 +181,19 @@ export function HomeScreen({
     }
   }
 
+  async function handleDeleteAccount() {
+    setDeletingAccount(true)
+    setDeleteAccountError(null)
+    try {
+      await deleteMyAccount()
+      setDeleteOpen(false)
+      onLogout()
+    } catch (err) {
+      setDeleteAccountError(err instanceof Error ? err.message : 'Não deu pra excluir a conta')
+      setDeletingAccount(false)
+    }
+  }
+
   if (isAppOwner && view === 'approvals') {
     return (
       <ApprovalsScreen
@@ -233,6 +253,31 @@ export function HomeScreen({
                   >
                     <span>Aprovações</span>
                     {pendingCount > 0 ? <span className="menu-count">{pendingCount}</span> : null}
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => {
+                    setMenuOpen(false)
+                    setPrivacyOpen(true)
+                  }}
+                >
+                  Privacidade
+                </button>
+                {!isAppOwner ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="btn btn-ghost danger btn-sm"
+                    onClick={() => {
+                      setMenuOpen(false)
+                      setDeleteAccountError(null)
+                      setDeleteOpen(true)
+                    }}
+                  >
+                    Excluir minha conta
                   </button>
                 ) : null}
                 <button
@@ -395,6 +440,19 @@ export function HomeScreen({
           </p>
         ) : null}
       </section>
+      {privacyOpen ? <PrivacySheet onClose={() => setPrivacyOpen(false)} /> : null}
+
+      {deleteOpen ? (
+        <ConfirmSheet
+          title="Excluir minha conta?"
+          description="Sua conta, seus rachas e todo o histórico serão apagados para sempre. Não dá pra desfazer."
+          confirmLabel="Excluir conta"
+          busy={deletingAccount}
+          error={deleteAccountError}
+          onConfirm={() => void handleDeleteAccount()}
+          onCancel={() => setDeleteOpen(false)}
+        />
+      ) : null}
     </main>
   )
 }

@@ -47,13 +47,16 @@ export class ApiError extends Error {
   }
 }
 
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '')
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers)
   headers.set('Content-Type', 'application/json')
   const token = getToken()
   if (token) headers.set('Authorization', `Bearer ${token}`)
 
-  const res = await fetch(path, { ...init, headers })
+  const url = path.startsWith('http') ? path : `${API_BASE_URL}${path}`
+  const res = await fetch(url, { ...init, headers })
   const data = (await res.json().catch(() => ({}))) as T & { error?: string }
   if (!res.ok) {
     throw new ApiError(data.error || `Erro ${res.status}`, res.status, data)
@@ -81,6 +84,10 @@ export function loginAccount(input: { email: string; password: string }) {
 
 export function fetchMe() {
   return request<{ user: AuthUser }>('/api/me')
+}
+
+export function deleteMyAccount() {
+  return request<{ ok: boolean }>('/api/me', { method: 'DELETE' })
 }
 
 export function listAdminUsers() {
@@ -169,7 +176,10 @@ export function removeRachaEditor(code: string, userId: string) {
 }
 
 export function rachaShareUrl(code: string): string {
-  const url = new URL(window.location.origin + window.location.pathname)
+  const base =
+    (import.meta.env.VITE_PUBLIC_WEB_URL || '').trim() ||
+    window.location.origin + window.location.pathname
+  const url = new URL(base)
   url.searchParams.set('racha', code.toUpperCase())
   return url.toString()
 }

@@ -8,6 +8,7 @@ import {
   createRacha,
   createUser,
   deleteRacha,
+  deleteUser,
   findRachaByCode,
   findUserByEmail,
   findUserById,
@@ -197,6 +198,26 @@ app.get('/api/me', requireAuth, async (req, res) => {
   } catch (err) {
     console.error(err)
     res.status(500).json({ error: 'Falha ao carregar sessão.' })
+  }
+})
+
+app.delete('/api/me', requireAuth, async (req, res) => {
+  try {
+    const auth = (req as express.Request & { auth: AuthPayload }).auth
+    const user = await findUserById(auth.sub)
+    if (!user) {
+      res.status(401).json({ error: 'Sessão inválida.' })
+      return
+    }
+    if (isAppOwner(user)) {
+      res.status(400).json({ error: 'A conta do dono do app não pode ser excluída por aqui.' })
+      return
+    }
+    await deleteUser(user.id)
+    res.json({ ok: true })
+  } catch (err) {
+    console.error(err)
+    res.status(500).json({ error: 'Falha ao excluir conta.' })
   }
 })
 

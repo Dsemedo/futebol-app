@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { PrivacySheet } from '../components/PrivacySheet'
 import { loginAccount, registerAccount } from '../lib/api'
 import { saveSession } from '../lib/session'
 
@@ -19,6 +20,7 @@ export function LandingScreen({ onLoggedIn, onJoinCode, busy, error }: Props) {
   const [code, setCode] = useState('')
   const [authError, setAuthError] = useState<string | null>(null)
   const [authBusy, setAuthBusy] = useState(false)
+  const [privacyOpen, setPrivacyOpen] = useState(false)
 
   async function handleAuth(event: FormEvent) {
     event.preventDefault()
@@ -160,6 +162,16 @@ export function LandingScreen({ onLoggedIn, onJoinCode, busy, error }: Props) {
           </form>
         )}
       </section>
+
+      <button
+        type="button"
+        className="btn btn-ghost btn-sm"
+        onClick={() => setPrivacyOpen(true)}
+      >
+        Política de Privacidade
+      </button>
+
+      {privacyOpen ? <PrivacySheet onClose={() => setPrivacyOpen(false)} /> : null}
     </main>
   )
 }
