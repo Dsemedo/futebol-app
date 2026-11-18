@@ -25,18 +25,42 @@ const lineup = (state: State) => ({
   q: state.queue.map((team) => namesOf(state, team.playerIds)),
 })
 
-// Clock running: swaps are blocked.
+// Clock running: swaps work immediately without forcing a clock pause, and undo restores.
 {
   const start = nightWithMatch()
-  const blocked = reducer(start, {
+  const before = lineup(start)
+  const swapped = reducer(start, {
     type: 'SWAP_PLAYERS',
     outId: idOf(start, 'Zeca'),
     inId: idOf(start, 'Lia'),
     scope: 'all',
   })
-  assert.deepEqual(lineup(blocked), lineup(start))
-  assert.equal(blocked.lastMessage, 'Pause o cronômetro pra trocar.')
-  assert.equal(blocked.undo, null)
+  assert.deepEqual(lineup(swapped), { a: 'Beto,Lia', b: 'Ana,Gui', q: ['Marcos,Zeca', 'Nina'] })
+  assert.ok(swapped.undo)
+  const undone = reducer(swapped, { type: 'UNDO_LINEUP' })
+  assert.deepEqual(lineup(undone), before)
+  assert.equal(undone.lastMessage, 'Troca desfeita')
+}
+
+// Match result undo restores previous match, queue, history, and scorers.
+{
+  const start = nightWithMatch()
+  const withGoal = reducer(start, {
+    type: 'ADD_GOAL',
+    side: 'A',
+    playerId: idOf(start, 'Zeca'),
+    ownGoal: false,
+  })
+  const afterWin = reducer(withGoal, { type: 'DECLARE_WINNER', side: 'A' })
+  assert.equal(afterWin.history.length, 1)
+  assert.equal(afterWin.scorers.length, 1)
+  assert.ok(afterWin.undo)
+  const undone = reducer(afterWin, { type: 'UNDO_LINEUP' })
+  assert.deepEqual(lineup(undone), lineup(start))
+  assert.equal(undone.history.length, 0)
+  assert.equal(undone.scorers.length, 0)
+  assert.equal(undone.goals.length, 1)
+  assert.equal(undone.lastMessage, 'Resultado desfeito')
 }
 
 // Paused: swap, then undo.

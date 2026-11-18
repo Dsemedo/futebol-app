@@ -27,6 +27,7 @@ type Props = {
   onLogout: () => void
   onOpen: (code: string) => Promise<void>
   onCreate: (title: string) => Promise<void>
+  onOpenLocal: () => void
 }
 
 export function HomeScreen({
@@ -39,6 +40,7 @@ export function HomeScreen({
   onLogout,
   onOpen,
   onCreate,
+  onOpenLocal,
 }: Props) {
   const [title, setTitle] = useState('Racha de hoje')
   const [localError, setLocalError] = useState<string | null>(null)
@@ -313,19 +315,24 @@ export function HomeScreen({
               <>
                 <h2>Cadastro não aprovado</h2>
                 <p>
-                  Você ainda pode acompanhar rachas pelo link ou entrar como
-                  co-organizador, mas não pode criar um racha.
+                  Você ainda pode acompanhar rachas pelo link, entrar como co-organizador ou
+                  organizar um racha local neste aparelho.
                 </p>
               </>
             ) : (
               <>
-                <h2>Aguardando aceite</h2>
+                <h2>Aguardando aceite pra link ao vivo</h2>
                 <p>
-                  Você já pode entrar na conta. Criar racha só libera depois que seu
-                  cadastro for aprovado.
+                  Criar link compartilhado libera após aprovação, mas você já pode organizar seu
+                  racha completo neste aparelho agora mesmo.
                 </p>
               </>
             )}
+          </div>
+          <div className="secondary-actions">
+            <button type="button" className="btn btn-cta btn-lg" onClick={onOpenLocal}>
+              Organizar racha neste celular
+            </button>
           </div>
         </section>
       ) : null}

@@ -6,13 +6,22 @@ import { saveSession } from '../lib/session'
 type Props = {
   onLoggedIn: () => void
   onJoinCode: (code: string) => Promise<void>
+  onStartLocal: () => void
+  hasSavedLocal?: boolean
   busy?: boolean
   error?: string | null
 }
 
 type AuthTab = 'login' | 'register' | 'code'
 
-export function LandingScreen({ onLoggedIn, onJoinCode, busy, error }: Props) {
+export function LandingScreen({
+  onLoggedIn,
+  onJoinCode,
+  onStartLocal,
+  hasSavedLocal = false,
+  busy,
+  error,
+}: Props) {
   const [tab, setTab] = useState<AuthTab>('login')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
@@ -58,6 +67,20 @@ export function LandingScreen({ onLoggedIn, onJoinCode, busy, error }: Props) {
           Cronômetro, times e fila ao vivo — a galera acompanha no celular.
         </p>
       </header>
+
+      <section className="panel landing-card landing-quick" aria-label="Começar rápido">
+        <button
+          type="button"
+          className="btn btn-cta btn-lg"
+          disabled={busy || authBusy}
+          onClick={onStartLocal}
+        >
+          {hasSavedLocal ? 'Continuar racha no celular' : 'Começar racha agora (sem conta)'}
+        </button>
+        <p className="hint landing-quick-hint">
+          Sorteie os times e solte o cronômetro na hora. Crie conta só se quiser compartilhar o link ao vivo.
+        </p>
+      </section>
 
       <section className="panel landing-card" aria-label="Entrar">
         <div className="auth-tabs three">

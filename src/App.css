@@ -2463,6 +2463,143 @@
   font-variant-numeric: tabular-nums;
 }
 
+.landing-quick {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.landing-quick-hint {
+  margin: 0;
+  text-align: center;
+}
+
+.landing-screen > .btn-sm {
+  display: block;
+  margin: 1rem auto 0;
+}
+
+.recap-cta-panel {
+  border-color: rgba(240, 199, 94, 0.35);
+}
+
+.recap-cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+}
+
+.recap-cta-row h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  letter-spacing: 0.04em;
+  color: var(--gold);
+}
+
+.recap-cta-row p {
+  margin: 0.15rem 0 0;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.recap-preview {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0.95rem;
+  margin-bottom: 0.5rem;
+  border: 1px solid rgba(240, 199, 94, 0.28);
+  border-radius: 14px;
+  background: linear-gradient(160deg, rgba(6, 40, 30, 0.95), rgba(11, 61, 46, 0.85));
+}
+
+.recap-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.recap-kicker {
+  color: var(--gold);
+}
+
+.recap-date {
+  color: var(--muted);
+}
+
+.recap-racha-name {
+  font-family: var(--font-display);
+  font-size: 1.75rem;
+  letter-spacing: 0.04em;
+  line-height: 1.05;
+  color: var(--mist);
+}
+
+.recap-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+
+.recap-stats > div {
+  display: grid;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid rgba(126, 207, 154, 0.2);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.recap-stats b {
+  font-family: var(--font-display);
+  font-size: 1.55rem;
+  line-height: 1;
+  color: var(--gold);
+}
+
+.recap-stats span {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.recap-highlight {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid rgba(126, 207, 154, 0.28);
+  border-radius: 11px;
+  background: rgba(0, 0, 0, 0.22);
+}
+
+.recap-highlight.is-gold {
+  border-color: rgba(240, 199, 94, 0.45);
+  background: rgba(240, 199, 94, 0.08);
+}
+
+.recap-highlight span {
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.recap-highlight strong {
+  color: var(--mist);
+  font-size: 1rem;
+}
+
+.recap-highlight small {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

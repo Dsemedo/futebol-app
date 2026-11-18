@@ -6,6 +6,7 @@ import { TopScorers } from '../components/TopScorers'
 import { MonthlyRanking } from '../components/MonthlyRanking'
 import { ActionBar } from '../components/ActionBar'
 import { ConfirmSheet } from '../components/ConfirmSheet'
+import { NightRecapSheet } from '../components/NightRecapSheet'
 import { SwapSheet, type SwapTarget } from '../components/SwapSheet'
 import type { TimerStatus } from '../hooks/useMatchTimer'
 import {
@@ -35,6 +36,8 @@ type Props = {
   shareUrl: string | null
   status: string
   error?: string | null
+  isLocalMode?: boolean
+  onGoOnline?: () => void
   onBack: () => void
   onRename: (title: string) => Promise<void>
   onDelete: () => Promise<void>
@@ -54,6 +57,8 @@ export function RachaScreen({
   shareUrl,
   status,
   error,
+  isLocalMode = false,
+  onGoOnline,
   onBack,
   onRename,
   onDelete,
@@ -65,6 +70,8 @@ export function RachaScreen({
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
+  const [resetMonthConfirmOpen, setResetMonthConfirmOpen] = useState(false)
+  const [recapOpen, setRecapOpen] = useState(false)
   const [, setTimerStatus] = useState<TimerStatus>('idle')
   const [swapTarget, setSwapTarget] = useState<SwapTarget | null>(null)
   const [editors, setEditors] = useState<RachaEditor[]>([])
@@ -84,11 +91,7 @@ export function RachaScreen({
       ? [...racha.match.sideA.playerIds, ...racha.match.sideB.playerIds]
       : [],
   )
-  // Read the shared clock, not the timer widget: it is unmounted outside Em campo.
-  const clockStopped =
-    racha.clock?.status === 'paused' ||
-    (racha.clock?.status === 'running' && racha.clock.endAt <= Date.now())
-  const canSubstitute = canEdit && racha.phase === 'playing' && clockStopped
+  const canSubstitute = canEdit && inMatch
   const tempPlayerIds = new Set(racha.matchSwaps.map((swap) => swap.inId))
 
   const onTimerStatusChange = useCallback((status: TimerStatus) => {
@@ -96,7 +99,7 @@ export function RachaScreen({
   }, [])
 
   const refreshEditors = useCallback(async () => {
-    if (!canEdit) {
+    if (!canEdit || isLocalMode) {
       setEditors([])
       return
     }
@@ -107,7 +110,7 @@ export function RachaScreen({
     } catch (err) {
       setEditorsError(err instanceof Error ? err.message : 'Falha ao carregar co-organizadores')
     }
-  }, [canEdit, code])
+  }, [canEdit, code, isLocalMode])
 
   useEffect(() => {
     void refreshEditors()
@@ -247,13 +250,10 @@ export function RachaScreen({
     }
   }
 
-  function handleResetMonth() {
+  function handleConfirmResetMonth() {
     const currentKey = monthKeyOf()
-    const ok = window.confirm(
-      `Zerar o ranking mensal de ${formatMonthKey(currentKey)}?\n\nOs gols e assistências acumulados neste mês serão apagados.`,
-    )
-    if (!ok) return
     racha.resetMonthlyRanking(currentKey)
+    setResetMonthConfirmOpen(false)
     setSettingsOpen(false)
   }
 
@@ -280,6 +280,7 @@ export function RachaScreen({
   const showLiveDesk = mode === 'live' && live && !settingsOpen
   const showPrepareDesk = !settingsOpen && !showRankingDesk && (mode === 'prepare' || !live)
   const hasCurrentMonthData = Boolean((racha.monthlyScorers[monthKeyOf()] ?? []).length > 0)
+  const hasNightRecap = racha.history.length > 0 || racha.scorers.length > 0
 
   const actionBarProps = {
     phase: racha.phase,
@@ -325,10 +326,16 @@ export function RachaScreen({
         <div className="racha-title-row">
           <h1>{title}</h1>
           <p className="racha-meta">
-            <span>{code}</span>
-            {status === 'live' ? <span className="racha-dot">ao vivo</span> : null}
-            {peers > 1 ? <span>{peers - 1} online</span> : null}
-            {canEdit && !isOwner ? <span>co-organizador</span> : null}
+            {isLocalMode ? (
+              <span>No aparelho · sem internet</span>
+            ) : (
+              <>
+                <span>{code}</span>
+                {status === 'live' ? <span className="racha-dot">ao vivo</span> : null}
+                {peers > 1 ? <span>{peers - 1} online</span> : null}
+                {canEdit && !isOwner ? <span>co-organizador</span> : null}
+              </>
+            )}
           </p>
         </div>
 
@@ -409,22 +416,36 @@ export function RachaScreen({
           <section className="panel">
             <div className="panel-head">
               <h2>Compartilhar</h2>
-              <p>Quem abre o link só acompanha — sem editar.</p>
+              <p>
+                {isLocalMode
+                  ? 'Este racha está salvo só neste celular. Crie ou entre numa conta aprovada pra gerar um link ao vivo pra galera.'
+                  : 'Quem abre o link só acompanha — sem editar.'}
+              </p>
             </div>
             <div className="secondary-actions">
-              <button
-                type="button"
-                className="btn btn-accent"
-                onClick={() => void copyShare()}
-                disabled={!shareUrl}
-              >
-                {copied ? 'Link copiado!' : 'Copiar link pra galera'}
-              </button>
+              {isLocalMode && onGoOnline ? (
+                <button
+                  type="button"
+                  className="btn btn-accent"
+                  onClick={onGoOnline}
+                >
+                  Entrar / Criar conta pra compartilhar
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-accent"
+                  onClick={() => void copyShare()}
+                  disabled={!shareUrl}
+                >
+                  {copied ? 'Link copiado!' : 'Copiar link pra galera'}
+                </button>
+              )}
             </div>
             {shareUrl ? <p className="share-url">{shareUrl}</p> : null}
           </section>
 
-          {isOwner ? (
+          {isOwner && !isLocalMode ? (
             <section className="panel">
               <div className="panel-head">
                 <h2>Co-organizadores</h2>
@@ -501,7 +522,7 @@ export function RachaScreen({
                   <button
                     type="button"
                     className="btn btn-ghost danger"
-                    onClick={handleResetMonth}
+                    onClick={() => setResetMonthConfirmOpen(true)}
                     disabled={!hasCurrentMonthData}
                   >
                     Zerar ranking do mês
@@ -511,7 +532,7 @@ export function RachaScreen({
             </section>
           ) : null}
 
-          {isOwner ? (
+          {isOwner && !isLocalMode ? (
             <section className="panel actions-panel">
               <div className="panel-head">
                 <h2>Excluir racha</h2>
@@ -593,6 +614,23 @@ export function RachaScreen({
           ) : null}
           {racha.history.length > 0 ? <HistoryStrip history={racha.history} /> : null}
           <TopScorers scorers={racha.scorers} />
+          {hasNightRecap ? (
+            <section className="panel recap-cta-panel">
+              <div className="recap-cta-row">
+                <div>
+                  <h2>Resenha da noite</h2>
+                  <p>Card pros Stories e resumo pronto pro WhatsApp.</p>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-accent"
+                  onClick={() => setRecapOpen(true)}
+                >
+                  Gerar resenha
+                </button>
+              </div>
+            </section>
+          ) : null}
         </div>
       ) : null}
 
@@ -638,11 +676,45 @@ export function RachaScreen({
 
           {racha.history.length > 0 ? <HistoryStrip history={racha.history} /> : null}
           <TopScorers scorers={racha.scorers} />
+          {hasNightRecap ? (
+            <section className="panel recap-cta-panel">
+              <div className="recap-cta-row">
+                <div>
+                  <h2>Resenha da noite</h2>
+                  <p>Card pros Stories e resumo pronto pro WhatsApp.</p>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-accent"
+                  onClick={() => setRecapOpen(true)}
+                >
+                  Gerar resenha
+                </button>
+              </div>
+            </section>
+          ) : null}
         </div>
       ) : null}
 
       {showRankingDesk ? (
         <div className="layout ranking-layout">
+          {hasNightRecap ? (
+            <section className="panel recap-cta-panel">
+              <div className="recap-cta-row">
+                <div>
+                  <h2>Resenha da noite</h2>
+                  <p>Card pros Stories e resumo pronto pro WhatsApp.</p>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-accent"
+                  onClick={() => setRecapOpen(true)}
+                >
+                  Gerar resenha
+                </button>
+              </div>
+            </section>
+          ) : null}
           <MonthlyRanking
             monthlyScorers={racha.monthlyScorers}
             nightScorers={racha.scorers}
@@ -652,6 +724,26 @@ export function RachaScreen({
 
       {canEdit && !settingsOpen && showLiveDesk && racha.phase === 'playing' ? (
         <ActionBar {...actionBarProps} desk="live" />
+      ) : null}
+
+      {recapOpen ? (
+        <NightRecapSheet
+          title={title}
+          history={racha.history}
+          scorers={racha.scorers}
+          playersCount={racha.players.length}
+          onClose={() => setRecapOpen(false)}
+        />
+      ) : null}
+
+      {resetMonthConfirmOpen ? (
+        <ConfirmSheet
+          title={`Zerar ranking de ${formatMonthKey(monthKeyOf())}?`}
+          description="Os gols e assistências acumulados neste mês serão apagados."
+          confirmLabel="Zerar mês"
+          onConfirm={handleConfirmResetMonth}
+          onCancel={() => setResetMonthConfirmOpen(false)}
+        />
       ) : null}
 
       {deleteConfirmOpen ? (

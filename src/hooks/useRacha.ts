@@ -79,11 +79,26 @@ type State = {
   scorers: ScorerTally[]
   /** Monthly top scorers keyed by "YYYY-MM" (preserved across "Zerar racha"). */
   monthlyScorers: MonthlyTally
-  /** Lineup before the last swap, while its "Desfazer" is on screen. Local only. */
-  undo: LineupUndo | null
+  /** Snapshot before the last swap or match result, while "Desfazer" is on screen. Local only. */
+  undo: UndoState | null
 }
 
-type LineupUndo = Pick<State, 'players' | 'match' | 'queue' | 'teams' | 'loans' | 'matchSwaps'>
+type UndoState = Pick<
+  State,
+  | 'players'
+  | 'match'
+  | 'queue'
+  | 'teams'
+  | 'phase'
+  | 'history'
+  | 'clock'
+  | 'entrySeq'
+  | 'loans'
+  | 'matchSwaps'
+  | 'goals'
+  | 'scorers'
+  | 'monthlyScorers'
+> & { undoLabel: string }
 
 export type SwapScope = 'all' | 'match'
 
@@ -104,7 +119,14 @@ type Action =
   | { type: 'DECLARE_DRAW'; nextFirst: 'A' | 'B'; goals?: ResultGoals }
   | {
       type: 'ADD_GOAL'
-      side: 'A' | 'B'
+      side: 'A'
+      playerId: string | null
+      ownGoal: boolean
+      assistPlayerId?: string | null
+    }
+  | {
+      type: 'ADD_GOAL'
+      side: 'B'
       playerId: string | null
       ownGoal: boolean
       assistPlayerId?: string | null
@@ -183,25 +205,35 @@ function createInitialState(): State {
   }
 }
 
-function clockStopped(clock: MatchClock | null): boolean {
-  return !clock || clock.status === 'paused' || clock.endAt <= Date.now()
-}
-
-function lineupUndo(state: State): LineupUndo {
+function undoSnapshot(state: State, undoLabel: string): UndoState {
+  // Freeze a running clock to remaining seconds so undoing restores the remaining match time cleanly.
+  const clock =
+    state.clock?.status === 'running'
+      ? pausedClock(clockRemaining(state.clock))
+      : state.clock
   return {
     players: state.players,
     match: state.match,
     queue: state.queue,
     teams: state.teams,
+    phase: state.phase,
+    history: state.history,
+    clock,
+    entrySeq: state.entrySeq,
     loans: state.loans,
     matchSwaps: state.matchSwaps,
+    goals: state.goals,
+    scorers: state.scorers,
+    monthlyScorers: state.monthlyScorers,
+    undoLabel,
   }
 }
 
-/** Lineup changes need the match on and the clock stopped. */
+/** Lineup changes only need an active match (swapping while running is allowed). */
 function lineupBlocked(state: State): string | null {
-  if (state.phase !== 'playing' || !state.match) return 'Só dá pra trocar com a partida montada.'
-  if (!clockStopped(state.clock)) return 'Pause o cronômetro pra trocar.'
+  if ((state.phase !== 'playing' && state.phase !== 'ready') || !state.match) {
+    return 'Só dá pra trocar com a partida montada.'
+  }
   return null
 }
 
@@ -558,7 +590,7 @@ function reduce(state: State, action: Action): State {
         return {
           ...state,
           lastMessage:
-            'Quem está em campo: pause o cronômetro e toque no jogador pra trocar ou tirar do racha.',
+            'Quem está em campo: toque no jogador na escalação pra trocar ou tirar do racha.',
         }
       }
 
@@ -694,7 +726,7 @@ function reduce(state: State, action: Action): State {
         teams: syncTeams(result.match, result.queue, state.teams, state.players),
         loans: state.loans.filter((loan) => !touched.has(loan.playerId)),
         matchSwaps: forMatch ? [...state.matchSwaps, result.swap] : state.matchSwaps,
-        undo: lineupUndo(state),
+        undo: undoSnapshot(state, 'Troca desfeita'),
         lastMessage,
       }
     }
@@ -726,7 +758,7 @@ function reduce(state: State, action: Action): State {
         matchSwaps: state.matchSwaps.filter(
           (swap) => !touched.has(swap.outId) && !touched.has(swap.inId),
         ),
-        undo: lineupUndo(state),
+        undo: undoSnapshot(state, 'Saída desfeita'),
         lastMessage: result.replacementName
           ? `${result.outName} saiu do racha · ${result.replacementName} entrou no ${teamName}`
           : `${result.outName} saiu do racha · ${teamName} joga com ${left}`,
@@ -756,14 +788,15 @@ function reduce(state: State, action: Action): State {
         matchSwaps: state.matchSwaps.filter(
           (swap) => swap.outId !== action.inId && swap.inId !== action.inId,
         ),
-        undo: lineupUndo(state),
+        undo: undoSnapshot(state, 'Troca desfeita'),
         lastMessage: `${result.inName} entrou no ${result.teamName}`,
       }
     }
 
     case 'UNDO_LINEUP': {
       if (!state.undo) return state
-      return { ...state, ...state.undo, undo: null, lastMessage: 'Troca desfeita' }
+      const { undoLabel, ...restored } = state.undo
+      return { ...state, ...restored, undo: null, lastMessage: undoLabel }
     }
 
     case 'SET_PLAYERS_PER_TEAM': {
@@ -912,16 +945,19 @@ function reduce(state: State, action: Action): State {
       resolution.history.winnerPlayerIds = [...fieldWinner.playerIds]
       resolution.history.loserPlayerIds = [...fieldLoser.playerIds]
       const goals = goalsForResult(state, action.side, action.goals)
-      return finishWithGoals(
-        state,
-        {
-          ...applyRotation(base, resolution),
-          loans: [],
-          matchSwaps: [],
-        },
-        goals,
-        action.side === 'A' ? ['A', 'B'] : ['B', 'A'],
-      )
+      return {
+        ...finishWithGoals(
+          state,
+          {
+            ...applyRotation(base, resolution),
+            loans: [],
+            matchSwaps: [],
+          },
+          goals,
+          action.side === 'A' ? ['A', 'B'] : ['B', 'A'],
+        ),
+        undo: undoSnapshot(state, 'Resultado desfeito'),
+      }
     }
 
     case 'DECLARE_DRAW': {
@@ -935,16 +971,19 @@ function reduce(state: State, action: Action): State {
         { name: fieldSideB.name, playerIds: [...fieldSideB.playerIds] },
       ]
       const goals = goalsForResult(state, 'draw', action.goals)
-      return finishWithGoals(
-        state,
-        {
-          ...applyRotation(base, resolution),
-          loans: [],
-          matchSwaps: [],
-        },
-        goals,
-        ['A', 'B'],
-      )
+      return {
+        ...finishWithGoals(
+          state,
+          {
+            ...applyRotation(base, resolution),
+            loans: [],
+            matchSwaps: [],
+          },
+          goals,
+          ['A', 'B'],
+        ),
+        undo: undoSnapshot(state, 'Resultado desfeito'),
+      }
     }
 
     case 'RESET_MATCH': {

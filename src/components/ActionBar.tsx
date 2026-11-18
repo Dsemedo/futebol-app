@@ -10,6 +10,7 @@ import {
   type ResultKind,
 } from '../lib/goals'
 import { unlockAudio } from '../lib/whistle'
+import { ConfirmSheet } from './ConfirmSheet'
 import { ScoreSheet } from './ScoreSheet'
 
 type Props = {
@@ -75,6 +76,7 @@ export function ActionBar({
   const [pickingNext, setPickingNext] = useState(false)
   const [drawGoals, setDrawGoals] = useState<ResultGoals>(undefined)
   const [sheetKind, setSheetKind] = useState<ResultKind | null>(null)
+  const [mismatch, setMismatch] = useState<{ kind: ResultKind; label: string } | null>(null)
   const barRef = useRef<HTMLDivElement>(null)
   const matchKey = match
     ? `${match.sideA.id}:${match.sideA.playerIds.join(',')}|${match.sideB.id}:${match.sideB.playerIds.join(',')}`
@@ -84,6 +86,7 @@ export function ActionBar({
     setPickingNext(false)
     setDrawGoals(undefined)
     setSheetKind(null)
+    setMismatch(null)
   }, [matchKey])
 
   function finishResult(kind: ResultKind, resultGoals: ResultGoals) {
@@ -101,12 +104,7 @@ export function ActionBar({
       return
     }
     if (!scoreMatchesResult(kind, goals)) {
-      const { a, b } = scoreOf(goals)
-      const ok = window.confirm(
-        `O placar anotado está ${a} × ${b} e não bate com "${label}".\n\nSalvar esse resultado sem o placar?`,
-      )
-      if (!ok) return
-      finishResult(kind, null)
+      setMismatch({ kind, label })
       return
     }
     finishResult(kind, undefined)
@@ -309,6 +307,23 @@ export function ActionBar({
       />
     ) : null
 
+  const mismatchScore = scoreOf(goals)
+  const mismatchSheet =
+    mismatch && match && phase === 'playing' ? (
+      <ConfirmSheet
+        title="Placar diferente do resultado"
+        description={`O placar anotado está ${mismatchScore.a} × ${mismatchScore.b} e não bate com "${mismatch.label}". Salvar esse resultado sem o placar?`}
+        confirmLabel="Salvar sem placar"
+        danger={false}
+        onConfirm={() => {
+          const kind = mismatch.kind
+          setMismatch(null)
+          finishResult(kind, null)
+        }}
+        onCancel={() => setMismatch(null)}
+      />
+    ) : null
+
   // Portal to <body>: inside .screen the bar shares its stacking context and later content paints over it.
   return (
     <>
@@ -319,6 +334,7 @@ export function ActionBar({
         document.body,
       )}
       {scoreSheet}
+      {mismatchSheet}
     </>
   )
 }

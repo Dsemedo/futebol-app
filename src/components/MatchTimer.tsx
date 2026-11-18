@@ -267,7 +267,7 @@ export const MatchTimer = memo(function MatchTimer({
           >
             −30 s
           </button>
-          {onSubstitute && timer.status !== 'running' ? (
+          {onSubstitute ? (
             <button type="button" className="btn btn-ghost btn-substitute" onClick={onSubstitute}>
               Trocar jogador
             </button>
