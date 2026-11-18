@@ -2851,6 +2851,49 @@
   justify-content: center;
 }
 
+.ranking-period-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.35rem;
+  padding: 0.3rem;
+  margin-bottom: 0.9rem;
+  border-radius: 12px;
+  border: 1px solid rgba(126, 207, 154, 0.25);
+  background: rgba(0, 0, 0, 0.28);
+}
+
+.ranking-period-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 2.55rem;
+  padding: 0.45rem 0.75rem;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 800;
+  font-size: 0.88rem;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.ranking-period-btn.is-active {
+  background: linear-gradient(155deg, rgba(240, 199, 94, 0.22), rgba(126, 207, 154, 0.16));
+  border-color: rgba(240, 199, 94, 0.55);
+  color: var(--mist);
+}
+
+.ranking-period-btn small {
+  padding: 0.08rem 0.42rem;
+  border-radius: 999px;
+  background: rgba(240, 199, 94, 0.22);
+  color: var(--gold);
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

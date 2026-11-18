@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Participants } from '../components/Participants'
 import { MatchArena } from '../components/MatchArena'
 import { HistoryStrip } from '../components/HistoryStrip'
-import { TopScorers } from '../components/TopScorers'
 import { MonthlyRanking } from '../components/MonthlyRanking'
 import { ActionBar } from '../components/ActionBar'
 import { ConfirmSheet } from '../components/ConfirmSheet'
@@ -617,7 +616,6 @@ export function RachaScreen({
             />
           ) : null}
           {racha.history.length > 0 ? <HistoryStrip history={racha.history} /> : null}
-          <TopScorers scorers={racha.scorers} />
           {hasNightRecap ? (
             <section className="panel recap-cta-panel">
               <div className="recap-cta-row">
@@ -679,7 +677,6 @@ export function RachaScreen({
           ) : null}
 
           {racha.history.length > 0 ? <HistoryStrip history={racha.history} /> : null}
-          <TopScorers scorers={racha.scorers} />
           {hasNightRecap ? (
             <section className="panel recap-cta-panel">
               <div className="recap-cta-row">
@@ -702,6 +699,10 @@ export function RachaScreen({
 
       {showRankingDesk ? (
         <div className="layout ranking-layout">
+          <MonthlyRanking
+            monthlyScorers={racha.monthlyScorers}
+            nightScorers={racha.scorers}
+          />
           {hasNightRecap ? (
             <section className="panel recap-cta-panel">
               <div className="recap-cta-row">
@@ -719,10 +720,6 @@ export function RachaScreen({
               </div>
             </section>
           ) : null}
-          <MonthlyRanking
-            monthlyScorers={racha.monthlyScorers}
-            nightScorers={racha.scorers}
-          />
         </div>
       ) : null}
 
