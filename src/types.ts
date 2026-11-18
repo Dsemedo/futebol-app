@@ -55,17 +55,23 @@ export type MatchGoal = {
   side: 'A' | 'B'
   /** Null when the scorer is unknown or it was an own goal. */
   playerId: string | null
+  /** Optional teammate who gave the assist (ignored on own goals). */
+  assistPlayerId?: string | null
   ownGoal?: boolean
   /** Match time when it was scored (seconds since kickoff). */
   elapsedSeconds?: number
 }
 
-/** Goals per player for the night (cleared by "Zerar racha"). */
+/** Goals and assists per player for the night (cleared by "Zerar racha"). */
 export type ScorerTally = {
   playerId: string
   name: string
   goals: number
+  assists?: number
 }
+
+/** Monthly accumulated rankings keyed by "YYYY-MM" (preserved across "Zerar racha"). */
+export type MonthlyTally = Record<string, ScorerTally[]>
 
 export type DepartingPlacement = 'end' | 'front'
 

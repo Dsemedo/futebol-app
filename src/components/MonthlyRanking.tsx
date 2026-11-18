@@ -1,0 +1,188 @@
+import { useState } from 'react'
+import type { MonthlyTally, ScorerTally } from '../types'
+import { formatMonthKey, monthKeyOf } from '../lib/goals'
+import { TopScorers } from './TopScorers'
+
+type Props = {
+  monthlyScorers: MonthlyTally
+  nightScorers: ScorerTally[]
+}
+
+type RankTab = 'goals' | 'assists' | 'participation'
+
+const VISIBLE_MONTHLY = 25
+
+export function MonthlyRanking({ monthlyScorers, nightScorers }: Props) {
+  const currentMonth = monthKeyOf()
+  const monthKeys = Array.from(
+    new Set([currentMonth, ...Object.keys(monthlyScorers)]),
+  ).sort((a, b) => b.localeCompare(a))
+
+  const [selectedMonth, setSelectedMonth] = useState<string>(currentMonth)
+  const [tab, setTab] = useState<RankTab>('participation')
+
+  const activeMonth = monthKeys.includes(selectedMonth) ? selectedMonth : currentMonth
+  const rawEntries =
+    monthlyScorers[activeMonth] && monthlyScorers[activeMonth].length > 0
+      ? monthlyScorers[activeMonth]
+      : activeMonth === currentMonth
+        ? nightScorers
+        : []
+
+  const goalsRanked = [...rawEntries]
+    .filter((entry) => entry.goals > 0)
+    .sort((x, y) => y.goals - x.goals || (y.assists ?? 0) - (x.assists ?? 0))
+    .slice(0, VISIBLE_MONTHLY)
+
+  const assistsRanked = [...rawEntries]
+    .filter((entry) => (entry.assists ?? 0) > 0)
+    .sort((x, y) => (y.assists ?? 0) - (x.assists ?? 0) || y.goals - x.goals)
+    .slice(0, VISIBLE_MONTHLY)
+
+  const participationRanked = [...rawEntries]
+    .filter((entry) => entry.goals + (entry.assists ?? 0) > 0)
+    .sort(
+      (x, y) =>
+        y.goals + (y.assists ?? 0) - (x.goals + (x.assists ?? 0)) ||
+        y.goals - x.goals,
+    )
+    .slice(0, VISIBLE_MONTHLY)
+
+  const activeList =
+    tab === 'goals'
+      ? goalsRanked
+      : tab === 'assists'
+        ? assistsRanked
+        : participationRanked
+
+  const podium = activeList.slice(0, 3)
+
+  function statLabel(entry: ScorerTally) {
+    const assists = entry.assists ?? 0
+    if (tab === 'goals') {
+      return `${entry.goals} gol${entry.goals === 1 ? '' : 's'}`
+    }
+    if (tab === 'assists') {
+      return `${assists} assist.`
+    }
+    return `${entry.goals + assists} part. (${entry.goals}G · ${assists}A)`
+  }
+
+  return (
+    <>
+      <section className="panel monthly-panel" aria-labelledby="monthly-ranking-title">
+        <div className="panel-head">
+          <div className="monthly-head-row">
+            <h2 id="monthly-ranking-title">Ranking mensal</h2>
+            <span className="racha-chip is-editor">{formatMonthKey(activeMonth)}</span>
+          </div>
+          <p>Acumulado das peladas do mês. Mantido mesmo ao zerar o racha da noite.</p>
+        </div>
+
+        {monthKeys.length > 1 ? (
+          <div className="chips month-picker" role="group" aria-label="Escolher mês">
+            {monthKeys.map((key) => (
+              <button
+                key={key}
+                type="button"
+                className={`chip ${key === activeMonth ? 'is-on' : ''}`}
+                aria-pressed={key === activeMonth}
+                onClick={() => setSelectedMonth(key)}
+              >
+                {formatMonthKey(key)}
+              </button>
+            ))}
+          </div>
+        ) : null}
+
+        <div className="rank-tabs" role="tablist" aria-label="Categoria do ranking mensal">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'participation'}
+            className={`rank-tab ${tab === 'participation' ? 'is-active' : ''}`}
+            onClick={() => setTab('participation')}
+          >
+            Participação
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'goals'}
+            className={`rank-tab ${tab === 'goals' ? 'is-active' : ''}`}
+            onClick={() => setTab('goals')}
+          >
+            Gols
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'assists'}
+            className={`rank-tab ${tab === 'assists' ? 'is-active' : ''}`}
+            onClick={() => setTab('assists')}
+          >
+            Assistências
+          </button>
+        </div>
+
+        {activeList.length === 0 ? (
+          <p className="empty">
+            {tab === 'assists'
+              ? 'Nenhuma assistência registrada neste mês ainda.'
+              : tab === 'goals'
+                ? 'Nenhum gol registrado neste mês ainda.'
+                : 'Nenhuma participação em gol registrada neste mês ainda.'}
+          </p>
+        ) : (
+          <>
+            <div className="monthly-podium" aria-label="Líderes do mês">
+              {podium.map((entry, idx) => (
+                <div
+                  key={entry.playerId}
+                  className={`podium-card pos-${idx + 1}`}
+                >
+                  <span className="podium-rank">{idx + 1}º</span>
+                  <strong className="podium-name">{entry.name}</strong>
+                  <span className="podium-stat">{statLabel(entry)}</span>
+                </div>
+              ))}
+            </div>
+
+            <ol className="scorer-rank monthly-rank-list">
+              {activeList.map((entry, index) => {
+                const assists = entry.assists ?? 0
+                const total = entry.goals + assists
+                return (
+                  <li key={`${entry.playerId}-${entry.name}`}>
+                    <span className="scorer-pos">{index + 1}º</span>
+                    <span className="scorer-name">{entry.name}</span>
+                    {tab === 'goals' ? (
+                      <span className="scorer-goals">
+                        {entry.goals} <small>gol{entry.goals === 1 ? '' : 's'}</small>
+                      </span>
+                    ) : tab === 'assists' ? (
+                      <span className="scorer-goals">
+                        {assists} <small>assist.</small>
+                      </span>
+                    ) : (
+                      <span className="scorer-stat-group">
+                        <span className="scorer-breakdown">
+                          {entry.goals}G · {assists}A
+                        </span>
+                        <span className="scorer-goals">
+                          {total} <small>part.</small>
+                        </span>
+                      </span>
+                    )}
+                  </li>
+                )
+              })}
+            </ol>
+          </>
+        )}
+      </section>
+
+      <TopScorers scorers={nightScorers} />
+    </>
+  )
+}

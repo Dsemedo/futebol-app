@@ -26,6 +26,8 @@ export function ScoreSheet({ kind, match, players, onSave, onSkip, onCancel }: P
   const [score, setScore] = useState(() => initialScore(kind))
   const [scorersA, setScorersA] = useState<string[]>([])
   const [scorersB, setScorersB] = useState<string[]>([])
+  const [assistsA, setAssistsA] = useState<string[]>([])
+  const [assistsB, setAssistsB] = useState<string[]>([])
   const [ownGoalSlots, setOwnGoalSlots] = useState<Set<string>>(() => new Set())
   const sideAName = teamNameFromCaptain(players, match.sideA.playerIds)
   const sideBName = teamNameFromCaptain(players, match.sideB.playerIds)
@@ -52,12 +54,42 @@ export function ScoreSheet({ kind, match, players, onSave, onSkip, onCancel }: P
   function step(side: 'a' | 'b', delta: number) {
     const value = Math.max(0, Math.min(Math.floor(MAX_GOALS_PER_MATCH / 2), score[side] + delta))
     setScore({ ...score, [side]: value })
-    if (side === 'a') setScorersA((list) => list.slice(0, value))
-    else setScorersB((list) => list.slice(0, value))
+    if (side === 'a') {
+      setScorersA((list) => list.slice(0, value))
+      setAssistsA((list) => list.slice(0, value))
+    } else {
+      setScorersB((list) => list.slice(0, value))
+      setAssistsB((list) => list.slice(0, value))
+    }
   }
 
   function pick(side: 'A' | 'B', index: number, playerId: string) {
     const setter = side === 'A' ? setScorersA : setScorersB
+    const assistSetter = side === 'A' ? setAssistsA : setAssistsB
+    setter((list) => {
+      const next = [...list]
+      const chosen = next[index] === playerId ? '' : playerId
+      next[index] = chosen
+      if (!chosen || chosen === UNKNOWN || chosen.startsWith(OWN_GOAL_PREFIX)) {
+        assistSetter((assists) => {
+          const nextAssists = [...assists]
+          nextAssists[index] = ''
+          return nextAssists
+        })
+      } else {
+        assistSetter((assists) => {
+          if (assists[index] !== chosen) return assists
+          const nextAssists = [...assists]
+          nextAssists[index] = ''
+          return nextAssists
+        })
+      }
+      return next
+    })
+  }
+
+  function pickAssist(side: 'A' | 'B', index: number, playerId: string) {
+    const setter = side === 'A' ? setAssistsA : setAssistsB
     setter((list) => {
       const next = [...list]
       next[index] = next[index] === playerId ? '' : playerId
@@ -76,19 +108,33 @@ export function ScoreSheet({ kind, match, players, onSave, onSkip, onCancel }: P
 
   function save() {
     if (warning) return
-    const build = (side: 'A' | 'B', count: number, chosen: string[]): MatchGoal[] =>
+    const build = (
+      side: 'A' | 'B',
+      count: number,
+      chosen: string[],
+      chosenAssists: string[],
+    ): MatchGoal[] =>
       Array.from({ length: count }, (_, index) => {
         const value = chosen[index] ?? ''
         if (value.startsWith(OWN_GOAL_PREFIX)) {
           return { id: createId(), side, playerId: value.slice(OWN_GOAL_PREFIX.length), ownGoal: true }
         }
-        return {
+        const playerId = value && value !== UNKNOWN ? value : null
+        const assistId = playerId && chosenAssists[index] && chosenAssists[index] !== playerId
+          ? chosenAssists[index]
+          : null
+        const goal: MatchGoal = {
           id: createId(),
           side,
-          playerId: value && value !== UNKNOWN ? value : null,
+          playerId,
         }
+        if (assistId) goal.assistPlayerId = assistId
+        return goal
       })
-    onSave([...build('A', score.a, scorersA), ...build('B', score.b, scorersB)])
+    onSave([
+      ...build('A', score.a, scorersA, assistsA),
+      ...build('B', score.b, scorersB, assistsB),
+    ])
   }
 
   function nameOf(playerId: string) {
@@ -98,13 +144,18 @@ export function ScoreSheet({ kind, match, players, onSave, onSkip, onCancel }: P
   function slots(side: 'A' | 'B') {
     const count = side === 'A' ? score.a : score.b
     const chosen = side === 'A' ? scorersA : scorersB
+    const chosenAssists = side === 'A' ? assistsA : assistsB
     const team = side === 'A' ? match.sideA : match.sideB
     const rival = side === 'A' ? match.sideB : match.sideA
     const name = side === 'A' ? sideAName : sideBName
     return Array.from({ length: count }, (_, index) => {
       const key = `${side}-${index}`
       const value = chosen[index] ?? ''
+      const assistValue = chosenAssists[index] ?? ''
       const ownOpen = ownGoalSlots.has(key) || value.startsWith(OWN_GOAL_PREFIX)
+      const hasTeamScorer = Boolean(
+        value && value !== UNKNOWN && !value.startsWith(OWN_GOAL_PREFIX),
+      )
       return (
         <div className="slot" key={key}>
           <p className="slot-label">
@@ -143,6 +194,24 @@ export function ScoreSheet({ kind, match, players, onSave, onSkip, onCancel }: P
               gol contra…
             </button>
           </div>
+          {hasTeamScorer && team.playerIds.length > 1 ? (
+            <div className="chips chips-assist" role="group" aria-label={`Assistência do ${index + 1}º gol`}>
+              <span className="chips-assist-label">Passe:</span>
+              {team.playerIds
+                .filter((playerId) => playerId !== value)
+                .map((playerId) => (
+                  <button
+                    key={playerId}
+                    type="button"
+                    className={`chip ${assistValue === playerId ? 'is-on' : ''}`}
+                    aria-pressed={assistValue === playerId}
+                    onClick={() => pickAssist(side, index, playerId)}
+                  >
+                    {nameOf(playerId)}
+                  </button>
+                ))}
+            </div>
+          ) : null}
           {ownOpen ? (
             <div className="chips chips-own-goal">
               {rival.playerIds.map((playerId) => {

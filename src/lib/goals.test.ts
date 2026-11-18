@@ -2,12 +2,17 @@ import assert from 'node:assert/strict'
 import type { Match, MatchGoal, Player, Team } from '../types'
 import {
   MAX_GOALS_PER_MATCH,
+  addToMonthlyTally,
   addToTally,
+  assistCountsByPlayer,
+  formatMonthKey,
+  goalAssistName,
   goalCountsByPlayer,
   goalMinute,
   goalScorerName,
   mergeGoals,
   normalizeGoals,
+  normalizeMonthlyTally,
   sameMatch,
   normalizeTally,
   sanitizeGoalsForMatch,
@@ -65,6 +70,9 @@ function goal(side: 'A' | 'B', playerId: string | null, extra: Partial<MatchGoal
   assert.deepEqual(scorerLabels(withAuthor, 'A', players), ['Ana (contra) (2)'])
   assert.equal(goalScorerName(withAuthor[0], players), 'Ana (contra)')
   assert.equal(goalScorerName(goal('A', null, { ownGoal: true }), players), 'Gol contra')
+  assert.equal(goalAssistName(goal('A', 'b', { assistPlayerId: 'z' }), players), 'Zeca')
+  assert.equal(goalAssistName(goal('A', 'b', { assistPlayerId: 'b' }), players), null)
+  assert.equal(goalAssistName(goal('A', 'a', { ownGoal: true, assistPlayerId: 'z' }), players), null)
 }
 
 // own-goal author must be on the rival side and never feeds the ranking
@@ -85,7 +93,7 @@ function goal(side: 'A' | 'B', playerId: string | null, extra: Partial<MatchGoal
   assert.equal(goalMinute(goal('A', 'b')), null)
 }
 
-// tally ignores own/unknown goals and accumulates across matches
+// tally ignores own/unknown goals and accumulates goals + assists across matches
 {
   const first = addToTally([], [goal('A', 'b'), goal('A', 'b'), goal('B', null, { ownGoal: true })], players)
   assert.deepEqual(first, [{ playerId: 'b', name: 'Beto', goals: 2 }])
@@ -96,9 +104,29 @@ function goal(side: 'A' | 'B', playerId: string | null, extra: Partial<MatchGoal
   ])
   assert.equal(first[0].goals, 2, 'tally must not be mutated')
   assert.equal(goalCountsByPlayer([goal('A', 'b'), goal('A', null)]).get('b'), 1)
+
+  const withAssists = addToTally(
+    second,
+    [goal('A', 'b', { assistPlayerId: 'z' }), goal('B', 'a', { assistPlayerId: 'g' })],
+    players,
+  )
+  assert.deepEqual(withAssists, [
+    { playerId: 'b', name: 'Beto', goals: 4 },
+    { playerId: 'g', name: 'Gui', goals: 1, assists: 1 },
+    { playerId: 'a', name: 'Ana', goals: 1 },
+    { playerId: 'z', name: 'Zeca', goals: 0, assists: 1 },
+  ])
+  assert.equal(
+    assistCountsByPlayer([
+      goal('A', 'b', { assistPlayerId: 'z' }),
+      goal('A', 'b', { assistPlayerId: 'b' }),
+      goal('A', 'a', { ownGoal: true, assistPlayerId: 'z' }),
+    ]).get('z'),
+    1,
+  )
 }
 
-// a scorer must be on the side credited with the goal
+// a scorer must be on the side credited with the goal; invalid assists are stripped
 {
   const kept = sanitizeGoalsForMatch(
     [goal('A', 'b'), goal('A', 'g'), goal('B', 'g'), goal('B', null), { id: 'x', side: 'C' as 'A', playerId: null }],
@@ -107,6 +135,20 @@ function goal(side: 'A' | 'B', playerId: string | null, extra: Partial<MatchGoal
   assert.deepEqual(kept.map((g) => `${g.side}:${g.playerId}`), ['A:b', 'B:g', 'B:null'])
   const many = Array.from({ length: MAX_GOALS_PER_MATCH + 10 }, () => goal('A', 'b'))
   assert.equal(sanitizeGoalsForMatch(many, match).length, MAX_GOALS_PER_MATCH)
+
+  const assistCheck = sanitizeGoalsForMatch(
+    [
+      goal('A', 'b', { assistPlayerId: 'z' }),
+      goal('A', 'b', { assistPlayerId: 'b' }),
+      goal('A', 'b', { assistPlayerId: 'g' }),
+      goal('A', 'a', { ownGoal: true, assistPlayerId: 'z' }),
+    ],
+    match,
+  )
+  assert.deepEqual(
+    assistCheck.map((g) => g.assistPlayerId),
+    ['z', undefined, undefined, undefined],
+  )
 }
 
 // two organizers editing the same match at once keep each other's goals
@@ -137,8 +179,8 @@ function goal(side: 'A' | 'B', playerId: string | null, extra: Partial<MatchGoal
   assert.deepEqual(normalizeGoals('lixo'), [])
   assert.deepEqual(normalizeGoals(null), [])
   const parsed = normalizeGoals([
-    { id: 'ok', side: 'A', playerId: 'b', elapsedSeconds: 125.4 },
-    { id: 'own', side: 'B', playerId: null, ownGoal: true },
+    { id: 'ok', side: 'A', playerId: 'b', assistPlayerId: 'z', elapsedSeconds: 125.4 },
+    { id: 'own', side: 'B', playerId: null, ownGoal: true, assistPlayerId: 'a' },
     { id: 'bad-side', side: 'X', playerId: 'b' },
     { side: 'A', playerId: 'b' },
     { id: 'x'.repeat(500), side: 'A', playerId: 'b' },
@@ -147,7 +189,7 @@ function goal(side: 'A' | 'B', playerId: string | null, extra: Partial<MatchGoal
     42,
   ])
   assert.deepEqual(parsed, [
-    { id: 'ok', side: 'A', playerId: 'b', elapsedSeconds: 125 },
+    { id: 'ok', side: 'A', playerId: 'b', assistPlayerId: 'z', elapsedSeconds: 125 },
     { id: 'own', side: 'B', playerId: null, ownGoal: true },
     { id: 'weird-player', side: 'A', playerId: null },
   ])
@@ -158,6 +200,7 @@ function goal(side: 'A' | 'B', playerId: string | null, extra: Partial<MatchGoal
     normalizeTally([
       { playerId: 'g', name: 'Gui', goals: 1 },
       { playerId: 'b', name: 'Beto', goals: 3 },
+      { playerId: 'z', name: 'Zeca', goals: 0, assists: 2 },
       { playerId: 'n', name: 'Neg', goals: -2 },
       { playerId: 'x', name: '', goals: 4 },
       { playerId: 'i', name: 'Inf', goals: Infinity },
@@ -165,6 +208,7 @@ function goal(side: 'A' | 'B', playerId: string | null, extra: Partial<MatchGoal
     [
       { playerId: 'b', name: 'Beto', goals: 3 },
       { playerId: 'g', name: 'Gui', goals: 1 },
+      { playerId: 'z', name: 'Zeca', goals: 0, assists: 2 },
     ],
   )
 
@@ -175,6 +219,45 @@ function goal(side: 'A' | 'B', playerId: string | null, extra: Partial<MatchGoal
   assert.equal(validScore('2x1'), null)
   assert.deepEqual(validScorers([['Beto (2)'], ['Gui', 5]]), [['Beto (2)'], ['Gui']])
   assert.equal(validScorers({}), null)
+}
+
+// monthly tally merges players by name across weekly resets and normalizes safely
+{
+  const week1Players: Player[] = [
+    { id: 'w1-b', name: 'Beto' },
+    { id: 'w1-z', name: 'Zeca' },
+  ]
+  const week2Players: Player[] = [
+    { id: 'w2-b', name: 'beto' },
+    { id: 'w2-z', name: 'Zeca' },
+  ]
+  let monthly = addToMonthlyTally(
+    {},
+    [goal('A', 'w1-b', { assistPlayerId: 'w1-z' })],
+    week1Players,
+    '2026-11',
+  )
+  monthly = addToMonthlyTally(
+    monthly,
+    [goal('A', 'w2-b'), goal('A', 'w2-z', { assistPlayerId: 'w2-b' })],
+    week2Players,
+    '2026-11',
+  )
+  assert.deepEqual(monthly['2026-11'], [
+    { playerId: 'w1-b', name: 'beto', goals: 2, assists: 1 },
+    { playerId: 'w1-z', name: 'Zeca', goals: 1, assists: 1 },
+  ])
+  assert.equal(formatMonthKey('2026-11'), 'Novembro 2026')
+  assert.deepEqual(
+    normalizeMonthlyTally({
+      '2026-11': [{ playerId: 'b', name: 'Beto', goals: 2, assists: 1 }],
+      'bad-key': [{ playerId: 'b', name: 'Beto', goals: 5 }],
+      '2026-10': [],
+    }),
+    {
+      '2026-11': [{ playerId: 'b', name: 'Beto', goals: 2, assists: 1 }],
+    },
+  )
 }
 
 console.log('goals.test.ts: ok')

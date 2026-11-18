@@ -3,6 +3,7 @@ import { Participants } from '../components/Participants'
 import { MatchArena } from '../components/MatchArena'
 import { HistoryStrip } from '../components/HistoryStrip'
 import { TopScorers } from '../components/TopScorers'
+import { MonthlyRanking } from '../components/MonthlyRanking'
 import { ActionBar } from '../components/ActionBar'
 import { ConfirmSheet } from '../components/ConfirmSheet'
 import { SwapSheet, type SwapTarget } from '../components/SwapSheet'
@@ -13,11 +14,12 @@ import {
   removeRachaEditor,
   type RachaEditor,
 } from '../lib/api'
+import { formatMonthKey, monthKeyOf } from '../lib/goals'
 import type { TeamFormMode } from '../lib/racha'
 import type { SwapScope, useRacha } from '../hooks/useRacha'
 
 type RachaApi = ReturnType<typeof useRacha>
-type DeskMode = 'prepare' | 'live'
+type DeskMode = 'prepare' | 'live' | 'ranking'
 
 const MESSAGE_VISIBLE_MS = 4000
 /** Longer when the message offers "Desfazer". */
@@ -147,7 +149,7 @@ export function RachaScreen({
       setSettingsOpen(false)
     }
     if (!live && wasLiveRef.current) {
-      setMode('prepare')
+      setMode((current) => (current === 'live' ? 'prepare' : current))
     }
     wasLiveRef.current = live
   }, [live])
@@ -245,6 +247,16 @@ export function RachaScreen({
     }
   }
 
+  function handleResetMonth() {
+    const currentKey = monthKeyOf()
+    const ok = window.confirm(
+      `Zerar o ranking mensal de ${formatMonthKey(currentKey)}?\n\nOs gols e assistências acumulados neste mês serão apagados.`,
+    )
+    if (!ok) return
+    racha.resetMonthlyRanking(currentKey)
+    setSettingsOpen(false)
+  }
+
   function drawAndShow(teamMode: TeamFormMode) {
     racha.drawTeams(teamMode)
     setMode('live')
@@ -264,8 +276,10 @@ export function RachaScreen({
     />
   )
 
+  const showRankingDesk = mode === 'ranking' && !settingsOpen
   const showLiveDesk = mode === 'live' && live && !settingsOpen
-  const showPrepareDesk = !settingsOpen && (mode === 'prepare' || !live)
+  const showPrepareDesk = !settingsOpen && !showRankingDesk && (mode === 'prepare' || !live)
+  const hasCurrentMonthData = Boolean((racha.monthlyScorers[monthKeyOf()] ?? []).length > 0)
 
   const actionBarProps = {
     phase: racha.phase,
@@ -319,7 +333,7 @@ export function RachaScreen({
         </div>
 
         {!settingsOpen ? (
-          <nav className="desk-tabs" aria-label="Modo do racha">
+          <nav className="desk-tabs three" aria-label="Modo do racha">
             <button
               type="button"
               className={`desk-tab ${showPrepareDesk ? 'is-active' : ''}`}
@@ -334,6 +348,13 @@ export function RachaScreen({
               disabled={!live}
             >
               Em campo
+            </button>
+            <button
+              type="button"
+              className={`desk-tab ${showRankingDesk ? 'is-active' : ''}`}
+              onClick={() => openDesk('ranking')}
+            >
+              Ranking
             </button>
           </nav>
         ) : null}
@@ -458,7 +479,7 @@ export function RachaScreen({
             <section className="panel actions-panel">
               <div className="panel-head">
                 <h2>Zona de risco</h2>
-                <p>Limpa o jogo atual ou zera o racha inteiro.</p>
+                <p>Zerar o racha limpa a noite de hoje, mas preserva o ranking mensal.</p>
               </div>
               <div className="action-stack">
                 <div className="secondary-actions">
@@ -476,6 +497,14 @@ export function RachaScreen({
                     onClick={racha.fullReset}
                   >
                     Zerar racha
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost danger"
+                    onClick={handleResetMonth}
+                    disabled={!hasCurrentMonthData}
+                  >
+                    Zerar ranking do mês
                   </button>
                 </div>
               </div>
@@ -609,6 +638,15 @@ export function RachaScreen({
 
           {racha.history.length > 0 ? <HistoryStrip history={racha.history} /> : null}
           <TopScorers scorers={racha.scorers} />
+        </div>
+      ) : null}
+
+      {showRankingDesk ? (
+        <div className="layout ranking-layout">
+          <MonthlyRanking
+            monthlyScorers={racha.monthlyScorers}
+            nightScorers={racha.scorers}
+          />
         </div>
       ) : null}
 

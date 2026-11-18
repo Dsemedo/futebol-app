@@ -31,7 +31,12 @@ type Props = {
   playersPerTeam: number
   tempPlayerIds?: Set<string>
   goals?: MatchGoal[]
-  onAddGoal?: (side: 'A' | 'B', playerId: string | null, ownGoal?: boolean) => void
+  onAddGoal?: (
+    side: 'A' | 'B',
+    playerId: string | null,
+    ownGoal?: boolean,
+    assistPlayerId?: string | null,
+  ) => void
   onRemoveGoal?: (id: string) => void
 }
 

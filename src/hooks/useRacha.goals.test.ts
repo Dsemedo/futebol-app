@@ -17,21 +17,23 @@ function nightWithMatch(): State {
 
 const idOf = (state: State, name: string) => state.players.find((p) => p.name === name)!.id
 
-// live goals: only scorers on the credited side count; result stamps the score
+// live goals: only scorers on the credited side count; result stamps the score and assists
 {
   const start = nightWithMatch()
   const zeca = idOf(start, 'Zeca')
+  const beto = idOf(start, 'Beto')
   const ana = idOf(start, 'Ana')
-  assert.deepEqual(start.match!.sideA.playerIds, [zeca, idOf(start, 'Beto')])
+  assert.deepEqual(start.match!.sideA.playerIds, [zeca, beto])
 
   let state = run(
     start,
-    { type: 'ADD_GOAL', side: 'A', playerId: zeca, ownGoal: false },
+    { type: 'ADD_GOAL', side: 'A', playerId: zeca, ownGoal: false, assistPlayerId: beto },
     { type: 'ADD_GOAL', side: 'A', playerId: ana, ownGoal: false },
     { type: 'ADD_GOAL', side: 'B', playerId: ana, ownGoal: false },
     { type: 'ADD_GOAL', side: 'A', playerId: null, ownGoal: true },
   )
   assert.equal(state.goals.length, 3, 'Ana cannot score for side A')
+  assert.equal(state.goals[0].assistPlayerId, beto)
   assert.ok(state.goals.every((g) => typeof g.elapsedSeconds === 'number'))
 
   const undone = reducer(state, { type: 'REMOVE_GOAL', id: state.goals[2].id })
@@ -42,8 +44,12 @@ const idOf = (state: State, name: string) => state.players.find((p) => p.name ==
   assert.deepEqual(state.history[0].scorers, [['Zeca', 'Contra'], ['Ana']])
   assert.deepEqual(state.goals, [], 'next match starts with no goals')
   assert.deepEqual(
-    state.scorers.map((s) => [s.name, s.goals]),
-    [['Zeca', 1], ['Ana', 1]],
+    state.scorers.map((s) => [s.name, s.goals, s.assists ?? 0]),
+    [
+      ['Zeca', 1, 0],
+      ['Ana', 1, 0],
+      ['Beto', 0, 1],
+    ],
   )
 }
 
@@ -137,7 +143,17 @@ const idOf = (state: State, name: string) => state.players.find((p) => p.name ==
   )
   assert.equal(played.scorers.length, 1)
   assert.equal(reducer(played, { type: 'RESET_MATCH' }).scorers.length, 1, '"Limpar times" keeps the ranking')
-  assert.deepEqual(reducer(played, { type: 'FULL_RESET' }).scorers, [])
+  const afterNightReset = reducer(played, { type: 'FULL_RESET' })
+  assert.deepEqual(afterNightReset.scorers, [])
+  const monthKeys = Object.keys(afterNightReset.monthlyScorers)
+  assert.equal(monthKeys.length, 1, '"Zerar racha" preserves monthly ranking')
+  assert.deepEqual(afterNightReset.monthlyScorers[monthKeys[0]][0].goals, 1)
+
+  const afterMonthReset = reducer(afterNightReset, {
+    type: 'RESET_MONTHLY_RANKING',
+    monthKey: monthKeys[0],
+  })
+  assert.deepEqual(afterMonthReset.monthlyScorers, {})
 }
 
 // malformed remote state does not crash and is cleaned up

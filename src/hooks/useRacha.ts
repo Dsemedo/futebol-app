@@ -6,6 +6,7 @@ import type {
   MatchClock,
   MatchGoal,
   MatchSwap,
+  MonthlyTally,
   RachaPhase,
   Player,
   ScorerTally,
@@ -40,8 +41,11 @@ import {
 } from '../lib/lineup'
 import {
   MAX_GOALS_PER_MATCH,
+  addToMonthlyTally,
   addToTally,
+  monthKeyOf,
   normalizeGoals,
+  normalizeMonthlyTally,
   normalizeTally,
   sanitizeGoalsForMatch,
   scoreMatchesResult,
@@ -73,6 +77,8 @@ type State = {
   goals: MatchGoal[]
   /** Night top scorers (cleared by "Zerar racha"). */
   scorers: ScorerTally[]
+  /** Monthly top scorers keyed by "YYYY-MM" (preserved across "Zerar racha"). */
+  monthlyScorers: MonthlyTally
   /** Lineup before the last swap, while its "Desfazer" is on screen. Local only. */
   undo: LineupUndo | null
 }
@@ -96,7 +102,13 @@ type Action =
   | { type: 'START_MATCH' }
   | { type: 'DECLARE_WINNER'; side: 'A' | 'B'; goals?: ResultGoals }
   | { type: 'DECLARE_DRAW'; nextFirst: 'A' | 'B'; goals?: ResultGoals }
-  | { type: 'ADD_GOAL'; side: 'A' | 'B'; playerId: string | null; ownGoal: boolean }
+  | {
+      type: 'ADD_GOAL'
+      side: 'A' | 'B'
+      playerId: string | null
+      ownGoal: boolean
+      assistPlayerId?: string | null
+    }
   | { type: 'REMOVE_GOAL'; id: string }
   | { type: 'PAUSE_CLOCK' }
   | { type: 'RESUME_CLOCK' }
@@ -104,6 +116,7 @@ type Action =
   | { type: 'ADJUST_CLOCK'; deltaSeconds: number }
   | { type: 'RESET_MATCH' }
   | { type: 'FULL_RESET' }
+  | { type: 'RESET_MONTHLY_RANKING'; monthKey?: string }
   | { type: 'CLEAR_LOCAL' }
   | { type: 'DISMISS_MESSAGE' }
   | { type: 'HYDRATE'; payload: import('../lib/storage').PersistedRachaState }
@@ -124,6 +137,7 @@ export const emptyState: State = {
   matchSwaps: [],
   goals: [],
   scorers: [],
+  monthlyScorers: {},
   undo: null,
 }
 
@@ -463,6 +477,7 @@ function finishWithGoals(
       ...rest,
     ],
     scorers: addToTally(before.scorers, goals, before.players),
+    monthlyScorers: addToMonthlyTally(before.monthlyScorers, goals, before.players),
   }
 }
 
@@ -488,6 +503,7 @@ function reduce(state: State, action: Action): State {
         elapsedSeconds: Math.max(0, elapsed),
       }
       if (action.ownGoal) goal.ownGoal = true
+      else if (action.assistPlayerId) goal.assistPlayerId = action.assistPlayerId
       const [valid] = sanitizeGoalsForMatch([goal], state.match)
       if (!valid) return state
       return { ...state, goals: [...state.goals, valid] }
@@ -953,7 +969,19 @@ function reduce(state: State, action: Action): State {
         ...emptyState,
         playersPerTeam: state.playersPerTeam,
         matchDurationMinutes: state.matchDurationMinutes,
+        monthlyScorers: state.monthlyScorers,
         lastMessage: 'Tudo zerado. Nomes e times limpos.',
+      }
+    }
+
+    case 'RESET_MONTHLY_RANKING': {
+      const key = action.monthKey ?? monthKeyOf()
+      const next = { ...state.monthlyScorers }
+      delete next[key]
+      return {
+        ...state,
+        monthlyScorers: next,
+        lastMessage: 'Ranking mensal zerado.',
       }
     }
 
@@ -996,6 +1024,7 @@ function reduce(state: State, action: Action): State {
         clock: playing ? (payload.clock ?? null) : null,
         goals: playing ? normalizeGoals(payload.goals) : [],
         scorers: normalizeTally(payload.scorers),
+        monthlyScorers: normalizeMonthlyTally(payload.monthlyScorers),
         lastMessage: state.lastMessage,
       }
     }
@@ -1024,6 +1053,7 @@ export function useRacha() {
       clock: state.clock,
       goals: state.goals,
       scorers: state.scorers,
+      monthlyScorers: state.monthlyScorers,
     })
   }, [
     state.players,
@@ -1040,6 +1070,7 @@ export function useRacha() {
     state.clock,
     state.goals,
     state.scorers,
+    state.monthlyScorers,
   ])
 
   const addPlayer = useCallback((name: string) => {
@@ -1098,9 +1129,17 @@ export function useRacha() {
     dispatch({ type: 'DECLARE_DRAW', nextFirst, goals })
   }, [])
 
-  const addGoal = useCallback((side: 'A' | 'B', playerId: string | null, ownGoal = false) => {
-    dispatch({ type: 'ADD_GOAL', side, playerId, ownGoal })
-  }, [])
+  const addGoal = useCallback(
+    (
+      side: 'A' | 'B',
+      playerId: string | null,
+      ownGoal = false,
+      assistPlayerId?: string | null,
+    ) => {
+      dispatch({ type: 'ADD_GOAL', side, playerId, ownGoal, assistPlayerId })
+    },
+    [],
+  )
 
   const removeGoal = useCallback((id: string) => {
     dispatch({ type: 'REMOVE_GOAL', id })
@@ -1128,6 +1167,10 @@ export function useRacha() {
 
   const fullReset = useCallback(() => {
     dispatch({ type: 'FULL_RESET' })
+  }, [])
+
+  const resetMonthlyRanking = useCallback((monthKey?: string) => {
+    dispatch({ type: 'RESET_MONTHLY_RANKING', monthKey })
   }, [])
 
   const hydrate = useCallback((payload: import('../lib/storage').PersistedRachaState) => {
@@ -1159,6 +1202,7 @@ export function useRacha() {
       clock: state.clock,
       goals: state.goals,
       scorers: state.scorers,
+      monthlyScorers: state.monthlyScorers,
     }),
     [
       state.players,
@@ -1175,6 +1219,7 @@ export function useRacha() {
       state.clock,
       state.goals,
       state.scorers,
+      state.monthlyScorers,
     ],
   )
 
@@ -1203,6 +1248,7 @@ export function useRacha() {
     adjustClock,
     resetMatch,
     fullReset,
+    resetMonthlyRanking,
     hydrate,
     clearLocal,
     dismissMessage,

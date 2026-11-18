@@ -1,9 +1,11 @@
-import type { Match, MatchGoal, Player, ScorerTally } from '../types'
+import type { Match, MatchGoal, MonthlyTally, Player, ScorerTally } from '../types'
 
 export const MAX_GOALS_PER_MATCH = 60
 const MAX_TALLY_ENTRIES = 200
+const MAX_MONTHS = 12
 const MAX_ID_LENGTH = 64
 const MAX_NAME_LENGTH = 80
+const MONTH_KEY_RE = /^\d{4}-(0[1-9]|1[0-2])$/
 
 export type ResultKind = 'A' | 'B' | 'draw'
 
@@ -57,6 +59,11 @@ export function goalScorerName(goal: MatchGoal, players: Player[]): string {
   return playerName(players, goal.playerId) ?? 'Jogador'
 }
 
+export function goalAssistName(goal: MatchGoal, players: Player[]): string | null {
+  if (goal.ownGoal || !goal.assistPlayerId || goal.assistPlayerId === goal.playerId) return null
+  return playerName(players, goal.assistPlayerId) ?? 'Jogador'
+}
+
 /** "Beto (2)", "Zeca", "Ana (contra)", "Contra", "?" — in the order goals were scored. */
 export function scorerLabels(goals: MatchGoal[], side: 'A' | 'B', players: Player[]): string[] {
   const order: string[] = []
@@ -87,7 +94,16 @@ export function goalCountsByPlayer(goals: MatchGoal[]): Map<string, number> {
   return counts
 }
 
-/** Add this match's goals to the night ranking (own/unknown goals don't count). */
+export function assistCountsByPlayer(goals: MatchGoal[]): Map<string, number> {
+  const counts = new Map<string, number>()
+  for (const goal of goals) {
+    if (goal.ownGoal || !goal.assistPlayerId || goal.assistPlayerId === goal.playerId) continue
+    counts.set(goal.assistPlayerId, (counts.get(goal.assistPlayerId) ?? 0) + 1)
+  }
+  return counts
+}
+
+/** Add this match's goals and assists to the night ranking (own/unknown goals don't count). */
 export function addToTally(
   tally: ScorerTally[],
   goals: MatchGoal[],
@@ -104,7 +120,19 @@ export function addToTally(
       next.push({ playerId, name: name ?? 'Jogador', goals: count })
     }
   }
-  return next.sort((x, y) => y.goals - x.goals).slice(0, MAX_TALLY_ENTRIES)
+  for (const [playerId, count] of assistCountsByPlayer(goals)) {
+    const name = players.find((player) => player.id === playerId)?.name
+    const existing = next.find((entry) => entry.playerId === playerId)
+    if (existing) {
+      existing.assists = (existing.assists ?? 0) + count
+      if (name) existing.name = name
+    } else {
+      next.push({ playerId, name: name ?? 'Jogador', goals: 0, assists: count })
+    }
+  }
+  return next
+    .sort((x, y) => y.goals - x.goals || (y.assists ?? 0) - (x.assists ?? 0))
+    .slice(0, MAX_TALLY_ENTRIES)
 }
 
 /** Scorer must be on the credited side right now; an own-goal author must be on the rival side. */
@@ -116,6 +144,19 @@ export function sanitizeGoalsForMatch(goals: MatchGoal[], match: Match): MatchGo
       const team = goal.side === 'A' ? match.sideA : match.sideB
       const rival = goal.side === 'A' ? match.sideB : match.sideA
       return goal.ownGoal ? rival.playerIds.includes(goal.playerId) : team.playerIds.includes(goal.playerId)
+    })
+    .map((goal) => {
+      if (goal.assistPlayerId === undefined) return goal
+      const team = goal.side === 'A' ? match.sideA : match.sideB
+      const validAssist =
+        !goal.ownGoal &&
+        Boolean(goal.assistPlayerId) &&
+        goal.assistPlayerId !== goal.playerId &&
+        team.playerIds.includes(goal.assistPlayerId!)
+      if (validAssist) return goal
+      const rest = { ...goal }
+      delete rest.assistPlayerId
+      return rest
     })
     .slice(0, MAX_GOALS_PER_MATCH)
 }
@@ -168,7 +209,15 @@ export function normalizeGoals(value: unknown): MatchGoal[] {
       side: item.side,
       playerId: item.playerId == null ? null : cleanString(item.playerId, MAX_ID_LENGTH),
     }
-    if (item.ownGoal === true) goal.ownGoal = true
+    if (item.ownGoal === true) {
+      goal.ownGoal = true
+    } else {
+      const assistId =
+        item.assistPlayerId == null ? null : cleanString(item.assistPlayerId, MAX_ID_LENGTH)
+      if (assistId && assistId !== goal.playerId) {
+        goal.assistPlayerId = assistId
+      }
+    }
     if (typeof item.elapsedSeconds === 'number' && Number.isFinite(item.elapsedSeconds)) {
       goal.elapsedSeconds = Math.max(0, Math.min(24 * 3600, Math.round(item.elapsedSeconds)))
     }
@@ -185,11 +234,132 @@ export function normalizeTally(value: unknown): ScorerTally[] {
     const item = raw as Record<string, unknown>
     const playerId = cleanString(item.playerId, MAX_ID_LENGTH)
     const name = cleanString(item.name, MAX_NAME_LENGTH)
-    const goals = typeof item.goals === 'number' && Number.isFinite(item.goals) ? Math.floor(item.goals) : 0
-    if (!playerId || !name || goals <= 0) continue
-    tally.push({ playerId, name, goals: Math.min(goals, 9999) })
+    const goals =
+      typeof item.goals === 'number' && Number.isFinite(item.goals) ? Math.floor(item.goals) : 0
+    const assists =
+      typeof item.assists === 'number' && Number.isFinite(item.assists)
+        ? Math.floor(item.assists)
+        : 0
+    if (!playerId || !name || goals < 0 || assists < 0 || (goals <= 0 && assists <= 0)) continue
+    const entry: ScorerTally = { playerId, name, goals: Math.min(goals, 9999) }
+    if (assists > 0) entry.assists = Math.min(assists, 9999)
+    tally.push(entry)
   }
-  return tally.sort((x, y) => y.goals - x.goals)
+  return tally.sort((x, y) => y.goals - x.goals || (y.assists ?? 0) - (x.assists ?? 0))
+}
+
+/** Local "YYYY-MM" key for the monthly ranking. */
+export function monthKeyOf(timestamp = Date.now()): string {
+  const date = new Date(timestamp)
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  return `${year}-${month}`
+}
+
+const MONTH_NAMES = [
+  'Janeiro',
+  'Fevereiro',
+  'Março',
+  'Abril',
+  'Maio',
+  'Junho',
+  'Julho',
+  'Agosto',
+  'Setembro',
+  'Outubro',
+  'Novembro',
+  'Dezembro',
+]
+
+export function formatMonthKey(monthKey: string): string {
+  if (!MONTH_KEY_RE.test(monthKey)) return monthKey
+  const [year, monthStr] = monthKey.split('-')
+  const monthIndex = Number(monthStr) - 1
+  return `${MONTH_NAMES[monthIndex] ?? monthStr} ${year}`
+}
+
+function findMonthlyEntry(list: ScorerTally[], playerId: string, name: string | undefined) {
+  const normalizedName = name?.trim().toLowerCase()
+  if (normalizedName) {
+    const byName = list.find((entry) => entry.name.trim().toLowerCase() === normalizedName)
+    if (byName) return byName
+  }
+  return list.find((entry) => entry.playerId === playerId)
+}
+
+/**
+ * Add this match's goals and assists to the current month's ranking.
+ * Matches players by name so weekly "Zerar racha" resets still accumulate in the same month.
+ */
+export function addToMonthlyTally(
+  monthly: MonthlyTally,
+  goals: MatchGoal[],
+  players: Player[],
+  monthKey = monthKeyOf(),
+): MonthlyTally {
+  if (!MONTH_KEY_RE.test(monthKey)) return monthly
+  const goalMap = goalCountsByPlayer(goals)
+  const assistMap = assistCountsByPlayer(goals)
+  if (goalMap.size === 0 && assistMap.size === 0) return monthly
+
+  const current = (monthly[monthKey] ?? []).map((entry) => ({ ...entry }))
+
+  for (const [playerId, count] of goalMap) {
+    const name = players.find((player) => player.id === playerId)?.name
+    const existing = findMonthlyEntry(current, playerId, name)
+    if (existing) {
+      existing.goals = Math.min(9999, existing.goals + count)
+      if (name) existing.name = name
+    } else {
+      current.push({ playerId, name: name ?? 'Jogador', goals: count })
+    }
+  }
+
+  for (const [playerId, count] of assistMap) {
+    const name = players.find((player) => player.id === playerId)?.name
+    const existing = findMonthlyEntry(current, playerId, name)
+    if (existing) {
+      existing.assists = Math.min(9999, (existing.assists ?? 0) + count)
+      if (name) existing.name = name
+    } else {
+      current.push({ playerId, name: name ?? 'Jogador', goals: 0, assists: count })
+    }
+  }
+
+  const next: MonthlyTally = {
+    ...monthly,
+    [monthKey]: current
+      .sort((x, y) => y.goals - x.goals || (y.assists ?? 0) - (x.assists ?? 0))
+      .slice(0, MAX_TALLY_ENTRIES),
+  }
+
+  const sortedKeys = Object.keys(next)
+    .filter((key) => MONTH_KEY_RE.test(key) && next[key].length > 0)
+    .sort((a, b) => b.localeCompare(a))
+    .slice(0, MAX_MONTHS)
+
+  const trimmed: MonthlyTally = {}
+  for (const key of sortedKeys) {
+    trimmed[key] = next[key]
+  }
+  return trimmed
+}
+
+export function normalizeMonthlyTally(value: unknown): MonthlyTally {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+  const record = value as Record<string, unknown>
+  const keys = Object.keys(record)
+    .filter((key) => MONTH_KEY_RE.test(key))
+    .sort((a, b) => b.localeCompare(a))
+    .slice(0, MAX_MONTHS)
+  const out: MonthlyTally = {}
+  for (const key of keys) {
+    const normalized = normalizeTally(record[key])
+    if (normalized.length > 0) {
+      out[key] = normalized
+    }
+  }
+  return out
 }
 
 /** History fields read from remote state; drop anything malformed. */
