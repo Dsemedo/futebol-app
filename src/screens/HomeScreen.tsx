@@ -214,7 +214,9 @@ export function HomeScreen({
                     onClick={openAdmin}
                   >
                     <span>Painel do Admin</span>
-                    {adminStats ? <span className="menu-count">{adminStats.totalUsers}</span> : null}
+                    {adminStats ? (
+                      <span className="menu-count is-gold">{adminStats.totalUsers}</span>
+                    ) : null}
                   </button>
                 ) : null}
                 <button
@@ -258,13 +260,32 @@ export function HomeScreen({
       </header>
 
       {isAppOwner ? (
-        <button type="button" className="approval-banner" onClick={openAdmin}>
-          <span>
-            {adminStats
-              ? `Painel do Admin · ${adminStats.totalUsers} conta(s) · ${adminStats.totalRachas} racha(s) · ${adminStats.totalPlayersAcrossRachas} pessoa(s)`
-              : 'Painel do Admin · Ver usuários e rachas'}
-          </span>
-          <span className="approval-banner-cta">Abrir painel</span>
+        <button type="button" className="admin-dock" onClick={openAdmin}>
+          <div className="admin-dock-head">
+            <span className="admin-dock-badge">ADMIN</span>
+            <span className="admin-dock-title">Visão geral da plataforma</span>
+            <span className="admin-dock-cta">Abrir painel →</span>
+          </div>
+          {adminStats ? (
+            <div className="admin-dock-metrics">
+              <div>
+                <strong>{adminStats.totalUsers}</strong>
+                <span>Contas</span>
+              </div>
+              <div>
+                <strong>{adminStats.ownersCount}</strong>
+                <span>Donos</span>
+              </div>
+              <div>
+                <strong>{adminStats.totalRachas}</strong>
+                <span>Rachas</span>
+              </div>
+              <div>
+                <strong>{adminStats.totalPlayersAcrossRachas}</strong>
+                <span>Jogadores</span>
+              </div>
+            </div>
+          ) : null}
         </button>
       ) : null}
 
