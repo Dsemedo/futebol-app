@@ -2,13 +2,12 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import type { SessionUser } from '../lib/session'
 import {
   deleteAdminUser,
-  deleteMyAccount,
   fetchAdminOverview,
   type AdminOverviewStats,
   type AdminUserOverview,
   type RachaSummary,
 } from '../lib/api'
-import { ConfirmSheet } from '../components/ConfirmSheet'
+import { DeleteAccountSheet } from '../components/DeleteAccountSheet'
 import { PrivacySheet } from '../components/PrivacySheet'
 import { AdminScreen } from './AdminScreen'
 
@@ -53,8 +52,6 @@ export function HomeScreen({
   const [createOpen, setCreateOpen] = useState(false)
   const [privacyOpen, setPrivacyOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
-  const [deletingAccount, setDeletingAccount] = useState(false)
-  const [deleteAccountError, setDeleteAccountError] = useState<string | null>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const initial = (user.name.trim()[0] ?? '?').toUpperCase()
 
@@ -154,19 +151,6 @@ export function HomeScreen({
     }
   }
 
-  async function handleDeleteAccount() {
-    setDeletingAccount(true)
-    setDeleteAccountError(null)
-    try {
-      await deleteMyAccount()
-      setDeleteOpen(false)
-      onLogout()
-    } catch (err) {
-      setDeleteAccountError(err instanceof Error ? err.message : 'Não deu pra excluir a conta')
-      setDeletingAccount(false)
-    }
-  }
-
   if (isAppOwner && view === 'admin') {
     return (
       <AdminScreen
@@ -237,7 +221,6 @@ export function HomeScreen({
                     className="btn btn-ghost danger btn-sm"
                     onClick={() => {
                       setMenuOpen(false)
-                      setDeleteAccountError(null)
                       setDeleteOpen(true)
                     }}
                   >
@@ -383,14 +366,9 @@ export function HomeScreen({
       {privacyOpen ? <PrivacySheet onClose={() => setPrivacyOpen(false)} /> : null}
 
       {deleteOpen ? (
-        <ConfirmSheet
-          title="Excluir minha conta?"
-          description="Sua conta, seus rachas e todo o histórico serão apagados para sempre. Não dá pra desfazer."
-          confirmLabel="Excluir conta"
-          busy={deletingAccount}
-          error={deleteAccountError}
-          onConfirm={() => void handleDeleteAccount()}
-          onCancel={() => setDeleteOpen(false)}
+        <DeleteAccountSheet
+          onClose={() => setDeleteOpen(false)}
+          onDeleted={onLogout}
         />
       ) : null}
     </main>

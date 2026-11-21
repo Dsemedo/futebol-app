@@ -346,7 +346,7 @@ export async function rejectUser(userId: string): Promise<PublicUser | undefined
   return result.rows[0] ? toPublicUser(mapUser(result.rows[0])) : undefined
 }
 
-/** Cascades to owned rachas and editor memberships (`on delete cascade`). */
+/** Hard-delete. Cascades owned rachas and editor memberships (see schema.sql). */
 export async function deleteUser(userId: string): Promise<boolean> {
   const result = await getPool().query('delete from users where id = $1', [userId])
   return (result.rowCount ?? 0) > 0

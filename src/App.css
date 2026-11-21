@@ -477,6 +477,23 @@
   max-width: 100%;
 }
 
+.account-popover .menu-link {
+  text-decoration: none;
+  text-align: center;
+}
+
+.legal-foot {
+  margin: 0.5rem 0 0;
+  text-align: center;
+  font-size: 0.85rem;
+}
+
+.legal-foot a {
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
 .racha-list-item {
   width: 100%;
   min-width: 0;

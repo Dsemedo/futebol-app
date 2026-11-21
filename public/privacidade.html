@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0b3d2e" />
+    <title>Privacidade — Meu Racha</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #062018;
+        --panel: #0b3d2e;
+        --text: #e8f2ec;
+        --muted: #a7c0b4;
+        --accent: #f0c75e;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: 'Segoe UI', system-ui, sans-serif;
+        line-height: 1.55;
+        color: var(--text);
+        background:
+          radial-gradient(ellipse 80% 50% at 20% 0%, rgba(240, 199, 94, 0.12), transparent),
+          linear-gradient(160deg, #0b3d2e 0%, var(--bg) 55%);
+      }
+      main {
+        max-width: 40rem;
+        margin: 0 auto;
+        padding: 2rem 1.25rem 3.5rem;
+      }
+      a {
+        color: var(--accent);
+      }
+      h1 {
+        font-size: 1.75rem;
+        margin: 0 0 0.35rem;
+      }
+      h2 {
+        font-size: 1.1rem;
+        margin: 1.75rem 0 0.5rem;
+      }
+      p,
+      li {
+        color: var(--muted);
+      }
+      .brand {
+        margin: 0 0 1.25rem;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+        color: var(--accent);
+      }
+      .meta {
+        font-size: 0.9rem;
+      }
+      ul {
+        padding-left: 1.2rem;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p class="brand">Meu Racha</p>
+      <h1>Política de Privacidade</h1>
+      <p class="meta">Última atualização: 21 de novembro de 2026</p>
+
+      <p>
+        Esta política descreve como o aplicativo <strong>Meu Racha</strong> trata dados
+        pessoais. O app serve para organizar rachas de futebol (participantes, times,
+        placar, cronômetro e fila) com sincronização entre dispositivos.
+      </p>
+
+      <h2>1. Dados que coletamos</h2>
+      <ul>
+        <li>
+          <strong>Conta:</strong> nome, e-mail e senha (armazenada apenas como hash;
+          não guardamos a senha em texto puro).
+        </li>
+        <li>
+          <strong>Conteúdo do racha:</strong> nomes de jogadores, times, placares,
+          gols e histórico que você ou organizadores inserem.
+        </li>
+        <li>
+          <strong>Sessão:</strong> token de autenticação no dispositivo (armazenamento
+          local) para manter o login.
+        </li>
+        <li>
+          <strong>Dados técnicos mínimos:</strong> logs de erro do servidor e
+          metadados de requisição necessários para operar o serviço (ex.: horário da
+          chamada). Não usamos anúncios nem rastreamento publicitário.
+        </li>
+      </ul>
+
+      <h2>2. Como usamos</h2>
+      <ul>
+        <li>Autenticar você e controlar quem pode criar ou editar rachas.</li>
+        <li>Sincronizar o estado do racha em tempo quase real entre organizadores e espectadores.</li>
+        <li>Permitir compartilhamento por código/link.</li>
+        <li>Administrar aprovações de contas novas (apenas o dono do app).</li>
+      </ul>
+
+      <h2>3. Compartilhamento</h2>
+      <p>
+        Não vendemos seus dados. Usamos provedores de infraestrutura para hospedar o
+        app e o banco:
+      </p>
+      <ul>
+        <li>Hospedagem da aplicação (ex.: Vercel).</li>
+        <li>Banco de dados e sincronização (ex.: Supabase / Postgres).</li>
+      </ul>
+      <p>
+        Quem tiver o código ou o link de um racha pode ver o conteúdo daquele racha
+        (incluindo nomes de jogadores). Não compartilhe códigos com quem não deve ver.
+      </p>
+
+      <h2>4. Retenção e exclusão</h2>
+      <p>
+        Mantemos os dados da conta e dos rachas enquanto a conta existir. Você pode
+        excluir a conta <strong>dentro do app</strong> (menu da conta → Excluir minha
+        conta), confirmando com a senha. Isso remove a conta e os rachas dos quais
+        você é dono (e remove você como co-organizador de outros rachas).
+      </p>
+      <p>
+        A conta administrativa do dono do aplicativo não pode ser excluída pelo
+        fluxo self-service; entre em contato pelo e-mail de suporte indicado na loja
+        de aplicativos.
+      </p>
+
+      <h2>5. Segurança</h2>
+      <p>
+        Usamos HTTPS, senhas com hash e controle de acesso no servidor. Nenhum
+        sistema é 100% seguro; proteja sua senha e os códigos dos rachas.
+      </p>
+
+      <h2>6. Menores de idade</h2>
+      <p>
+        O app não é dirigido a crianças menores de 13 anos. Se você acredita que
+        coletamos dados de uma criança indevidamente, contate-nos para remoção.
+      </p>
+
+      <h2>7. Seus direitos</h2>
+      <p>
+        Você pode acessar e atualizar dados da conta pelo uso do app, e solicitar
+        exclusão pelo fluxo in-app descrito acima. Para dúvidas sobre privacidade,
+        use o e-mail de suporte da ficha do app na loja.
+      </p>
+
+      <h2>8. Alterações</h2>
+      <p>
+        Podemos atualizar esta política. A data no topo indica a versão vigente.
+        Mudanças relevantes serão refletidas nesta página.
+      </p>
+
+      <p><a href="/">← Voltar ao Meu Racha</a></p>
+    </main>
+  </body>
+</html>

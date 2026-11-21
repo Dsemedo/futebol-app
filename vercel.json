@@ -19,7 +19,7 @@
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api" },
     {
-      "source": "/((?!api/|assets/|sounds/|icons/|sw\\.js|manifest\\.webmanifest|favicon\\.svg|apple-touch-icon\\.png).*)",
+      "source": "/((?!api/|assets/|sounds/|icons/|sw\\.js|manifest\\.webmanifest|favicon\\.svg|apple-touch-icon\\.png|privacidade\\.html).*)",
       "destination": "/index.html"
     }
   ]

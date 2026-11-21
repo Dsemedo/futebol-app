@@ -28,3 +28,10 @@ data
 *.sw?
 
 .vercel
+
+# Capacitor / Xcode locais (mantenha ios/ versionado; ignore derivados)
+ios/App/Pods
+ios/App/Podfile.lock
+ios/DerivedData
+*.xcuserstate
+*.xcuserdata

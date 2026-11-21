@@ -211,14 +211,32 @@ app.delete('/api/me', requireAuth, async (req, res) => {
       return
     }
     if (isAppOwner(user)) {
-      res.status(400).json({ error: 'A conta do dono do app não pode ser excluída por aqui.' })
+      res.status(400).json({
+        error: 'A conta do dono do app não pode ser excluída por aqui.',
+      })
       return
     }
-    await deleteUser(user.id)
+
+    const password = String(req.body?.password ?? '')
+    if (!password) {
+      res.status(400).json({ error: 'Informe a senha para confirmar.' })
+      return
+    }
+    const ok = await bcrypt.compare(password, user.passwordHash)
+    if (!ok) {
+      res.status(401).json({ error: 'Senha incorreta.' })
+      return
+    }
+
+    const deleted = await deleteUser(user.id)
+    if (!deleted) {
+      res.status(404).json({ error: 'Conta não encontrada.' })
+      return
+    }
     res.json({ ok: true })
   } catch (err) {
     console.error(err)
-    res.status(500).json({ error: 'Falha ao excluir conta.' })
+    res.status(500).json({ error: 'Falha ao excluir a conta.' })
   }
 })
 

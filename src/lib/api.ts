@@ -74,7 +74,16 @@ export class ApiError extends Error {
   }
 }
 
+/** Absolute API origin for Capacitor/native builds; empty = same origin (web/Vercel). */
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '')
+
+function appOrigin(): string {
+  const raw = import.meta.env.VITE_PUBLIC_WEB_URL
+  if (typeof raw === 'string' && raw.trim()) {
+    return raw.trim().replace(/\/$/, '')
+  }
+  return window.location.origin
+}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers)
@@ -113,8 +122,11 @@ export function fetchMe() {
   return request<{ user: AuthUser }>('/api/me')
 }
 
-export function deleteMyAccount() {
-  return request<{ ok: boolean }>('/api/me', { method: 'DELETE' })
+export function deleteMyAccount(password: string) {
+  return request<{ ok: boolean }>('/api/me', {
+    method: 'DELETE',
+    body: JSON.stringify({ password }),
+  })
 }
 
 export function fetchAdminOverview() {
@@ -219,4 +231,8 @@ export function rachaShareUrl(code: string): string {
   const url = new URL(base)
   url.searchParams.set('racha', code.toUpperCase())
   return url.toString()
+}
+
+export function privacyPolicyUrl(): string {
+  return `${appOrigin()}/privacidade.html`
 }
