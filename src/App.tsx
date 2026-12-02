@@ -30,6 +30,7 @@ export default function App() {
   const [user, setUser] = useState<SessionUser | null>(() => getUser())
   const [localOpen, setLocalOpen] = useState(false)
   const [localTitle, setLocalTitle] = useState(readLocalTitle)
+  const [authInitialTab, setAuthInitialTab] = useState<'login' | 'register'>('login')
   const hydrateRef = useRef(racha.hydrate)
   hydrateRef.current = racha.hydrate
   const onRemoteState = useCallback((state: PersistedRachaState) => {
@@ -62,6 +63,7 @@ export default function App() {
   function handleLoggedIn() {
     // Another account may have used this device: never carry its names over.
     setLocalOpen(false)
+    setAuthInitialTab('login')
     racha.clearLocal()
     setUser(getUser())
   }
@@ -70,6 +72,7 @@ export default function App() {
     clearSession()
     setUser(null)
     setLocalOpen(false)
+    setAuthInitialTab('login')
     sync.leaveRacha()
     racha.clearLocal()
   }
@@ -80,6 +83,7 @@ export default function App() {
       racha.clearLocal()
       return
     }
+    setAuthInitialTab('login')
     setLocalOpen(false)
   }
 
@@ -135,7 +139,10 @@ export default function App() {
           shareUrl={null}
           status="idle"
           isLocalMode={true}
-          onGoOnline={() => setLocalOpen(false)}
+          onGoOnline={() => {
+            setAuthInitialTab('register')
+            setLocalOpen(false)
+          }}
           onBack={handleBackFromRacha}
           onRename={handleRenameLocal}
           onDelete={async () => {
@@ -158,6 +165,7 @@ export default function App() {
         />
       ) : (
         <LandingScreen
+          initialTab={authInitialTab}
           onLoggedIn={handleLoggedIn}
           onJoinCode={sync.joinAsViewer}
           onStartLocal={() => setLocalOpen(true)}

@@ -3,8 +3,8 @@ import type { Match, MatchClock, MatchGoal, Player, Team } from '../types'
 import type { TimerStatus } from '../hooks/useMatchTimer'
 import { TeamBoard } from './TeamBoard'
 import { MatchTimer } from './MatchTimer'
-import { GoalPanel } from './GoalPanel'
-import { currentStintMatchNumber, teamNameFromCaptain } from '../lib/racha'
+import { GoalPanel, type GoalUpdater } from './GoalPanel'
+import { currentStintMatchNumber, fieldSideLabel } from '../lib/racha'
 import { goalCountsByPlayer, scoreOf } from '../lib/goals'
 
 type Props = {
@@ -37,6 +37,7 @@ type Props = {
     ownGoal?: boolean,
     assistPlayerId?: string | null,
   ) => void
+  onUpdateGoal?: GoalUpdater
   onRemoveGoal?: (id: string) => void
 }
 
@@ -63,18 +64,20 @@ export function MatchArena({
   tempPlayerIds,
   goals = [],
   onAddGoal,
+  onUpdateGoal,
   onRemoveGoal,
 }: Props) {
   const playing = phase === 'playing'
   const score = scoreOf(goals)
   const goalCounts = goalCountsByPlayer(goals)
-  const sideAName = teamNameFromCaptain(players, match.sideA.playerIds)
-  const sideBName = teamNameFromCaptain(players, match.sideB.playerIds)
+  const sideAName = fieldSideLabel('A')
+  const sideBName = fieldSideLabel('B')
   const stintSide =
     match.sideA.stintGames >= match.sideB.stintGames ? match.sideA : match.sideB
+  const stintSideLabel = stintSide === match.sideA ? sideAName : sideBName
   const stintLabel =
     stintSide.stintGames >= 1
-      ? `${currentStintMatchNumber(stintSide)}ª partida · ${teamNameFromCaptain(players, stintSide.playerIds)}`
+      ? `${currentStintMatchNumber(stintSide)}ª partida · ${stintSideLabel}`
       : 'Meu Racha'
   const canEditQueue = !readOnly && Boolean(onReorderQueuePlayers)
   const totalOutside = queue.reduce((sum, team) => sum + team.playerIds.length, 0)
@@ -129,6 +132,7 @@ export function MatchArena({
           goals={goals}
           readOnly={readOnly}
           onAddGoal={onAddGoal}
+          onUpdateGoal={onUpdateGoal}
           onRemoveGoal={onRemoveGoal}
         />
       ) : null}
@@ -142,6 +146,7 @@ export function MatchArena({
               <TeamBoard
                 key={side}
                 team={team}
+                label={fieldSideLabel(side)}
                 players={players}
                 tone={side === 'A' ? 'a' : 'b'}
                 goalCounts={goalCounts}
@@ -166,6 +171,7 @@ export function MatchArena({
             <TeamBoard
               team={nextTeam}
               players={players}
+              label="Próximo time"
               tone="queue"
               badge="Na porta"
               editablePlayers={
@@ -204,6 +210,7 @@ export function MatchArena({
                     <TeamBoard
                       team={team}
                       players={players}
+                      label="Time da fila"
                       tone="queue"
                       editablePlayers={
                         canEditQueue && onReorderQueuePlayers

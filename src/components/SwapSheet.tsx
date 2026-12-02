@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Match, Player, Team } from '../types'
 import type { SwapScope } from '../hooks/useRacha'
+import { fieldSideLabel } from '../lib/racha'
 
 export type SwapTarget =
   | { mode: 'pick' }
@@ -22,8 +23,8 @@ type Props = {
 
 type Group = { key: string; label: string; ids: string[]; suggestFirst?: boolean }
 
-function queueLabel(team: Team, index: number): string {
-  return index === 0 ? `Próximo time · ${team.name}` : `${index + 1}º time de fora · ${team.name}`
+function queueLabel(_team: Team, index: number): string {
+  return index === 0 ? 'Próximo time (na porta)' : `${index + 1}º time da fila`
 }
 
 export function SwapSheet({
@@ -93,14 +94,14 @@ export function SwapSheet({
     sub = 'Quem sai?'
     body = renderGroups(
       [
-        { key: 'A', label: match.sideA.name, ids: match.sideA.playerIds },
-        { key: 'B', label: match.sideB.name, ids: match.sideB.playerIds },
+        { key: 'A', label: fieldSideLabel('A'), ids: match.sideA.playerIds },
+        { key: 'B', label: fieldSideLabel('B'), ids: match.sideB.playerIds },
       ],
       onPickOut,
     )
   } else if (target.mode === 'fill') {
-    const team = target.side === 'A' ? match.sideA : match.sideB
-    title = `Completar ${team.name}`
+    const sideLabel = fieldSideLabel(target.side)
+    title = `Completar ${sideLabel}`
     sub = outsideIds.length > 0 ? 'Quem entra?' : 'Não tem ninguém de fora agora.'
     body = renderGroups(outsideGroups, (id) => onFill(target.side, id))
   } else {
@@ -108,11 +109,13 @@ export function SwapSheet({
     const onA = match.sideA.playerIds.includes(outId)
     const team = onA ? match.sideA : match.sideB
     const other = onA ? match.sideB : match.sideA
+    const teamLabel = fieldSideLabel(onA ? 'A' : 'B')
+    const otherLabel = fieldSideLabel(onA ? 'B' : 'A')
     const outName = nameOf(outId)
 
     if (leaving) {
       title = `${outName} sai do racha`
-      sub = `Quem entra no lugar no ${team.name}?`
+      sub = `Quem entra no lugar no ${teamLabel}?`
       body = (
         <div className="pick-grid">
           {outsideIds.map((id, index) => (
@@ -137,7 +140,7 @@ export function SwapSheet({
       )
     } else {
       title = `Trocar ${outName}`
-      sub = `${team.name} · em campo`
+      sub = `${teamLabel} · em campo`
       body = (
         <>
           <div className="swap-scope" role="group" aria-label="Duração da troca">
@@ -160,7 +163,7 @@ export function SwapSheet({
           </div>
           <p className="swap-ask">Quem entra?</p>
           {renderGroups(
-            [...outsideGroups, { key: 'other', label: `Outro time em campo · ${other.name}`, ids: other.playerIds }],
+            [...outsideGroups, { key: 'other', label: `Outro time em campo · ${otherLabel}`, ids: other.playerIds }],
             (inId) => onSwap(outId, inId, scope),
           )}
         </>

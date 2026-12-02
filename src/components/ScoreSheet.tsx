@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Match, MatchGoal, Player } from '../types'
 import { MAX_GOALS_PER_MATCH, type ResultKind } from '../lib/goals'
-import { createId, teamNameFromCaptain } from '../lib/racha'
+import { createId, fieldSideLabel } from '../lib/racha'
 
 const UNKNOWN = '?'
 const OWN_GOAL_PREFIX = 'contra:'
@@ -29,8 +29,8 @@ export function ScoreSheet({ kind, match, players, onSave, onSkip, onCancel }: P
   const [assistsA, setAssistsA] = useState<string[]>([])
   const [assistsB, setAssistsB] = useState<string[]>([])
   const [ownGoalSlots, setOwnGoalSlots] = useState<Set<string>>(() => new Set())
-  const sideAName = teamNameFromCaptain(players, match.sideA.playerIds)
-  const sideBName = teamNameFromCaptain(players, match.sideB.playerIds)
+  const sideAName = fieldSideLabel('A')
+  const sideBName = fieldSideLabel('B')
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

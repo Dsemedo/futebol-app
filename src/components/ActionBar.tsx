@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Match, MatchGoal, Player, RachaPhase } from '../types'
-import { teamNameFromCaptain, type TeamFormMode } from '../lib/racha'
+import { fieldSideLabel, type TeamFormMode } from '../lib/racha'
 import {
   scoreMatchesResult,
   scoreOf,
@@ -118,12 +118,13 @@ export function ActionBar({
         <button
           type="button"
           className="btn btn-cta btn-lg"
+          data-tour="start-match"
           onClick={() => {
             void unlockAudio()
             onStart()
           }}
         >
-          Começar racha
+          Iniciar partida
         </button>
         <div className="bar-secondary">
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => onDrawTeams('random')}>
@@ -139,8 +140,8 @@ export function ActionBar({
       </>
     )
   } else if (desk === 'live' && match && phase === 'playing') {
-    const sideAName = teamNameFromCaptain(players, match.sideA.playerIds)
-    const sideBName = teamNameFromCaptain(players, match.sideB.playerIds)
+    const sideAName = fieldSideLabel('A')
+    const sideBName = fieldSideLabel('B')
     const suggestion = suggestedResult(goals)
     const { a, b } = scoreOf(goals)
     const emphasis = (kind: ResultKind) =>
@@ -191,7 +192,7 @@ export function ActionBar({
             Placar <b>{a} × {b}</b> · {leader}
           </p>
         ) : null}
-        <div className="bar-results">
+        <div className="bar-results" data-tour="result-bar">
           <TeamButton
             side="a"
             name={sideAName}
@@ -217,8 +218,10 @@ export function ActionBar({
       </>
     )
   } else if (desk === 'prepare' && phase !== 'playing') {
+    const needed = playersPerTeam * 2
+    const remaining = Math.max(0, needed - players.length)
     content = (
-      <>
+      <div className="draw-actions-wrap" data-tour="draw-teams">
         <button
           type="button"
           className="btn btn-cta btn-lg"
@@ -246,9 +249,13 @@ export function ActionBar({
           </button>
         </div>
         {!canDraw ? (
-          <p className="bar-hint">Precisa de {playersPerTeam * 2} nomes na lista pra montar.</p>
+          <p className="bar-hint">
+            {players.length === 0
+              ? `Precisa de ${needed} nomes na lista pra montar Time A e Time B.`
+              : `Falta${remaining === 1 ? '' : 'm'} ${remaining} nome${remaining === 1 ? '' : 's'} na lista (${players.length}/${needed}) pra liberar o sorteio.`}
+          </p>
         ) : null}
-      </>
+      </div>
     )
   }
 

@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { deleteMyAccount } from '../lib/api'
 
 type Props = {
@@ -25,7 +26,7 @@ export function DeleteAccountSheet({ onClose, onDeleted }: Props) {
     }
   }
 
-  return (
+  return createPortal(
     <div
       className="sheet-backdrop"
       onClick={() => {
@@ -79,6 +80,7 @@ export function DeleteAccountSheet({ onClose, onDeleted }: Props) {
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

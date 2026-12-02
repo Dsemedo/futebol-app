@@ -5,6 +5,8 @@ import { playerNames, teamNameFromCaptain } from '../lib/racha'
 type Props = {
   team: Team
   players: Player[]
+  /** Overrides the captain-based name (e.g. "Time A" on the field). */
+  label?: string
   tone?: 'a' | 'b' | 'queue'
   badge?: string
   showStreak?: boolean
@@ -27,6 +29,7 @@ type Props = {
 export function TeamBoard({
   team,
   players,
+  label,
   tone = 'queue',
   badge,
   showStreak = false,
@@ -38,7 +41,7 @@ export function TeamBoard({
 }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const names = playerNames(players, team.playerIds)
-  const displayName = teamNameFromCaptain(players, team.playerIds)
+  const displayName = label ?? teamNameFromCaptain(players, team.playerIds)
   const selectedIndex = selectedId ? team.playerIds.indexOf(selectedId) : -1
   const selectedName = selectedIndex >= 0 ? names[selectedIndex] : null
   const selectedFlat =

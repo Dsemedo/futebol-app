@@ -256,7 +256,11 @@ export function HomeScreen({
       {showCreate ? (
         <section className="panel">
           <div className="panel-head">
-            <h2>Criar racha</h2>
+            <h2>{rachas.length === 0 ? 'Crie seu primeiro racha' : 'Criar racha'}</h2>
+            <p>
+              Cada racha tem seu link ao vivo pra galera acompanhar, elenco salvo e ranking mensal
+              próprio.
+            </p>
           </div>
           <form className="auth-form" onSubmit={(e) => void handleCreate(e)}>
             <label>
@@ -264,12 +268,13 @@ export function HomeScreen({
               <input
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
+                placeholder="Ex: Pelada de Quinta"
                 maxLength={60}
                 required
               />
             </label>
             {(localError || error) && <p className="form-error">{localError || error}</p>}
-            <button type="submit" className="btn btn-accent btn-lg" disabled={creating || opening}>
+            <button type="submit" className="btn btn-cta btn-lg" disabled={creating || opening}>
               {creating ? 'Abrindo…' : 'Criar racha'}
             </button>
             {ownedCount > 0 ? (
@@ -288,16 +293,17 @@ export function HomeScreen({
         </section>
       ) : null}
 
-      <section className="panel">
-        <div className="panel-head">
-          <h2>Rachas</h2>
-        </div>
-        {rachasLoading ? (
-          <p className="empty">Carregando…</p>
-        ) : rachas.length === 0 ? (
-          <p className="empty">Você ainda não tem nenhum racha.</p>
-        ) : (
-          <ul className="racha-list">
+      {rachasLoading || rachas.length > 0 || !showCreate ? (
+        <section className="panel">
+          <div className="panel-head">
+            <h2>Meus rachas</h2>
+          </div>
+          {rachasLoading ? (
+            <p className="empty">Carregando…</p>
+          ) : rachas.length === 0 ? (
+            <p className="empty">Você ainda não tem nenhum racha.</p>
+          ) : (
+            <ul className="racha-list">
             {rachas.map((racha) => {
               const isOpening = opening && openingCode === racha.code
               const roleLabel = racha.role === 'editor' ? 'Co-organizador' : 'Dono'
@@ -362,7 +368,8 @@ export function HomeScreen({
             Limite de {MAX_OWNED_RACHAS} rachas por conta. Exclua um para criar outro.
           </p>
         ) : null}
-      </section>
+        </section>
+      ) : null}
       {privacyOpen ? <PrivacySheet onClose={() => setPrivacyOpen(false)} /> : null}
 
       {deleteOpen ? (

@@ -6,6 +6,7 @@ import { MonthlyRanking } from '../components/MonthlyRanking'
 import { ActionBar } from '../components/ActionBar'
 import { ConfirmSheet } from '../components/ConfirmSheet'
 import { NightRecapSheet } from '../components/NightRecapSheet'
+import { OnboardingTour } from '../components/OnboardingTour'
 import { SwapSheet, type SwapTarget } from '../components/SwapSheet'
 import type { TimerStatus } from '../hooks/useMatchTimer'
 import {
@@ -15,6 +16,12 @@ import {
   type RachaEditor,
 } from '../lib/api'
 import { formatMonthKey, monthKeyOf } from '../lib/goals'
+import {
+  loadOnboardingState,
+  saveOnboardingState,
+  type OnboardingStage,
+  type OnboardingState,
+} from '../lib/onboarding'
 import type { TeamFormMode } from '../lib/racha'
 import type { SwapScope, useRacha } from '../hooks/useRacha'
 
@@ -284,6 +291,78 @@ export function RachaScreen({
   const hasCurrentMonthData = Boolean((racha.monthlyScorers[monthKeyOf()] ?? []).length > 0)
   const hasNightRecap = racha.history.length > 0 || racha.scorers.length > 0
 
+  const [onboarding, setOnboarding] = useState<OnboardingState>(() => loadOnboardingState())
+  const [replayStage, setReplayStage] = useState<OnboardingStage | null>(null)
+
+  const updateOnboarding = useCallback((updater: (prev: OnboardingState) => OnboardingState) => {
+    setOnboarding((prev) => {
+      const next = updater(prev)
+      saveOnboardingState(next)
+      return next
+    })
+  }, [])
+
+  const currentStage: OnboardingStage | null = showPrepareDesk
+    ? 'prepare'
+    : showLiveDesk && racha.phase === 'ready'
+      ? 'ready'
+      : showLiveDesk && racha.phase === 'playing'
+        ? 'playing'
+        : null
+
+  const openWelcome = canEdit && !settingsOpen && !onboarding.welcomeSeen
+  const activeTourStage: OnboardingStage | null =
+    !canEdit || settingsOpen || openWelcome || Boolean(swapTarget) || recapOpen
+      ? null
+      : replayStage
+        ? replayStage
+        : onboarding.mode === 'tour' && currentStage && !onboarding.seenStages[currentStage]
+          ? currentStage
+          : null
+
+  const handleStartTour = useCallback(() => {
+    updateOnboarding((prev) => ({ ...prev, welcomeSeen: true, mode: 'tour' }))
+  }, [updateOnboarding])
+
+  const handleSkipAllTour = useCallback(() => {
+    setReplayStage(null)
+    updateOnboarding((prev) => ({ ...prev, welcomeSeen: true, mode: 'skipped' }))
+  }, [updateOnboarding])
+
+  const handleCompleteStage = useCallback(
+    (stage: OnboardingStage) => {
+      if (replayStage) {
+        setReplayStage(null)
+        return
+      }
+      updateOnboarding((prev) => {
+        const seenStages = { ...prev.seenStages, [stage]: true }
+        const allSeen = Boolean(seenStages.prepare && seenStages.ready && seenStages.playing)
+        return {
+          ...prev,
+          welcomeSeen: true,
+          mode: allSeen ? 'done' : prev.mode,
+          seenStages,
+        }
+      })
+    },
+    [replayStage, updateOnboarding],
+  )
+
+  function handleOpenHelp() {
+    if (settingsOpen) setSettingsOpen(false)
+    if (currentStage) {
+      setReplayStage(currentStage)
+      return
+    }
+    setMode('prepare')
+    setReplayStage('prepare')
+  }
+
+  function dismissAccountNudge() {
+    updateOnboarding((prev) => ({ ...prev, accountNudgeDismissed: true }))
+  }
+
   const actionBarProps = {
     phase: racha.phase,
     match: racha.match,
@@ -311,15 +390,26 @@ export function RachaScreen({
           </button>
           <p className="brand brand-compact">Meu Racha</p>
           {canEdit ? (
-            <button
-              type="button"
-              className={`btn btn-ghost racha-settings-btn ${settingsOpen ? 'is-active' : ''}`}
-              onClick={toggleSettings}
-              aria-expanded={settingsOpen}
-              aria-controls="racha-settings"
-            >
-              Config
-            </button>
+            <div className="racha-topbar-actions">
+              <button
+                type="button"
+                className="btn btn-ghost help-btn"
+                onClick={handleOpenHelp}
+                aria-label="Como usar esta tela"
+                title="Dicas rápidas desta tela"
+              >
+                ?
+              </button>
+              <button
+                type="button"
+                className={`btn btn-ghost racha-settings-btn ${settingsOpen ? 'is-active' : ''}`}
+                onClick={toggleSettings}
+                aria-expanded={settingsOpen}
+                aria-controls="racha-settings"
+              >
+                Config
+              </button>
+            </div>
           ) : (
             <span className="live-pill racha-view-pill">Só ver</span>
           )}
@@ -329,7 +419,14 @@ export function RachaScreen({
           <h1>{title}</h1>
           <p className="racha-meta">
             {isLocalMode ? (
-              <span>No aparelho · sem internet</span>
+              <>
+                <span>No aparelho · sem internet</span>
+                {onGoOnline ? (
+                  <button type="button" className="local-account-chip" onClick={onGoOnline}>
+                    Criar conta · link ao vivo →
+                  </button>
+                ) : null}
+              </>
             ) : (
               <>
                 <span>{code}</span>
@@ -348,26 +445,56 @@ export function RachaScreen({
               className={`desk-tab ${showPrepareDesk ? 'is-active' : ''}`}
               onClick={() => openDesk('prepare')}
             >
-              Preparar
+              <span className="desk-tab-step" aria-hidden="true">1</span>
+              <span>Preparar</span>
             </button>
             <button
               type="button"
-              className={`desk-tab ${showLiveDesk ? 'is-active' : ''}`}
+              className={`desk-tab ${showLiveDesk ? 'is-active' : ''} ${live ? 'is-ready' : ''}`}
               onClick={() => openDesk('live')}
               disabled={!live}
+              title={!live ? 'Sorteie os times primeiro para abrir Em campo' : undefined}
             >
-              Em campo
+              <span className="desk-tab-step" aria-hidden="true">2</span>
+              <span>Em campo</span>
             </button>
             <button
               type="button"
               className={`desk-tab ${showRankingDesk ? 'is-active' : ''}`}
               onClick={() => openDesk('ranking')}
             >
-              Ranking
+              <span className="desk-tab-step" aria-hidden="true">3</span>
+              <span>Ranking</span>
             </button>
           </nav>
         ) : null}
       </header>
+
+      {isLocalMode &&
+      onGoOnline &&
+      !settingsOpen &&
+      racha.history.length > 0 &&
+      !onboarding.accountNudgeDismissed ? (
+        <aside className="account-nudge-card" aria-label="Convite para criar conta">
+          <div className="account-nudge-copy">
+            <strong>Quer mandar o link ao vivo pra galera?</strong>
+            <p>Crie uma conta grátis para compartilhar o placar em tempo real e salvar o ranking na nuvem.</p>
+          </div>
+          <div className="account-nudge-actions">
+            <button type="button" className="btn btn-primary btn-sm" onClick={onGoOnline}>
+              Criar conta grátis
+            </button>
+            <button
+              type="button"
+              className="btn btn-icon account-nudge-close"
+              aria-label="Dispensar aviso"
+              onClick={dismissAccountNudge}
+            >
+              ×
+            </button>
+          </div>
+        </aside>
+      ) : null}
 
       {error ? (
         <div className="toast toast-error" role="alert">
@@ -585,6 +712,7 @@ export function RachaScreen({
             onReorderQueuePlayers={racha.reorderQueuePlayers}
             goals={racha.goals}
             onAddGoal={canEdit ? racha.addGoal : undefined}
+            onUpdateGoal={canEdit ? racha.updateGoal : undefined}
             onRemoveGoal={canEdit ? racha.removeGoal : undefined}
             onTimerStatusChange={onTimerStatusChange}
             onSubstitute={canEdit ? () => setSwapTarget({ mode: 'pick' }) : undefined}
@@ -757,6 +885,16 @@ export function RachaScreen({
           onCancel={() => setDeleteConfirmOpen(false)}
         />
       ) : null}
+
+      <OnboardingTour
+        openWelcome={openWelcome}
+        activeStage={activeTourStage}
+        isLocalMode={isLocalMode}
+        onStartTour={handleStartTour}
+        onSkipAll={handleSkipAllTour}
+        onCompleteStage={handleCompleteStage}
+        onGoOnline={onGoOnline}
+      />
     </main>
   )
 }

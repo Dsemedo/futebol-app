@@ -155,12 +155,12 @@ export const MatchTimer = memo(function MatchTimer({
       <p className="timer-status">
         {playing
           ? finished
-            ? 'Tempo esgotado — marque o vencedor'
+            ? 'Tempo esgotado — marque quem ganhou abaixo'
               : timer.status === 'paused'
                 ? atFullTime
                   ? readOnly
                     ? 'Próxima partida pronta'
-                    : 'Próxima partida pronta — aperte Começar pra soltar o cronômetro'
+                    : 'Próxima partida pronta — toque em Iniciar partida'
                   : onSubstitute && !readOnly
                     ? 'Pausado · toque num jogador pra trocar'
                     : 'Pausado'
@@ -168,8 +168,8 @@ export const MatchTimer = memo(function MatchTimer({
                 ? 'Partida em andamento — tempo na tela de bloqueio'
                 : 'Partida em andamento'
           : readOnly
-            ? 'Aguardando o organizador começar'
-            : 'Defina o tempo e comece quando estiver pronto'}
+            ? 'Aguardando o organizador iniciar a partida'
+            : 'Ajuste a duração e toque em Iniciar partida quando estiver pronto'}
       </p>
 
       {showLockBanner ? (
@@ -183,7 +183,7 @@ export const MatchTimer = memo(function MatchTimer({
 
       {!readOnly && (!playing || timer.status !== 'running') ? (
         <div className="timer-duration">
-          <span>Duração</span>
+          <span>Duração (min)</span>
           <div className="stepper">
             <button
               type="button"
@@ -239,7 +239,7 @@ export const MatchTimer = memo(function MatchTimer({
                 onResume()
               }}
             >
-              {finished ? 'Recomeçar' : atFullTime ? 'Começar' : 'Continuar'}
+              {finished ? 'Recomeçar' : atFullTime ? 'Iniciar partida' : 'Continuar'}
             </button>
           )}
           <button

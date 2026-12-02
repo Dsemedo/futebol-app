@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { createPortal } from 'react-dom'
 
 type Props = {
   onClose: () => void
@@ -13,7 +14,7 @@ export function PrivacySheet({ onClose }: Props) {
     return () => document.removeEventListener('keydown', onKeyDown)
   }, [onClose])
 
-  return (
+  return createPortal(
     <div
       className="sheet-backdrop"
       role="dialog"
@@ -45,6 +46,7 @@ export function PrivacySheet({ onClose }: Props) {
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

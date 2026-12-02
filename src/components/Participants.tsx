@@ -148,13 +148,15 @@ export function Participants({
 
       {!readOnly ? (
         <div className="participants-entry-box">
-          <form className="add-form" onSubmit={handleSubmit}>
+          <form className="add-form" data-tour="add-player" onSubmit={handleSubmit}>
             <label className="sr-only" htmlFor="player-name">
               Nome e sobrenome do jogador
             </label>
             <input
               id="player-name"
               type="text"
+              className={nameError ? 'is-invalid' : ''}
+              aria-invalid={Boolean(nameError)}
               value={name}
               onChange={(event) => {
                 setName(event.target.value)
@@ -162,8 +164,8 @@ export function Participants({
               }}
               placeholder={
                 drawn
-                  ? 'Chegou agora? Nome e sobrenome'
-                  : 'Nome e sobrenome (ex: Luiz Pelissoni)'
+                  ? 'Chegou agora? Nome + sobrenome'
+                  : 'Nome e sobrenome'
               }
               autoComplete="off"
               maxLength={40}
@@ -241,11 +243,18 @@ export function Participants({
       </div>
 
       {players.length === 0 ? (
-        <p className="empty">
-          {readOnly
-            ? 'Aguardando o organizador…'
-            : 'Ninguém na lista de hoje ainda. Toque num nome do elenco ou cadastre nome e sobrenome.'}
-        </p>
+        <div className="empty-state">
+          <p className="empty-state-title">
+            {readOnly ? 'Aguardando o organizador…' : 'Lista de hoje vazia'}
+          </p>
+          {!readOnly ? (
+            <p className="empty-state-sub">
+              {availableRoster.length > 0
+                ? `Digite um nome para puxar do elenco ou cadastre pelo menos ${needed} jogadores (nome e sobrenome).`
+                : `Cadastre pelo menos ${needed} jogadores com nome e sobrenome para liberar o sorteio de Time A e Time B.`}
+            </p>
+          ) : null}
+        </div>
       ) : (
         groups.map((group) => (
           <div key={group.key} className="list-group">

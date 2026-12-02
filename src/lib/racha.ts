@@ -19,6 +19,11 @@ export function shuffle<T>(items: T[]): T[] {
   return copy
 }
 
+/** Label of a team on the field: the team that stays is always side A. */
+export function fieldSideLabel(side: 'A' | 'B'): string {
+  return side === 'A' ? 'Time A' : 'Time B'
+}
+
 /** Team label from the first player on the roster, e.g. "Time Luis". */
 export function teamNameFromCaptain(
   players: Player[],

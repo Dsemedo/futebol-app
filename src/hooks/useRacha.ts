@@ -30,6 +30,8 @@ import {
   withCaptainName,
   type RoundResolution,
   type TeamFormMode,
+  currentStintMatchNumber,
+  fieldSideLabel,
 } from '../lib/racha'
 import { clearRachaState, loadRachaState, saveRachaState } from '../lib/storage'
 import {
@@ -131,6 +133,13 @@ type Action =
   | {
       type: 'ADD_GOAL'
       side: 'B'
+      playerId: string | null
+      ownGoal: boolean
+      assistPlayerId?: string | null
+    }
+  | {
+      type: 'UPDATE_GOAL'
+      id: string
       playerId: string | null
       ownGoal: boolean
       assistPlayerId?: string | null
@@ -550,6 +559,23 @@ function reduce(state: State, action: Action): State {
       const [valid] = sanitizeGoalsForMatch([goal], state.match)
       if (!valid) return state
       return { ...state, goals: [...state.goals, valid] }
+    }
+
+    case 'UPDATE_GOAL': {
+      if (!state.match || state.phase !== 'playing') return state
+      const current = state.goals.find((goal) => goal.id === action.id)
+      if (!current) return state
+      const next: MatchGoal = { ...current, playerId: action.playerId }
+      delete next.ownGoal
+      delete next.assistPlayerId
+      if (action.ownGoal) next.ownGoal = true
+      else if (action.assistPlayerId) next.assistPlayerId = action.assistPlayerId
+      const [valid] = sanitizeGoalsForMatch([next], state.match)
+      if (!valid) return state
+      return {
+        ...state,
+        goals: state.goals.map((goal) => (goal.id === action.id ? valid : goal)),
+      }
     }
 
     case 'REMOVE_GOAL': {
@@ -972,17 +998,29 @@ function reduce(state: State, action: Action): State {
       resolution.history.winnerPlayerIds = [...fieldWinner.playerIds]
       resolution.history.loserPlayerIds = [...fieldLoser.playerIds]
       const goals = goalsForResult(state, action.side, action.goals)
+      const finished = finishWithGoals(
+        state,
+        {
+          ...applyRotation(base, resolution),
+          loans: [],
+          matchSwaps: [],
+        },
+        goals,
+        action.side === 'A' ? ['A', 'B'] : ['B', 'A'],
+      )
+      // On the field teams are always "Time A" (stays) and "Time B" (challenger).
+      const challengerCame =
+        finished.match &&
+        finished.match.sideA.id === winner.id &&
+        finished.match.sideB.id !== loser.id
+      const message = challengerCame
+        ? `${fieldSideLabel(action.side)} ganhou e segue em campo como Time A (${currentStintMatchNumber(finished.match!.sideA)}ª partida). O próximo time entrou como Time B.`
+        : finished.lastMessage
+            ?.replace(winner.name, fieldSideLabel(action.side))
+            .replace(loser.name, fieldSideLabel(action.side === 'A' ? 'B' : 'A'))
       return {
-        ...finishWithGoals(
-          state,
-          {
-            ...applyRotation(base, resolution),
-            loans: [],
-            matchSwaps: [],
-          },
-          goals,
-          action.side === 'A' ? ['A', 'B'] : ['B', 'A'],
-        ),
+        ...finished,
+        lastMessage: message ?? finished.lastMessage,
         undo: undoSnapshot(state, 'Resultado desfeito'),
       }
     }
@@ -992,23 +1030,30 @@ function reduce(state: State, action: Action): State {
       const fieldSideA = state.match.sideA
       const fieldSideB = state.match.sideB
       const base = lineupBeforeRotation(state)
-      const resolution = resolveDraw(base.match!.sideA, base.match!.sideB, action.nextFirst)
+      const baseA = base.match!.sideA
+      const baseB = base.match!.sideB
+      const resolution = resolveDraw(baseA, baseB, action.nextFirst)
       resolution.history.drawSides = [
         { name: fieldSideA.name, playerIds: [...fieldSideA.playerIds] },
         { name: fieldSideB.name, playerIds: [...fieldSideB.playerIds] },
       ]
       const goals = goalsForResult(state, 'draw', action.goals)
+      const finished = finishWithGoals(
+        state,
+        {
+          ...applyRotation(base, resolution),
+          loans: [],
+          matchSwaps: [],
+        },
+        goals,
+        ['A', 'B'],
+      )
+      const message = finished.lastMessage
+        ?.replace(baseA.name, fieldSideLabel('A'))
+        .replace(baseB.name, fieldSideLabel('B'))
       return {
-        ...finishWithGoals(
-          state,
-          {
-            ...applyRotation(base, resolution),
-            loans: [],
-            matchSwaps: [],
-          },
-          goals,
-          ['A', 'B'],
-        ),
+        ...finished,
+        lastMessage: message ?? finished.lastMessage,
         undo: undoSnapshot(state, 'Resultado desfeito'),
       }
     }
@@ -1219,6 +1264,18 @@ export function useRacha() {
     [],
   )
 
+  const updateGoal = useCallback(
+    (
+      id: string,
+      playerId: string | null,
+      ownGoal = false,
+      assistPlayerId?: string | null,
+    ) => {
+      dispatch({ type: 'UPDATE_GOAL', id, playerId, ownGoal, assistPlayerId })
+    },
+    [],
+  )
+
   const removeGoal = useCallback((id: string) => {
     dispatch({ type: 'REMOVE_GOAL', id })
   }, [])
@@ -1322,6 +1379,7 @@ export function useRacha() {
     declareWinner,
     declareDraw,
     addGoal,
+    updateGoal,
     removeGoal,
     pauseClock,
     resumeClock,

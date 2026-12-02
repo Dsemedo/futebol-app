@@ -2,7 +2,14 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Match, MatchGoal, Player } from '../types'
 import { goalAssistName, goalMinute, goalScorerName } from '../lib/goals'
-import { teamNameFromCaptain } from '../lib/racha'
+import { fieldSideLabel } from '../lib/racha'
+
+export type GoalUpdater = (
+  id: string,
+  playerId: string | null,
+  ownGoal?: boolean,
+  assistPlayerId?: string | null,
+) => void
 
 type Props = {
   match: Match
@@ -15,16 +22,27 @@ type Props = {
     ownGoal?: boolean,
     assistPlayerId?: string | null,
   ) => void
+  /** Fills in who scored / assisted a goal that was registered with a single tap. */
+  onUpdateGoal?: GoalUpdater
   onRemoveGoal?: (id: string) => void
 }
 
-export function GoalPanel({ match, players, goals, readOnly = false, onAddGoal, onRemoveGoal }: Props) {
+export function GoalPanel({
+  match,
+  players,
+  goals,
+  readOnly = false,
+  onAddGoal,
+  onUpdateGoal,
+  onRemoveGoal,
+}: Props) {
   const [pickingSide, setPickingSide] = useState<'A' | 'B' | null>(null)
   const [pickingOwnGoal, setPickingOwnGoal] = useState(false)
   const [pickedScorerId, setPickedScorerId] = useState<string | null>(null)
+  const [editingGoalId, setEditingGoalId] = useState<string | null>(null)
   const canEdit = !readOnly && Boolean(onAddGoal)
-  const sideAName = teamNameFromCaptain(players, match.sideA.playerIds)
-  const sideBName = teamNameFromCaptain(players, match.sideB.playerIds)
+  const sideAName = fieldSideLabel('A')
+  const sideBName = fieldSideLabel('B')
 
   useEffect(() => {
     if (!pickingSide) return undefined
@@ -49,21 +67,35 @@ export function GoalPanel({ match, players, goals, readOnly = false, onAddGoal, 
     return players.find((player) => player.id === playerId)?.name ?? '?'
   }
 
-  function open(side: 'A' | 'B') {
+  /** One tap = the score goes up right away; scorer and assist come later (optional). */
+  function quickGoal(side: 'A' | 'B') {
+    onAddGoal?.(side, null)
+  }
+
+  function editGoal(goal: MatchGoal) {
+    setEditingGoalId(goal.id)
     setPickingOwnGoal(false)
     setPickedScorerId(null)
-    setPickingSide(side)
+    setPickingSide(goal.side)
   }
 
   function close() {
     setPickingSide(null)
     setPickingOwnGoal(false)
     setPickedScorerId(null)
+    setEditingGoalId(null)
   }
 
   function record(playerId: string | null, assistPlayerId: string | null = null) {
-    if (!pickingSide || !onAddGoal) return
-    onAddGoal(pickingSide, playerId, pickingOwnGoal, assistPlayerId)
+    if (!pickingSide) return
+    if (editingGoalId) {
+      // "Não sei" keeps the goal exactly as it was registered.
+      if (playerId !== null || pickingOwnGoal) {
+        onUpdateGoal?.(editingGoalId, playerId, pickingOwnGoal, assistPlayerId)
+      }
+    } else {
+      onAddGoal?.(pickingSide, playerId, pickingOwnGoal, assistPlayerId)
+    }
     close()
   }
 
@@ -85,26 +117,33 @@ export function GoalPanel({ match, players, goals, readOnly = false, onAddGoal, 
   return (
     <section className="goal-panel" aria-label="Gols da partida">
       {canEdit ? (
-        <div className="goal-buttons">
-          <button
-            type="button"
-            className="btn btn-goal side-a"
-            aria-label={`Gol do ${sideAName}`}
-            onClick={() => open('A')}
-          >
-            <span className="btn-goal-verb">⚽ Gol</span>
-            <span className="btn-goal-name">{sideAName}</span>
-          </button>
-          <button
-            type="button"
-            className="btn btn-goal side-b"
-            aria-label={`Gol do ${sideBName}`}
-            onClick={() => open('B')}
-          >
-            <span className="btn-goal-verb">⚽ Gol</span>
-            <span className="btn-goal-name">{sideBName}</span>
-          </button>
-        </div>
+        <>
+          <div className="goal-buttons" data-tour="goal-buttons">
+            <button
+              type="button"
+              className="btn btn-goal side-a"
+              aria-label={`Gol do ${sideAName}`}
+              onClick={() => quickGoal('A')}
+            >
+              <span className="btn-goal-verb">⚽ +1 Gol</span>
+              <span className="btn-goal-name">{sideAName}</span>
+            </button>
+            <button
+              type="button"
+              className="btn btn-goal side-b"
+              aria-label={`Gol do ${sideBName}`}
+              onClick={() => quickGoal('B')}
+            >
+              <span className="btn-goal-verb">⚽ +1 Gol</span>
+              <span className="btn-goal-name">{sideBName}</span>
+            </button>
+          </div>
+          {goals.length === 0 ? (
+            <p className="goal-quick-hint">
+              1 toque soma no placar · autor e assistência ficam opcionais depois
+            </p>
+          ) : null}
+        </>
       ) : null}
 
       {goals.length > 0 ? (
@@ -118,20 +157,27 @@ export function GoalPanel({ match, players, goals, readOnly = false, onAddGoal, 
                 <span className="goal-minute">{minute ?? ''}</span>
                 <span className="goal-who">
                   <span className={`goal-dot side-${goal.side === 'A' ? 'a' : 'b'}`} aria-hidden="true" />
-                  {goalScorerName(goal, players)}
+                  {!goal.playerId && !goal.ownGoal ? 'Gol' : goalScorerName(goal, players)}
                   {assistName ? <span className="goal-assist"> · passe de {assistName}</span> : null}
                   <span className="goal-team"> · {teamName}</span>
                 </span>
-                {canEdit && onRemoveGoal ? (
-                  <button
-                    type="button"
-                    className="goal-remove"
-                    onClick={() => onRemoveGoal(goal.id)}
-                    aria-label={`Remover gol de ${goalScorerName(goal, players)}`}
-                  >
-                    ×
-                  </button>
-                ) : null}
+                <span className="goal-actions">
+                  {canEdit && onUpdateGoal && !goal.playerId && !goal.ownGoal ? (
+                    <button type="button" className="goal-who-btn" onClick={() => editGoal(goal)}>
+                      Quem fez?
+                    </button>
+                  ) : null}
+                  {canEdit && onRemoveGoal ? (
+                    <button
+                      type="button"
+                      className="goal-remove"
+                      onClick={() => onRemoveGoal(goal.id)}
+                      aria-label={`Remover gol: ${goalScorerName(goal, players)} (${teamName})`}
+                    >
+                      ×
+                    </button>
+                  ) : null}
+                </span>
               </li>
             )
           })}

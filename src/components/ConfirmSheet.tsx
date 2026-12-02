@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { createPortal } from 'react-dom'
 
 type Props = {
   title: string
@@ -31,7 +32,7 @@ export function ConfirmSheet({
     return () => document.removeEventListener('keydown', onKeyDown)
   }, [busy, onCancel])
 
-  return (
+  return createPortal(
     <div
       className="sheet-backdrop"
       role="dialog"
@@ -66,6 +67,7 @@ export function ConfirmSheet({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
