@@ -3,7 +3,7 @@ import type { MonthlyTally, Player, ScorerTally } from '../types'
 import {
   buildAvailableRoster,
   normalizeTextKey,
-  validateFullPlayerName,
+  validatePlayerAddition,
 } from '../lib/roster'
 
 type Props = {
@@ -15,7 +15,7 @@ type Props = {
   roster?: string[]
   monthlyScorers?: MonthlyTally
   nightScorers?: ScorerTally[]
-  onAdd: (name: string) => void
+  onAdd: (name: string, fromRoster?: boolean) => void
   onRemove: (id: string) => void
   onReorder: (fromIndex: number, toIndex: number) => void
   onPlayersPerTeam: (value: number) => void
@@ -53,15 +53,11 @@ export function Participants({
   const matchingSuggestions = useMemo(() => {
     if (!queryKey) return []
     return availableRoster
-      .filter((candidate) => {
-        const key = normalizeTextKey(candidate.name)
-        return (
-          key.startsWith(queryKey) ||
-          key.includes(` ${queryKey}`) ||
-          key.includes(queryKey)
-        )
-      })
+      .map((candidate) => ({ candidate, key: normalizeTextKey(candidate.name) }))
+      .filter(({ key }) => key.includes(queryKey))
+      .sort((a, b) => Number(b.key === queryKey) - Number(a.key === queryKey))
       .slice(0, 6)
+      .map(({ candidate }) => candidate)
   }, [availableRoster, queryKey])
 
   const needed = playersPerTeam * 2
@@ -90,49 +86,30 @@ export function Participants({
         ]
   ).filter((group) => group.entries.length > 0)
 
-  function handleSelectFromRoster(candidateName: string) {
+  function addParticipant(rawName: string, fromRoster = false) {
     if (readOnly) return
-    const validation = validateFullPlayerName(candidateName)
-    if (!validation.ok) {
-      setName(`${candidateName.replace(/\./g, '').trim()} `)
-      setNameError(validation.error)
+    const validation = validatePlayerAddition(rawName, {
+      players,
+      roster,
+      monthlyScorers,
+      nightScorers,
+    }, fromRoster)
+    if (validation.ok === false) {
+      setNameError(
+        matchingSuggestions.length > 0
+          ? `${validation.error} Se for alguém do elenco, toque no nome abaixo.`
+          : validation.error,
+      )
       return
     }
     setNameError(null)
-    onAdd(validation.formatted)
+    onAdd(validation.formatted, fromRoster)
     setName('')
   }
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault()
-    if (readOnly) return
-
-    // If the typed name matches a known player in the roster, use the canonical name
-    const exactMatch = availableRoster.find(
-      (candidate) => normalizeTextKey(candidate.name) === queryKey,
-    )
-    if (exactMatch) {
-      handleSelectFromRoster(exactMatch.name)
-      return
-    }
-
-    // If user typed a single word or partial name that uniquely matches 1 person in the roster,
-    // point them to the suggestion or validate full name
-    const validation = validateFullPlayerName(name)
-    if (!validation.ok) {
-      if (matchingSuggestions.length > 0) {
-        setNameError(
-          `${validation.error} Se for alguém do elenco abaixo, basta tocar no nome!`,
-        )
-      } else {
-        setNameError(validation.error)
-      }
-      return
-    }
-
-    setNameError(null)
-    onAdd(validation.formatted)
-    setName('')
+    addParticipant(name)
   }
 
   return (
@@ -150,7 +127,7 @@ export function Participants({
         <div className="participants-entry-box">
           <form className="add-form" data-tour="add-player" onSubmit={handleSubmit}>
             <label className="sr-only" htmlFor="player-name">
-              Nome e sobrenome do jogador
+              Nome do jogador
             </label>
             <input
               id="player-name"
@@ -162,11 +139,7 @@ export function Participants({
                 setName(event.target.value)
                 if (nameError) setNameError(null)
               }}
-              placeholder={
-                drawn
-                  ? 'Chegou agora? Nome + sobrenome'
-                  : 'Nome e sobrenome'
-              }
+              placeholder={drawn ? 'Chegou agora? Digite o nome' : 'Nome do jogador'}
               autoComplete="off"
               maxLength={40}
             />
@@ -190,7 +163,7 @@ export function Participants({
                     key={item.name}
                     type="button"
                     className="roster-chip is-highlight"
-                    onClick={() => handleSelectFromRoster(item.name)}
+                    onClick={() => addParticipant(item.name, true)}
                   >
                     <span className="roster-chip-plus">+</span>
                     <strong>{item.name}</strong>
@@ -250,8 +223,8 @@ export function Participants({
           {!readOnly ? (
             <p className="empty-state-sub">
               {availableRoster.length > 0
-                ? `Digite um nome para puxar do elenco ou cadastre pelo menos ${needed} jogadores (nome e sobrenome).`
-                : `Cadastre pelo menos ${needed} jogadores com nome e sobrenome para liberar o sorteio de Time A e Time B.`}
+                ? `Digite um nome para puxar do elenco ou cadastre pelo menos ${needed} jogadores.`
+                : `Cadastre pelo menos ${needed} jogadores para liberar o sorteio de Time A e Time B.`}
             </p>
           ) : null}
         </div>

@@ -21,31 +21,19 @@ export type NameValidationResult =
   | { ok: true; formatted: string }
   | { ok: false; error: string }
 
-/**
- * Validate a new player name:
- * - Requires at least 2 words (Nome + Sobrenome or Nome + Apelido/Posição)
- * - Neither the first nor the second word may be a 1-letter abbreviation (e.g. "Luiz P" or "Luiz P.")
- */
-export function validateFullPlayerName(raw: string): NameValidationResult {
+export function validatePlayerName(raw: string): NameValidationResult {
   const cleaned = cleanPlayerName(raw)
-  if (!cleaned) {
-    return { ok: false, error: 'Digite o nome e sobrenome do jogador.' }
+  if (!cleaned || !cleaned.replace(/\./g, '').trim()) {
+    return { ok: false, error: 'Digite o nome do jogador.' }
   }
 
-  const words = cleaned
-    .split(' ')
-    .map((w) => w.replace(/\./g, '').trim())
-    .filter(Boolean)
-
-  if (words.length < 2) {
-    return {
-      ok: false,
-      error: 'Informe nome e sobrenome (ex: "Luiz Pelissoni") para não duplicar no ranking.',
-    }
-  }
+  const words = cleaned.split(' ')
+  if (words.length === 1) return { ok: true, formatted: cleaned }
 
   const connectors = new Set(['de', 'da', 'do', 'dos', 'das', 'e'])
-  const significantWords = words.filter((w) => !connectors.has(w.toLowerCase()))
+  const significantWords = words
+    .map((word) => word.replace(/\./g, ''))
+    .filter((word) => word && !connectors.has(word.toLowerCase()))
 
   if (significantWords.length < 2) {
     return {
@@ -64,14 +52,51 @@ export function validateFullPlayerName(raw: string): NameValidationResult {
   return { ok: true, formatted: cleaned }
 }
 
-/** Sanitize a persisted roster list of player names (only valid Nome + Sobrenome). */
+type RosterContext = {
+  roster: string[]
+  players: Player[]
+  monthlyScorers: MonthlyTally
+  nightScorers?: ScorerTally[]
+}
+
+export function validatePlayerAddition(
+  raw: string,
+  { roster, players, monthlyScorers, nightScorers = [] }: RosterContext,
+  fromRoster = false,
+): NameValidationResult {
+  const validation = validatePlayerName(raw)
+  if (!validation.ok) return validation
+
+  const key = normalizeTextKey(validation.formatted)
+  const hasSurname = key.includes(' ')
+  const alreadyPlaying = players.some((player) => normalizeTextKey(player.name) === key)
+  const knownNames = [
+    ...roster,
+    ...nightScorers.map((entry) => entry.name),
+    ...Object.values(monthlyScorers).flatMap((entries) => entries.map((entry) => entry.name)),
+  ]
+  const knownName = knownNames.find((name) => normalizeTextKey(name) === key)
+  if (!hasSurname && (alreadyPlaying || (knownName && !fromRoster))) {
+    return {
+      ok: false,
+      error: 'Já existe um jogador com esse nome. Informe nome e sobrenome da outra pessoa.',
+    }
+  }
+  if (alreadyPlaying) {
+    return { ok: false, error: 'Esse nome já está na lista.' }
+  }
+
+  return { ok: true, formatted: knownName ? cleanPlayerName(knownName) : validation.formatted }
+}
+
+/** Sanitize a persisted roster list of player names. */
 export function normalizeRoster(value: unknown): string[] {
   if (!Array.isArray(value)) return []
   const seen = new Set<string>()
   const out: string[] = []
   for (const item of value) {
     if (typeof item !== 'string') continue
-    const validation = validateFullPlayerName(item)
+    const validation = validatePlayerName(item)
     if (!validation.ok || validation.formatted.length > 60) continue
     const key = normalizeTextKey(validation.formatted)
     if (seen.has(key)) continue
@@ -82,9 +107,9 @@ export function normalizeRoster(value: unknown): string[] {
   return out
 }
 
-/** Add a name to the saved roster if it has Nome + Sobrenome and is not already present. */
+/** Add a distinct name to the saved roster. */
 export function addNameToRoster(roster: string[], name: string): string[] {
-  const validation = validateFullPlayerName(name)
+  const validation = validatePlayerName(name)
   if (!validation.ok) return roster
   const cleaned = validation.formatted
   const key = normalizeTextKey(cleaned)
@@ -103,19 +128,13 @@ export type RosterCandidate = {
 /**
  * Build the unified list of known players for a racha (excluding those already in tonight's list),
  * combining the explicit `roster`, `monthlyScorers`, and `nightScorers`.
- * Only includes players with valid Nome + Sobrenome so legacy single-name entries cannot bypass validation.
  */
-export function buildAvailableRoster(params: {
-  roster: string[]
-  players: Player[]
-  monthlyScorers: MonthlyTally
-  nightScorers?: ScorerTally[]
-}): RosterCandidate[] {
+export function buildAvailableRoster(params: RosterContext): RosterCandidate[] {
   const activeKeys = new Set(params.players.map((p) => normalizeTextKey(p.name)))
   const byKey = new Map<string, RosterCandidate>()
 
   const upsert = (rawName: string, goals = 0, assists = 0) => {
-    const validation = validateFullPlayerName(rawName)
+    const validation = validatePlayerName(rawName)
     if (!validation.ok) return
     const name = validation.formatted
     const key = normalizeTextKey(name)

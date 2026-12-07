@@ -2,22 +2,24 @@ import assert from 'node:assert/strict'
 import {
   addNameToRoster,
   buildAvailableRoster,
-  validateFullPlayerName,
+  normalizeRoster,
+  validatePlayerName,
 } from './roster'
 import { emptyState, reducer } from '../hooks/useRacha'
 
-// 1. Validate full player name (Nome + Sobrenome without 1-letter abbreviations)
+// 1. Accept a single name and validate surnames when supplied.
 {
-  assert.equal(validateFullPlayerName('Luiz').ok, false)
-  assert.equal(validateFullPlayerName('Luiz P').ok, false)
-  assert.equal(validateFullPlayerName('Luiz P.').ok, false)
-  assert.equal(validateFullPlayerName('Luiz de').ok, false)
+  assert.deepEqual(validatePlayerName('  Luiz  '), { ok: true, formatted: 'Luiz' })
+  assert.equal(validatePlayerName(' ').ok, false)
+  assert.equal(validatePlayerName('Luiz P').ok, false)
+  assert.equal(validatePlayerName('Luiz P.').ok, false)
+  assert.equal(validatePlayerName('Luiz de').ok, false)
 
-  const valid1 = validateFullPlayerName('  Luiz   Pelissoni ')
+  const valid1 = validatePlayerName('  Luiz   Pelissoni ')
   assert.equal(valid1.ok, true)
   if (valid1.ok) assert.equal(valid1.formatted, 'Luiz Pelissoni')
 
-  const valid2 = validateFullPlayerName('João de Souza')
+  const valid2 = validatePlayerName('João de Souza')
   assert.equal(valid2.ok, true)
   if (valid2.ok) assert.equal(valid2.formatted, 'João de Souza')
 }
@@ -67,14 +69,15 @@ import { emptyState, reducer } from '../hooks/useRacha'
   assert.deepEqual(s.roster, ['Luiz Pelissoni'])
 }
 
-// 3. addNameToRoster and buildAvailableRoster ignore legacy single-word or abbreviated names
+// 3. Single names survive roster normalization and appear in suggestions.
 {
   let r: string[] = []
   r = addNameToRoster(r, 'Luiz Pelissoni')
   r = addNameToRoster(r, 'luiz pelissoni')
   r = addNameToRoster(r, 'Cauan')
   r = addNameToRoster(r, 'Gabriel H.')
-  assert.deepEqual(r, ['Luiz Pelissoni'])
+  assert.deepEqual(r, ['Cauan', 'Luiz Pelissoni'])
+  assert.deepEqual(normalizeRoster([' Cauan ', 'CauãN', 'Luiz Pelissoni']), r)
 
   const available = buildAvailableRoster({
     roster: ['Ballock', 'Diego Semedo'],
@@ -89,8 +92,50 @@ import { emptyState, reducer } from '../hooks/useRacha'
   })
   assert.deepEqual(
     available.map((item) => item.name),
-    ['Luiz Pelissoni', 'Diego Semedo'],
+    ['Cauan', 'Luiz Pelissoni', 'Ballock', 'Diego Semedo'],
   )
+}
+
+// 4. Reject identical names and allow a short name alongside a longer name.
+{
+  const add = (state: typeof emptyState, name: string, fromRoster = false) =>
+    reducer(state, { type: 'ADD_PLAYER', name, fromRoster })
+
+  const first = add(emptyState, 'João')
+  assert.deepEqual(first.roster, ['João'])
+  const duplicate = add(first, ' joao ')
+  assert.equal(duplicate.players.length, 1)
+  assert.match(duplicate.lastMessage ?? '', /nome e sobrenome/)
+  const second = add(duplicate, 'João Silva')
+  assert.deepEqual(second.players.map((player) => player.name), ['João', 'João Silva'])
+  assert.equal(add(second, 'JOAO SILVA').players.length, 2)
+
+  const fullNameFirst = add(emptyState, 'João Silva')
+  assert.deepEqual(add(fullNameFirst, 'João').players.map((player) => player.name), ['João Silva', 'João'])
+  const savedFullName = reducer(fullNameFirst, { type: 'FULL_RESET' })
+  assert.equal(add(savedFullName, 'João').players[0].name, 'João')
+
+  const nextNight = reducer(second, { type: 'FULL_RESET' })
+  assert.equal(add(nextNight, 'João').players.length, 0)
+  const returning = add(nextNight, 'joao', true)
+  assert.equal(returning.players[0].name, 'João')
+  assert.equal(add(returning, 'João', true).players.length, 1)
+  assert.equal(add(add(nextNight, 'João Silva'), 'João', true).players.length, 2)
+
+  const ranked = {
+    ...emptyState,
+    monthlyScorers: {
+      '2026-11': [{ playerId: '1', name: 'João da Silva', goals: 1 }],
+    },
+  }
+  assert.equal(add(ranked, 'João').players[0].name, 'João')
+  const rankedShortName = {
+    ...emptyState,
+    monthlyScorers: {
+      '2026-11': [{ playerId: '1', name: 'João', goals: 1 }],
+    },
+  }
+  assert.equal(add(rankedShortName, 'joao').players.length, 0)
 }
 
 console.log('roster.test.ts: ok')

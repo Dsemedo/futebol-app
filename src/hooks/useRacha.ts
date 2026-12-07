@@ -55,7 +55,7 @@ import {
   scorerLabels,
   type ResultGoals,
 } from '../lib/goals'
-import { addNameToRoster, normalizeRoster, normalizeTextKey } from '../lib/roster'
+import { addNameToRoster, normalizeRoster, normalizeTextKey, validatePlayerAddition } from '../lib/roster'
 
 type State = {
   players: Player[]
@@ -108,7 +108,7 @@ type UndoState = Pick<
 export type SwapScope = 'all' | 'match'
 
 type Action =
-  | { type: 'ADD_PLAYER'; name: string }
+  | { type: 'ADD_PLAYER'; name: string; fromRoster?: boolean }
   | { type: 'REMOVE_PLAYER'; id: string }
   | { type: 'REMOVE_FROM_ROSTER'; name: string }
   | { type: 'REORDER_PLAYERS'; fromIndex: number; toIndex: number }
@@ -585,16 +585,17 @@ function reduce(state: State, action: Action): State {
     }
 
     case 'ADD_PLAYER': {
-      const name = action.name.trim().replace(/\s+/g, ' ')
-      if (!name) return state
-      const nameKey = normalizeTextKey(name)
-      if (state.players.some((p) => normalizeTextKey(p.name) === nameKey)) {
-        return { ...state, lastMessage: 'Esse nome já está na lista.' }
+      const validation = validatePlayerAddition(action.name, {
+        players: state.players,
+        roster: state.roster,
+        monthlyScorers: state.monthlyScorers,
+        nightScorers: state.scorers,
+      }, action.fromRoster)
+      if (validation.ok === false) {
+        return { ...state, lastMessage: validation.error }
       }
 
-      const canonicalFromRoster = state.roster.find((r) => normalizeTextKey(r) === nameKey)
-      const finalName = canonicalFromRoster ?? name
-
+      const finalName = validation.formatted
       const player: Player = { id: createId(), name: finalName }
       const players = [...state.players, player]
       const roster = addNameToRoster(state.roster, finalName)
@@ -1192,8 +1193,8 @@ export function useRacha() {
     state.roster,
   ])
 
-  const addPlayer = useCallback((name: string) => {
-    dispatch({ type: 'ADD_PLAYER', name })
+  const addPlayer = useCallback((name: string, fromRoster = false) => {
+    dispatch({ type: 'ADD_PLAYER', name, fromRoster })
   }, [])
 
   const removePlayer = useCallback((id: string) => {

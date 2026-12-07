@@ -32,7 +32,7 @@ function getStageSteps(stage: OnboardingStage, isLocalMode: boolean): TourStep[]
       {
         target: '[data-tour="add-player"]',
         title: 'Adicione quem chegou',
-        body: 'Digite nome e sobrenome e toque em Adicionar. O sobrenome evita duplicar nomes no ranking do mês.',
+        body: 'Digite o nome e toque em Adicionar. Se já houver alguém cadastrado com esse mesmo nome, inclua o sobrenome.',
       },
       {
         target: '[data-tour="draw-teams"]',
@@ -186,7 +186,7 @@ export function OnboardingTour({
               <span className="onboarding-step-num">1</span>
               <div>
                 <strong>Monte a lista do dia</strong>
-                <span>Cadastre nome e sobrenome de quem chegou.</span>
+                <span>Cadastre o nome de quem chegou.</span>
               </div>
             </li>
             <li>
