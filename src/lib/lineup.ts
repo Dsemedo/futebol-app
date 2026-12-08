@@ -138,6 +138,7 @@ export function revertMatchSwaps(
     if ('side' in slot) return slot.side === 'A' ? next.match.sideA.playerIds : next.match.sideB.playerIds
     return next.queue.find((team) => team.id === slot.teamId)?.playerIds ?? null
   }
+  const fieldSide = (slot: Spot | LineupSlot) => ('side' in slot ? slot.side : null)
 
   for (const swap of [...swaps].reverse()) {
     const outSpot = locate(next, swap.outId)
@@ -145,8 +146,22 @@ export function revertMatchSwaps(
     if (!outSpot || !inSpot) continue
     const outNow = idsAt(next, outSpot)
     const inNow = idsAt(next, inSpot)
-    const outBack = homeIds(swap.outHome) ?? inNow
-    const inBack = homeIds(swap.inHome) ?? outNow
+    const outHome = homeIds(swap.outHome)
+    const inHome = homeIds(swap.inHome)
+    if (outNow === outHome && inNow === inHome) continue
+
+    // A later permanent swap may have filled the old field slot. Exchange the
+    // players' current slots in that case, keeping the permanent field lineup full.
+    if (fieldSide(outSpot) !== fieldSide(swap.inHome) || fieldSide(inSpot) !== fieldSide(swap.outHome)) {
+      if (outNow !== inNow) {
+        outNow[outSpot.index] = swap.inId
+        inNow[inSpot.index] = swap.outId
+      }
+      continue
+    }
+
+    const outBack = outHome ?? inNow
+    const inBack = inHome ?? outNow
     outNow.splice(outNow.indexOf(swap.outId), 1)
     inNow.splice(inNow.indexOf(swap.inId), 1)
     const moves: [string[], string, number][] = [

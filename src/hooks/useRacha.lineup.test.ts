@@ -25,6 +25,26 @@ const lineup = (state: State) => ({
   q: state.queue.map((team) => namesOf(state, team.playerIds)),
 })
 
+function nightWithTwoWaitingTeams(): State {
+  const names = [
+    'Alice', 'Bruno', 'Carlos', 'Diana', 'Edu', 'Felipe', 'Gabi', 'Hugo', 'Iara', 'João',
+    'Lia', 'Marcos', 'Nina', 'Otávio', 'Paulo', 'Rui', 'Sara', 'Tiago', 'Vera', 'Zeca',
+  ]
+  return run(
+    { ...emptyState, playersPerTeam: 5 },
+    ...names.map((name) => ({ type: 'ADD_PLAYER' as const, name })),
+    { type: 'DRAW_TEAMS', mode: 'arrival' },
+    { type: 'START_MATCH' },
+  )
+}
+
+function assertLineupComplete(state: State) {
+  assert.equal(state.match!.sideA.playerIds.length, state.playersPerTeam)
+  assert.equal(state.match!.sideB.playerIds.length, state.playersPerTeam)
+  const ids = [state.match!.sideA, state.match!.sideB, ...state.queue].flatMap((team) => team.playerIds)
+  assert.deepEqual(ids.sort(), state.players.map((player) => player.id).sort())
+}
+
 // Clock running: swaps work immediately without forcing a clock pause, and undo restores.
 {
   const start = nightWithMatch()
@@ -158,6 +178,66 @@ const lineup = (state: State) => ({
     payload: { ...start, matchSwaps: [{ outId: 1 }, 'lixo'] as never },
   })
   assert.deepEqual(hydrated.matchSwaps, [])
+}
+
+// Removing a player from the next team fills the vacancy before the result is entered.
+{
+  const start = nightWithTwoWaitingTeams()
+  const removed = reducer(start, { type: 'REMOVE_PLAYER', id: idOf(start, 'Lia') })
+  assert.equal(removed.queue[0].id, start.queue[0].id)
+  assert.deepEqual(lineup(removed).q, ['Marcos,Nina,Otávio,Paulo,Rui', 'Sara,Tiago,Vera,Zeca'])
+  const won = reducer(removed, { type: 'DECLARE_WINNER', side: 'A' })
+  assert.equal(lineup(won).b, lineup(removed).q[0])
+  assertLineupComplete(won)
+  const drawn = reducer(removed, { type: 'DECLARE_DRAW', nextFirst: 'A' })
+  assert.equal(lineup(drawn).a, lineup(removed).q[0])
+  assertLineupComplete(drawn)
+}
+
+// A permanent replacement keeps the winner at five when the temporary swap expires.
+{
+  const start = nightWithTwoWaitingTeams()
+  const temporary = reducer(start, {
+    type: 'SWAP_PLAYERS', outId: idOf(start, 'Alice'), inId: idOf(start, 'Lia'), scope: 'match',
+  })
+  const permanent = reducer(temporary, {
+    type: 'SWAP_PLAYERS', outId: idOf(start, 'Lia'), inId: idOf(start, 'Rui'), scope: 'all',
+  })
+  const synced = reducer(emptyState, { type: 'HYDRATE', payload: permanent })
+  const won = reducer(synced, { type: 'DECLARE_WINNER', side: 'A' })
+  assert.equal(lineup(won).a, 'Bruno,Carlos,Diana,Edu,Rui')
+  assert.equal(lineup(won).b, 'Marcos,Nina,Otávio,Paulo,Lia')
+  assert.ok(won.queue[0].playerIds.includes(idOf(start, 'Alice')))
+  assertLineupComplete(won)
+  assert.deepEqual(won.history[0].winnerTeam?.players, ['Bruno', 'Carlos', 'Diana', 'Edu', 'Rui'])
+  assert.deepEqual(lineup(reducer(won, { type: 'UNDO_LINEUP' })), lineup(permanent))
+
+  const returnedEarly = run(temporary, {
+    type: 'SWAP_PLAYERS', outId: idOf(start, 'Lia'), inId: idOf(start, 'Alice'), scope: 'all',
+  }, { type: 'DECLARE_WINNER', side: 'A' })
+  assert.equal(lineup(returnedEarly).a, 'Bruno,Carlos,Diana,Edu,Alice')
+  assert.equal(lineup(returnedEarly).b, 'Marcos,Nina,Otávio,Paulo,Lia')
+  assertLineupComplete(returnedEarly)
+}
+
+// Moving someone across queue cards does not change a temporary player's home team.
+{
+  const start = nightWithTwoWaitingTeams()
+  const temporary = reducer(start, {
+    type: 'SWAP_PLAYERS', outId: idOf(start, 'Alice'), inId: idOf(start, 'Lia'), scope: 'match',
+  })
+  const reordered = reducer(temporary, { type: 'REORDER_QUEUE_PLAYERS', fromIndex: 4, toIndex: 5 })
+  assert.deepEqual(lineup(reordered).q, ['Marcos,Nina,Otávio,Paulo,Rui', 'Alice,Sara,Tiago,Vera,Zeca'])
+  assert.deepEqual(reordered.queue.map((team) => team.id), start.queue.map((team) => team.id))
+  const won = reducer(reordered, { type: 'DECLARE_WINNER', side: 'A' })
+  assert.equal(lineup(won).a, 'Alice,Bruno,Carlos,Diana,Edu')
+  assert.equal(lineup(won).b, 'Lia,Marcos,Nina,Otávio,Paulo')
+  assert.equal(lineup(won).q[0], 'Rui,Sara,Tiago,Vera,Zeca')
+  assertLineupComplete(won)
+  const drawn = reducer(reordered, { type: 'DECLARE_DRAW', nextFirst: 'B' })
+  assert.equal(lineup(drawn).a, 'Lia,Marcos,Nina,Otávio,Paulo')
+  assert.equal(lineup(drawn).b, 'Rui,Sara,Tiago,Vera,Zeca')
+  assertLineupComplete(drawn)
 }
 
 console.log('useRacha.lineup.test.ts: ok')

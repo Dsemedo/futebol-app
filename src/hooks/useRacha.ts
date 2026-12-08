@@ -21,6 +21,7 @@ import {
   createId,
   enterField,
   formTeams,
+  packQueueTeams,
   resolveDraw,
   resolveDrawTeams,
   resolveWin,
@@ -266,7 +267,10 @@ function lineupBeforeRotation(state: State): State {
     state.matchSwaps,
   )
   const match = namedMatch(reverted.match, state.players)
-  const queue = reverted.queue.map((team) => withCaptainName(team, state.players))
+  // Restoring a temporary player can reopen a gap across queue cards after reordering.
+  const queue = state.matchSwaps.length > 0
+    ? packQueueTeams(reverted.queue, state.playersPerTeam, state.players)
+    : reverted.queue
   return {
     ...state,
     match,
@@ -663,30 +667,20 @@ function reduce(state: State, action: Action): State {
       }
 
       const players = state.players.filter((p) => p.id !== action.id)
-      const strip = (team: Team): Team =>
-        withCaptainName(
-          {
-            ...team,
-            playerIds: team.playerIds.filter((id) => id !== action.id),
-          },
-          players,
-        )
-
-      const queue = state.queue.map(strip).filter((team) => team.playerIds.length > 0)
-      const teams = state.teams
-        .map(strip)
-        .filter(
-          (team) =>
-            team.playerIds.length > 0 ||
-            team.id === state.match?.sideA.id ||
-            team.id === state.match?.sideB.id,
-        )
+      const queue = packQueueTeams(
+        state.queue.map((team) => ({
+          ...team,
+          playerIds: team.playerIds.filter((id) => id !== action.id),
+        })),
+        state.playersPerTeam,
+        players,
+      )
 
       return {
         ...state,
         players,
         queue,
-        teams,
+        teams: syncTeams(state.match, queue, state.teams, players),
         matchSwaps: state.matchSwaps.filter(
           (swap) => swap.outId !== action.id && swap.inId !== action.id,
         ),

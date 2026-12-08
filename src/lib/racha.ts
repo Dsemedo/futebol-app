@@ -276,11 +276,13 @@ function chunkPlayerIdsToTeams(
   playerIds: string[],
   playersPerTeam: number,
   players: Player[],
+  existingQueue: Team[] = [],
 ): Team[] {
   const teams: Team[] = []
   for (let i = 0; i < playerIds.length; i += playersPerTeam) {
     const ids = playerIds.slice(i, i + playersPerTeam)
-    teams.push(queueTeamFromPlayers(createId(), players, ids))
+    const id = existingQueue[teams.length]?.id ?? createId()
+    teams.push(queueTeamFromPlayers(id, players, ids))
   }
   return teams
 }
@@ -323,7 +325,7 @@ export function reorderQueuePlayerIds(
   const next = [...flat]
   const [moved] = next.splice(fromIndex, 1)
   next.splice(toIndex, 0, moved)
-  return rebuildQueueFromPlayerIds(next, playersPerTeam, players)
+  return chunkPlayerIdsToTeams(next, playersPerTeam, players, queue)
 }
 
 /**
@@ -395,13 +397,13 @@ export function resolveDrawTeams(
   }
 }
 
-/** Rebuild queue cards so every team except a possible last scrap is complete. */
+/** Fill gaps in waiting order, preserving the queue slots used by temporary swaps. */
 export function packQueueTeams(
   queue: Team[],
   playersPerTeam: number,
   players: Player[] = [],
 ): Team[] {
-  return rebuildQueueFromPlayerIds(flattenQueuePlayerIds(queue), playersPerTeam, players)
+  return chunkPlayerIdsToTeams(flattenQueuePlayerIds(queue), playersPerTeam, players, queue)
 }
 
 function takePackedChallenger(
