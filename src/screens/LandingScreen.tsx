@@ -71,7 +71,7 @@ export function LandingScreen({
         <div className="landing-intro">
           <header className="landing-head">
             <span className="landing-eyebrow">Organização de pelada sem atrito</span>
-            <p className="brand landing-brand">Meu Racha</p>
+            <p className="brand landing-brand">RodaFut</p>
             <p className="lede">
               Cronômetro, Time A × Time B, fila automática e ranking mensal — a galera acompanha ao
               vivo no celular.

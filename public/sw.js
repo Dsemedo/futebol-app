@@ -1,5 +1,5 @@
-/* Meu Racha — minimal service worker for installability. */
-const CACHE = 'meu-racha-shell-v11'
+/* RodaFut — minimal service worker for installability. */
+const CACHE = 'rodafut-shell-v12'
 const SHELL = [
   '/manifest.webmanifest',
   '/favicon.svg',

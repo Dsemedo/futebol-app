@@ -1,4 +1,4 @@
-# Meu Racha
+# RodaFut
 
 App pra organizar racha:
 

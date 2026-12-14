@@ -2,7 +2,7 @@ import { isAppleMobile, shouldUseLockScreenKeepAlive } from './platform'
 import { unlockAudio } from './whistle'
 
 const KEEP_ALIVE_SRC = '/sounds/silence-long.m4a'
-export const LOCK_SCREEN_APP_TITLE = 'Meu Racha'
+export const LOCK_SCREEN_APP_TITLE = 'RodaFut'
 
 export type LockScreenStatus = 'idle' | 'running' | 'paused' | 'finished'
 

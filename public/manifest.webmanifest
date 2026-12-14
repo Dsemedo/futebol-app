@@ -1,7 +1,7 @@
 {
   "id": "/meu-racha-v9",
-  "name": "Meu Racha",
-  "short_name": "Meu Racha",
+  "name": "RodaFut",
+  "short_name": "RodaFut",
   "description": "Organize seu racha: participantes, times, sorteio e fila automática.",
   "start_url": "/?source=pwa&v=9",
   "scope": "/",

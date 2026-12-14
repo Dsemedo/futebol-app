@@ -137,7 +137,7 @@ function buildWhatsappText(title: string, recap: RecapData, scorers: ScorerTally
     })
   }
 
-  lines.push('', '_Organizado no app Meu Racha_')
+  lines.push('', '_Organizado no app RodaFut_')
   return lines.join('\n')
 }
 
@@ -335,7 +335,7 @@ async function renderStoryCardBlob(
   // Footer watermark
   ctx.fillStyle = '#f0c75e'
   ctx.font = '400 44px "Bebas Neue", sans-serif'
-  ctx.fillText('MEU RACHA', 108, H - 105)
+  ctx.fillText('RodaFut', 108, H - 105)
 
   ctx.fillStyle = '#9fbfb0'
   ctx.font = '600 26px Manrope, sans-serif'
@@ -382,7 +382,7 @@ export function NightRecapSheet({
         setFeedback('Não foi possível gerar a imagem neste aparelho.')
         return
       }
-      const file = new File([blob], 'resenha-meu-racha.png', { type: 'image/png' })
+      const file = new File([blob], 'resenha-rodafut.png', { type: 'image/png' })
       if (
         typeof navigator.canShare === 'function' &&
         navigator.canShare({ files: [file] })
@@ -398,7 +398,7 @@ export function NightRecapSheet({
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
-      link.download = 'resenha-meu-racha.png'
+      link.download = 'resenha-rodafut.png'
       document.body.appendChild(link)
       link.click()
       link.remove()

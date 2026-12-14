@@ -171,7 +171,7 @@ export function HomeScreen({
     <main className="screen home-screen">
       <header className="hero home-hero">
         <div className="home-topbar">
-          <p className="brand brand-compact">Meu Racha</p>
+          <p className="brand brand-compact">RodaFut</p>
           <div className="account-menu" ref={menuRef}>
             <button
               type="button"

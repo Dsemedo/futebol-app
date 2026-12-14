@@ -388,7 +388,7 @@ export function RachaScreen({
           <button type="button" className="btn btn-ghost back-btn" onClick={onBack}>
             ← Voltar
           </button>
-          <p className="brand brand-compact">Meu Racha</p>
+          <p className="brand brand-compact">RodaFut</p>
           {canEdit ? (
             <div className="racha-topbar-actions">
               <button

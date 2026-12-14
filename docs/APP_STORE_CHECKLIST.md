@@ -1,4 +1,4 @@
-# Checklist App Store — Meu Racha
+# Checklist App Store — RodaFut
 
 Meta: submissão até o próximo mês. Stack atual: web/PWA (Vite + React). Caminho: **Capacitor iOS** + API na Vercel.
 
@@ -42,7 +42,7 @@ Meta: submissão até o próximo mês. Stack atual: web/PWA (Vite + React). Cami
 Cole no App Store Connect → App Review Information:
 
 ```
-O Meu Racha organiza rachas de futebol (times, fila, placar, cronômetro) com sync ao vivo.
+O RodaFut organiza rachas de futebol (times, fila, placar, cronômetro) com sync ao vivo.
 
 Contas novas ficam pendentes até o dono do app aprovar. Use a conta demo abaixo
 (já aprovada) para criar e editar rachas.

@@ -7,7 +7,7 @@ import type { CapacitorConfig } from '@capacitor/cli'
  */
 const config: CapacitorConfig = {
   appId: 'app.meuracha',
-  appName: 'Meu Racha',
+  appName: 'RodaFut',
   webDir: 'dist',
   server: {
     androidScheme: 'https',

@@ -78,7 +78,7 @@ export function MatchArena({
   const stintLabel =
     stintSide.stintGames >= 1
       ? `${currentStintMatchNumber(stintSide)}ª partida · ${stintSideLabel}`
-      : 'Meu Racha'
+      : 'RodaFut'
   const canEditQueue = !readOnly && Boolean(onReorderQueuePlayers)
   const totalOutside = queue.reduce((sum, team) => sum + team.playerIds.length, 0)
 

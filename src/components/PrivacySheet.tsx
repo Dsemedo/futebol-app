@@ -27,7 +27,7 @@ export function PrivacySheet({ onClose }: Props) {
           Política de Privacidade
         </h2>
         <p className="sheet-sub">
-          O <strong>Meu Racha</strong> coleta apenas o necessário para você organizar suas
+          O <strong>RodaFut</strong> coleta apenas o necessário para você organizar suas
           partidas: seu nome, e-mail, senha criptografada e os dados dos rachas que você cria
           (nomes dos jogadores, times, placares e histórico).
         </p>
