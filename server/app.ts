@@ -2,7 +2,7 @@ import bcrypt from 'bcryptjs'
 import cors from 'cors'
 import express from 'express'
 import jwt from 'jsonwebtoken'
-import { describeDbError, ensureSchema } from './db.js'
+import { describeDbError, ensureSchema, isTransientDbError, queryWithRetry } from './db.js'
 import {
   addEditor,
   createRacha,
@@ -10,6 +10,7 @@ import {
   deleteRacha,
   deleteUser,
   findRachaByCode,
+  findRachaViewByCode,
   findUserByEmail,
   findUserById,
   getAdminOverview,
@@ -30,6 +31,15 @@ const JWT_SECRET = process.env.JWT_SECRET || 'meu-racha-dev-secret-change-me'
 
 const MAX_OWNED_RACHAS = 5
 const MAX_TITLE_LENGTH = 60
+
+function sendRouteError(res: express.Response, err: unknown, fallbackMessage: string) {
+  console.error(err)
+  if (isTransientDbError(err)) {
+    res.status(503).json({ error: describeDbError(err) })
+    return
+  }
+  res.status(500).json({ error: fallbackMessage })
+}
 
 function rachaTitle(value: unknown): string {
   return String(value ?? '')
@@ -127,8 +137,15 @@ const defaultState = (): RachaState => ({
   entrySeq: 0,
 })
 
-app.get('/api/health', (_req, res) => {
-  res.json({ ok: true })
+app.get('/api/health', async (_req, res) => {
+  try {
+    await queryWithRetry('select 1')
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({ ok: true })
+  } catch (err) {
+    console.error('[api] health check failed', err)
+    res.status(503).json({ ok: false, error: describeDbError(err) })
+  }
 })
 
 app.post('/api/auth/register', async (req, res) => {
@@ -506,14 +523,20 @@ app.delete('/api/rachas/:code', requireAuth, async (req, res) => {
 
 app.get('/api/rachas/:code', async (req, res) => {
   try {
-    const racha = await findRachaByCode(req.params.code)
+    const auth = readAuth(req)
+    const racha = await findRachaViewByCode(req.params.code, auth?.sub ?? null)
     if (!racha) {
+      res.setHeader('Cache-Control', 'no-store')
       res.status(404).json({ error: 'Racha não encontrado.' })
       return
     }
-    const owner = await findUserById(racha.ownerId)
-    const auth = readAuth(req)
-    const canEdit = Boolean(auth && (await userCanEditRacha(racha, auth.sub)))
+    res.setHeader('Vary', 'Authorization')
+    if (req.headers.authorization) {
+      res.setHeader('Cache-Control', 'private, no-store')
+    } else {
+      // Edge CDN absorbs bursts from 200+ anonymous viewers while Realtime delivers instant updates.
+      res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=2, stale-while-revalidate=5')
+    }
     res.json({
       racha: {
         id: racha.id,
@@ -523,14 +546,13 @@ app.get('/api/rachas/:code', async (req, res) => {
         rev: racha.rev,
         state: racha.state,
         updatedAt: racha.updatedAt,
-        ownerName: owner?.name ?? 'Organizador',
-        canEdit,
+        ownerName: racha.ownerName,
+        canEdit: racha.canEdit,
         isOwner: Boolean(auth && auth.sub === racha.ownerId),
       },
     })
   } catch (err) {
-    console.error(err)
-    res.status(500).json({ error: 'Falha ao carregar racha.' })
+    sendRouteError(res, err, 'Falha ao carregar racha.')
   }
 })
 
@@ -542,12 +564,12 @@ app.put('/api/rachas/:code/state', async (req, res) => {
       return
     }
 
-    const existing = await findRachaByCode(req.params.code)
+    const existing = await findRachaViewByCode(req.params.code, auth.sub)
     if (!existing) {
       res.status(404).json({ error: 'Racha não encontrado.' })
       return
     }
-    if (!(await userCanEditRacha(existing, auth.sub))) {
+    if (!existing.canEdit) {
       res.status(403).json({ error: 'Você não tem permissão para editar este racha.' })
       return
     }
@@ -560,7 +582,12 @@ app.put('/api/rachas/:code/state', async (req, res) => {
       return
     }
 
-    const result = await updateRachaState(req.params.code, state as RachaState, expectedRev)
+    const result = await updateRachaState(
+      req.params.code,
+      state as RachaState,
+      expectedRev,
+      existing,
+    )
     if (result.ok === false) {
       if (result.reason === 'not_found') {
         res.status(404).json({ error: 'Racha não encontrado.' })
@@ -592,8 +619,7 @@ app.put('/api/rachas/:code/state', async (req, res) => {
       },
     })
   } catch (err) {
-    console.error(err)
-    res.status(500).json({ error: 'Falha ao salvar racha.' })
+    sendRouteError(res, err, 'Falha ao salvar racha.')
   }
 })
 

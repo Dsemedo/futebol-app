@@ -101,17 +101,24 @@ function pgErrorCode(err: unknown): string {
   return ''
 }
 
-function isTransientDbError(err: unknown): boolean {
+export function isTransientDbError(err: unknown): boolean {
   const code = pgErrorCode(err)
   if (
     code === '57P01' || // admin_shutdown
+    code === '57P02' || // crash_shutdown
     code === '57P03' || // cannot_connect_now
+    code === '57014' || // query_canceled / statement_timeout
     code === '53300' || // too_many_connections
+    code === '53400' || // configuration_limit_exceeded
     code === '08000' ||
     code === '08003' ||
     code === '08006' ||
     code === '08001' ||
-    code === '40001' // serialization_failure
+    code === '08P01' ||
+    code === '40001' || // serialization_failure
+    code === '40P01' || // deadlock_detected
+    code === '55P03' || // lock_not_available
+    code === 'XX000' // internal_error (e.g. tuple concurrently updated)
   ) {
     return true
   }
@@ -120,10 +127,25 @@ function isTransientDbError(err: unknown): boolean {
     message.includes('timeout') ||
     message.includes('econnreset') ||
     message.includes('econnrefused') ||
+    message.includes('epipe') ||
+    message.includes('broken pipe') ||
+    message.includes('socket hang up') ||
     message.includes('connection terminated') ||
+    message.includes('connection ended unexpectedly') ||
     message.includes('server closed the connection') ||
-    message.includes('too many clients')
+    message.includes('client has encountered a connection error') ||
+    message.includes('cannot use a pool after calling end') ||
+    message.includes('too many clients') ||
+    message.includes('max clients reached') ||
+    message.includes('maxclientsinsessionmode') ||
+    message.includes('tuple concurrently updated')
   )
+}
+
+function retryDelayMs(attempt: number): number {
+  const base = 120 * attempt
+  const jitter = Math.floor(Math.random() * 80)
+  return base + jitter
 }
 
 async function runStatements(
@@ -157,23 +179,27 @@ export function getPool(): pg.Pool {
     )
   }
   const local = isLocalDatabase(connectionString)
-  pool = new Pool({
+  const created = new Pool({
     connectionString: local ? connectionString : withPoolerFlags(connectionString),
-    // Serverless-friendly: few connections per isolate
+    // Serverless-friendly: 1 connection per isolate prevents exhausting pooler limits under 200+ users.
     max: process.env.VERCEL ? 1 : 10,
-    idleTimeoutMillis: process.env.VERCEL ? 1_000 : 30_000,
+    idleTimeoutMillis: process.env.VERCEL ? 3_000 : 30_000,
     connectionTimeoutMillis: 8_000,
+    query_timeout: 8_000,
     ssl: local ? undefined : { rejectUnauthorized: false },
     allowExitOnIdle: Boolean(process.env.VERCEL),
   })
-  pool.on('error', (err) => {
+  created.on('error', (err) => {
     console.error('[db] idle client error', err)
+    void resetPool(created)
   })
-  return pool
+  pool = created
+  return created
 }
 
-/** Drop the pool so the next call reconnects (used after fatal connection errors). */
-export async function resetPool(): Promise<void> {
+/** Drop the pool so the next call reconnects (guarded so concurrent callers never close a newer pool). */
+export async function resetPool(expectedPool?: pg.Pool): Promise<void> {
+  if (expectedPool && pool !== expectedPool) return
   const current = pool
   pool = null
   if (current) {
@@ -183,6 +209,86 @@ export async function resetPool(): Promise<void> {
       // ignore close races on serverless
     }
   }
+}
+
+export async function withDbRetry<T>(
+  operation: (db: pg.Pool) => Promise<T>,
+  maxAttempts = 2,
+): Promise<T> {
+  let lastError: unknown
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    const db = getPool()
+    try {
+      return await operation(db)
+    } catch (err) {
+      lastError = err
+      if (!isTransientDbError(err) || attempt === maxAttempts) {
+        throw err
+      }
+      console.warn(
+        `[db] transient query error (attempt ${attempt}/${maxAttempts}), resetting pool`,
+        pgErrorCode(err) || (err instanceof Error ? err.message : String(err)),
+      )
+      await resetPool(db)
+      await new Promise((resolve) => setTimeout(resolve, retryDelayMs(attempt)))
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error('Falha ao consultar o banco.')
+}
+
+export function queryWithRetry<R extends pg.QueryResultRow = pg.QueryResultRow>(
+  text: string,
+  values?: unknown[],
+  maxAttempts = 2,
+): Promise<pg.QueryResult<R>> {
+  return withDbRetry((db) => db.query<R>(text, values), maxAttempts)
+}
+
+type SchemaCheckRow = {
+  has_users: boolean
+  has_rachas: boolean
+  has_editors: boolean
+  has_approved: boolean
+  has_rejected_at: boolean
+  has_legacy_single_owner_idx: boolean
+}
+
+const READ_ONLY_SCHEMA_CHECK_SQL = `
+select
+  to_regclass('public.users') is not null as has_users,
+  to_regclass('public.rachas') is not null as has_rachas,
+  to_regclass('public.racha_editors') is not null as has_editors,
+  exists (
+    select 1 from pg_attribute
+    where attrelid = to_regclass('public.users')
+      and attname = 'approved'
+      and not attisdropped
+  ) as has_approved,
+  exists (
+    select 1 from pg_attribute
+    where attrelid = to_regclass('public.users')
+      and attname = 'rejected_at'
+      and not attisdropped
+  ) as has_rejected_at,
+  to_regclass('public.rachas_single_owner_idx') is not null as has_legacy_single_owner_idx
+`
+
+/**
+ * Fast, lock-free check using pg_catalog. Avoids running ACCESS EXCLUSIVE DDL
+ * (ALTER TABLE / DROP POLICY / CREATE POLICY) on every Vercel serverless cold start.
+ */
+export async function isSchemaReady(db: Pick<pg.Pool, 'query'>): Promise<boolean> {
+  const result = await db.query<SchemaCheckRow>(READ_ONLY_SCHEMA_CHECK_SQL)
+  const row = result.rows[0]
+  return Boolean(
+    row &&
+      row.has_users &&
+      row.has_rachas &&
+      row.has_editors &&
+      row.has_approved &&
+      row.has_rejected_at &&
+      !row.has_legacy_single_owner_idx,
+  )
 }
 
 async function migrateApprovedColumn(db: pg.Pool): Promise<void> {
@@ -207,11 +313,16 @@ async function migrateApprovedColumn(db: pg.Pool): Promise<void> {
   }
 }
 
-async function ensureSchemaOnce(): Promise<void> {
-  const db = getPool()
+async function ensureSchemaOnce(db: pg.Pool): Promise<void> {
+  // Fast path for already-migrated databases: 1 read-only catalog query, zero DDL locks.
+  if (await isSchemaReady(db)) {
+    return
+  }
 
-  // Core tables/indexes — must succeed.
-  await runStatements(db, CORE_SCHEMA_SQL)
+  // Bootstrap path for fresh / local databases — must succeed.
+  await runStatements(db, CORE_SCHEMA_SQL, {
+    ignoreCodes: ['23505'], // concurrent create table if not exists race on pg_type
+  })
   await migrateApprovedColumn(db)
 
   // Security / Realtime extras — best-effort so a pooler/RLS hiccup
@@ -235,8 +346,9 @@ async function ensureSchemaOnce(): Promise<void> {
 export async function ensureSchema(maxAttempts = 3): Promise<void> {
   let lastError: unknown
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    const db = getPool()
     try {
-      await ensureSchemaOnce()
+      await ensureSchemaOnce(db)
       return
     } catch (err) {
       lastError = err
@@ -244,8 +356,8 @@ export async function ensureSchema(maxAttempts = 3): Promise<void> {
       if (!isTransientDbError(err) || attempt === maxAttempts) {
         break
       }
-      await resetPool()
-      await new Promise((resolve) => setTimeout(resolve, 250 * attempt))
+      await resetPool(db)
+      await new Promise((resolve) => setTimeout(resolve, retryDelayMs(attempt)))
     }
   }
   throw lastError instanceof Error
@@ -255,15 +367,24 @@ export async function ensureSchema(maxAttempts = 3): Promise<void> {
 
 export function describeDbError(err: unknown): string {
   if (!(err instanceof Error)) return 'Banco indisponível.'
+  const code = pgErrorCode(err)
   const msg = err.message.toLowerCase()
   if (msg.includes('database_url')) {
     return 'Banco indisponível: DATABASE_URL não configurada no ambiente.'
   }
-  if (msg.includes('password authentication failed') || msg.includes('28p01')) {
+  if (msg.includes('password authentication failed') || msg.includes('28p01') || code === '28P01') {
     return 'Banco indisponível: senha do DATABASE_URL inválida.'
   }
   if (msg.includes('enotfound') || msg.includes('getaddrinfo')) {
     return 'Banco indisponível: host do DATABASE_URL não encontrado.'
+  }
+  if (
+    code === '53300' ||
+    msg.includes('too many clients') ||
+    msg.includes('max clients reached') ||
+    msg.includes('maxclientsinsessionmode')
+  ) {
+    return 'Banco sobrecarregado no momento. Tente novamente em alguns segundos.'
   }
   if (msg.includes('timeout') || msg.includes('econnrefused') || msg.includes('econnreset')) {
     return 'Banco indisponível: não deu pra conectar no Postgres (projeto pausado ou pooler fora).'

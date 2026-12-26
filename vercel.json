@@ -16,6 +16,12 @@
       "headers": [{ "key": "Cache-Control", "value": "no-store, must-revalidate" }]
     }
   ],
+  "crons": [
+    {
+      "path": "/api/health",
+      "schedule": "0 12 * * 1,4"
+    }
+  ],
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api" },
     {

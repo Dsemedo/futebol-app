@@ -1,5 +1,5 @@
 import { randomBytes, randomInt } from 'node:crypto'
-import { getPool } from './db.js'
+import { queryWithRetry, withDbRetry } from './db.js'
 
 export type UserRecord = {
   id: string
@@ -33,6 +33,11 @@ export type RachaRecord = {
   updatedAt: number
 }
 
+export type RachaViewRecord = RachaRecord & {
+  ownerName: string
+  canEdit: boolean
+}
+
 type UserRow = {
   id: string
   email: string
@@ -52,6 +57,11 @@ type RachaRow = {
   rev: number
   created_at: string | number
   updated_at: string | number
+}
+
+type RachaViewRow = RachaRow & {
+  owner_name: string | null
+  can_edit: boolean
 }
 
 function toMs(value: string | number): number {
@@ -108,10 +118,9 @@ function generateShareCode(): string {
 }
 
 export async function createShareCode(): Promise<string> {
-  const pool = getPool()
   for (let attempt = 0; attempt < 20; attempt += 1) {
     const code = generateShareCode()
-    const existing = await pool.query('select 1 from rachas where code = $1 limit 1', [code])
+    const existing = await queryWithRetry('select 1 from rachas where code = $1 limit 1', [code])
     if (existing.rowCount === 0) return code
   }
   throw new Error('Não foi possível gerar código único para o racha.')
@@ -121,7 +130,7 @@ const USER_SELECT =
   'id, email, name, password_hash, created_at, approved, rejected_at'
 
 export async function findUserByEmail(email: string): Promise<UserRecord | undefined> {
-  const result = await getPool().query<UserRow>(
+  const result = await queryWithRetry<UserRow>(
     `select ${USER_SELECT} from users where email = $1 limit 1`,
     [email.toLowerCase()],
   )
@@ -129,7 +138,7 @@ export async function findUserByEmail(email: string): Promise<UserRecord | undef
 }
 
 export async function findUserById(id: string): Promise<UserRecord | undefined> {
-  const result = await getPool().query<UserRow>(
+  const result = await queryWithRetry<UserRow>(
     `select ${USER_SELECT} from users where id = $1 limit 1`,
     [id],
   )
@@ -151,7 +160,7 @@ export async function createUser(input: {
     approved: input.approved ?? true,
     rejected: false,
   }
-  await getPool().query(
+  await queryWithRetry(
     `insert into users (id, email, name, password_hash, created_at, approved)
      values ($1, $2, $3, $4, $5, $6)`,
     [user.id, user.email, user.name, user.passwordHash, user.createdAt, user.approved],
@@ -190,18 +199,18 @@ export async function getAdminOverview(): Promise<{
   stats: AdminOverviewStats
   users: AdminUserOverview[]
 }> {
-  const pool = getPool()
-  const [usersRes, rachasRes, editorsRes] = await Promise.all([
-    pool.query<UserRow>(`select ${USER_SELECT} from users order by created_at desc`),
-    pool.query<RachaRow>(
+  const [usersRes, rachasRes, editorsRes] = await withDbRetry(async (pool) => {
+    const users = await pool.query<UserRow>(`select ${USER_SELECT} from users order by created_at desc`)
+    const rachas = await pool.query<RachaRow>(
       `select id, code, title, owner_id, state, rev, created_at, updated_at
        from rachas
        order by updated_at desc`,
-    ),
-    pool.query<{ racha_id: string; user_id: string; created_at: string | number }>(
+    )
+    const editors = await pool.query<{ racha_id: string; user_id: string; created_at: string | number }>(
       `select racha_id, user_id, created_at from racha_editors`,
-    ),
-  ])
+    )
+    return [users, rachas, editors] as const
+  })
 
   const users = usersRes.rows.map((row) => toPublicUser(mapUser(row)))
   const rachas = rachasRes.rows.map(mapRacha)
@@ -315,7 +324,7 @@ export async function getAdminOverview(): Promise<{
 }
 
 export async function listUsersForAdmin(): Promise<PublicUser[]> {
-  const result = await getPool().query<UserRow>(
+  const result = await queryWithRetry<UserRow>(
     `select ${USER_SELECT} from users
      order by approved asc, created_at desc`,
   )
@@ -327,7 +336,7 @@ export async function setUserApproved(
   userId: string,
   approved: boolean,
 ): Promise<PublicUser | undefined> {
-  const result = await getPool().query<UserRow>(
+  const result = await queryWithRetry<UserRow>(
     `update users set approved = $2, rejected_at = null
      where id = $1
      returning ${USER_SELECT}`,
@@ -337,7 +346,7 @@ export async function setUserApproved(
 }
 
 export async function rejectUser(userId: string): Promise<PublicUser | undefined> {
-  const result = await getPool().query<UserRow>(
+  const result = await queryWithRetry<UserRow>(
     `update users set approved = false, rejected_at = $2
      where id = $1
      returning ${USER_SELECT}`,
@@ -348,7 +357,7 @@ export async function rejectUser(userId: string): Promise<PublicUser | undefined
 
 /** Hard-delete. Cascades owned rachas and editor memberships (see schema.sql). */
 export async function deleteUser(userId: string): Promise<boolean> {
-  const result = await getPool().query('delete from users where id = $1', [userId])
+  const result = await queryWithRetry('delete from users where id = $1', [userId])
   return (result.rowCount ?? 0) > 0
 }
 
@@ -364,7 +373,7 @@ export type EditorRecord = {
 }
 
 export async function listRachasForUser(userId: string): Promise<RachaWithRole[]> {
-  const result = await getPool().query<RachaRow & { role: RachaAccessRole }>(
+  const result = await queryWithRetry<RachaRow & { role: RachaAccessRole }>(
     `select * from (
        select id, code, title, owner_id, state, rev, created_at, updated_at, 'owner'::text as role
        from rachas
@@ -386,7 +395,7 @@ export async function userCanEditRacha(
   userId: string,
 ): Promise<boolean> {
   if (racha.ownerId === userId) return true
-  const result = await getPool().query(
+  const result = await queryWithRetry(
     'select 1 from racha_editors where racha_id = $1 and user_id = $2 limit 1',
     [racha.id, userId],
   )
@@ -394,7 +403,7 @@ export async function userCanEditRacha(
 }
 
 export async function listEditors(rachaId: string): Promise<EditorRecord[]> {
-  const result = await getPool().query<{
+  const result = await queryWithRetry<{
     user_id: string
     email: string
     name: string
@@ -420,7 +429,7 @@ export async function addEditor(input: {
   userId: string
 }): Promise<EditorRecord> {
   const now = Date.now()
-  await getPool().query(
+  await queryWithRetry(
     `insert into racha_editors (racha_id, user_id, created_at)
      values ($1, $2, $3)
      on conflict (racha_id, user_id) do nothing`,
@@ -433,7 +442,7 @@ export async function addEditor(input: {
 }
 
 export async function removeEditor(rachaId: string, userId: string): Promise<boolean> {
-  const result = await getPool().query(
+  const result = await queryWithRetry(
     'delete from racha_editors where racha_id = $1 and user_id = $2',
     [rachaId, userId],
   )
@@ -441,7 +450,7 @@ export async function removeEditor(rachaId: string, userId: string): Promise<boo
 }
 
 export async function findRachaByCode(code: string): Promise<RachaRecord | undefined> {
-  const result = await getPool().query<RachaRow>(
+  const result = await queryWithRetry<RachaRow>(
     `select id, code, title, owner_id, state, rev, created_at, updated_at
      from rachas
      where code = $1
@@ -451,8 +460,40 @@ export async function findRachaByCode(code: string): Promise<RachaRecord | undef
   return result.rows[0] ? mapRacha(result.rows[0]) : undefined
 }
 
+/** Single-query lookup for GET/PUT /api/rachas/:code (replaces 3 sequential DB round-trips). */
+export async function findRachaViewByCode(
+  code: string,
+  userId?: string | null,
+): Promise<RachaViewRecord | undefined> {
+  const result = await queryWithRetry<RachaViewRow>(
+    `select
+       r.id, r.code, r.title, r.owner_id, r.state, r.rev, r.created_at, r.updated_at,
+       u.name as owner_name,
+       case
+         when $2::text is null then false
+         when r.owner_id = $2 then true
+         else exists (
+           select 1 from racha_editors e
+           where e.racha_id = r.id and e.user_id = $2
+         )
+       end as can_edit
+     from rachas r
+     left join users u on u.id = r.owner_id
+     where r.code = $1
+     limit 1`,
+    [code.toUpperCase(), userId ?? null],
+  )
+  const row = result.rows[0]
+  if (!row) return undefined
+  return {
+    ...mapRacha(row),
+    ownerName: row.owner_name ?? 'Organizador',
+    canEdit: Boolean(row.can_edit),
+  }
+}
+
 export async function findRachaById(id: string): Promise<RachaRecord | undefined> {
-  const result = await getPool().query<RachaRow>(
+  const result = await queryWithRetry<RachaRow>(
     `select id, code, title, owner_id, state, rev, created_at, updated_at
      from rachas
      where id = $1
@@ -480,45 +521,47 @@ export async function createRacha(input: {
     createdAt: now,
     updatedAt: now,
   }
-  const client = await getPool().connect()
-  try {
-    await client.query('begin')
-    // Locking the owner row serializes concurrent creates, so the count below stays accurate.
-    await client.query('select id from users where id = $1 for update', [input.ownerId])
-    const owned = await client.query<{ count: string }>(
-      'select count(*)::text as count from rachas where owner_id = $1',
-      [input.ownerId],
-    )
-    if (Number(owned.rows[0]?.count ?? 0) >= input.maxOwned) {
-      await client.query('rollback')
-      return null
+  return withDbRetry(async (pool) => {
+    const client = await pool.connect()
+    try {
+      await client.query('begin')
+      // Locking the owner row serializes concurrent creates, so the count below stays accurate.
+      await client.query('select id from users where id = $1 for update', [input.ownerId])
+      const owned = await client.query<{ count: string }>(
+        'select count(*)::text as count from rachas where owner_id = $1',
+        [input.ownerId],
+      )
+      if (Number(owned.rows[0]?.count ?? 0) >= input.maxOwned) {
+        await client.query('rollback')
+        return null
+      }
+      await client.query(
+        `insert into rachas (id, code, title, owner_id, state, rev, created_at, updated_at)
+         values ($1, $2, $3, $4, $5::jsonb, $6, $7, $8)`,
+        [
+          racha.id,
+          racha.code,
+          racha.title,
+          racha.ownerId,
+          JSON.stringify(racha.state),
+          racha.rev,
+          racha.createdAt,
+          racha.updatedAt,
+        ],
+      )
+      await client.query('commit')
+      return racha
+    } catch (err) {
+      await client.query('rollback').catch(() => {})
+      throw err
+    } finally {
+      client.release()
     }
-    await client.query(
-      `insert into rachas (id, code, title, owner_id, state, rev, created_at, updated_at)
-       values ($1, $2, $3, $4, $5::jsonb, $6, $7, $8)`,
-      [
-        racha.id,
-        racha.code,
-        racha.title,
-        racha.ownerId,
-        JSON.stringify(racha.state),
-        racha.rev,
-        racha.createdAt,
-        racha.updatedAt,
-      ],
-    )
-    await client.query('commit')
-    return racha
-  } catch (err) {
-    await client.query('rollback').catch(() => {})
-    throw err
-  } finally {
-    client.release()
-  }
+  })
 }
 
 export async function renameRacha(id: string, title: string): Promise<RachaRecord | undefined> {
-  const result = await getPool().query<RachaRow>(
+  const result = await queryWithRetry<RachaRow>(
     `update rachas set title = $2, updated_at = $3
      where id = $1
      returning id, code, title, owner_id, state, rev, created_at, updated_at`,
@@ -529,7 +572,7 @@ export async function renameRacha(id: string, title: string): Promise<RachaRecor
 
 /** Co-organizer links go with it (`on delete cascade`). */
 export async function deleteRacha(id: string): Promise<boolean> {
-  const result = await getPool().query('delete from rachas where id = $1', [id])
+  const result = await queryWithRetry('delete from rachas where id = $1', [id])
   return (result.rowCount ?? 0) > 0
 }
 
@@ -537,12 +580,13 @@ export async function updateRachaState(
   code: string,
   state: RachaState,
   expectedRev?: number,
+  existingHint?: RachaRecord,
 ): Promise<
   | { ok: true; racha: RachaRecord }
   | { ok: false; reason: 'not_found' | 'conflict'; racha?: RachaRecord }
 > {
   const normalized = code.toUpperCase()
-  const existing = await findRachaByCode(normalized)
+  const existing = existingHint ?? (await findRachaByCode(normalized))
   if (!existing) return { ok: false, reason: 'not_found' }
 
   if (expectedRev != null && expectedRev !== existing.rev) {
@@ -551,7 +595,7 @@ export async function updateRachaState(
 
   const nextRev = existing.rev + 1
   const updatedAt = Date.now()
-  const result = await getPool().query<RachaRow>(
+  const result = await queryWithRetry<RachaRow>(
     `update rachas
      set state = $1::jsonb, rev = $2, updated_at = $3
      where code = $4 and rev = $5

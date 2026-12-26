@@ -17,6 +17,7 @@ import { getUser } from '../lib/session'
 import type { PersistedRachaState } from '../lib/storage'
 import { getSupabase } from '../lib/supabase'
 import { mergeGoals, normalizeGoals, sameMatch } from '../lib/goals'
+import { nextPollDelayMs, nextPushRetryDelayMs } from '../lib/syncPolicy'
 
 type Options = {
   snapshot: PersistedRachaState
@@ -60,6 +61,11 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
   const localGenRef = useRef(0)
   const pushedGenRef = useRef(0)
   const pushingRef = useRef(false)
+  const pushFailuresRef = useRef(0)
+  const pushRetryTimerRef = useRef<number | null>(null)
+  const realtimeLiveRef = useRef(false)
+  const prevLoggedInRef = useRef(loggedIn)
+  const reschedulePollRef = useRef<() => void>(() => {})
   const snapshotRef = useRef(snapshot)
   const snapshotSigRef = useRef('')
   const attachedCodeRef = useRef<string | null>(null)
@@ -71,6 +77,13 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
   revRef.current = rev
   canEditRef.current = canEdit
   codeRef.current = code
+
+  const clearPushRetryTimer = useCallback(() => {
+    if (pushRetryTimerRef.current !== null) {
+      window.clearTimeout(pushRetryTimerRef.current)
+      pushRetryTimerRef.current = null
+    }
+  }, [])
 
   const applyRemoteState = useCallback(
     (state: PersistedRachaState) => {
@@ -146,6 +159,8 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
       state?: PersistedRachaState
     }) => {
       const upper = input.code.toUpperCase()
+      clearPushRetryTimer()
+      pushFailuresRef.current = 0
       forceViewOnlyRef.current = Boolean(input.forceViewOnly)
       attachedCodeRef.current = upper
       localGenRef.current = 0
@@ -175,10 +190,13 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
       setStatus('live')
       setError(null)
     },
-    [applyRemoteState],
+    [applyRemoteState, clearPushRetryTimer],
   )
 
   const leaveRacha = useCallback(() => {
+    clearPushRetryTimer()
+    pushFailuresRef.current = 0
+    realtimeLiveRef.current = false
     attachedCodeRef.current = null
     serverStateRef.current = null
     localGenRef.current = 0
@@ -198,7 +216,7 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
     const url = new URL(window.location.href)
     url.searchParams.delete('racha')
     window.history.replaceState({}, '', url.toString())
-  }, [])
+  }, [clearPushRetryTimer])
 
   const refreshMine = useCallback(async () => {
     if (!loggedIn) {
@@ -282,9 +300,11 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
     }
   }, [openFromDetail])
 
-  // Re-check edit rights when login changes.
+  // Re-check edit rights only when login state actually changes while a racha is open.
   useEffect(() => {
-    if (!code) return
+    const authChanged = prevLoggedInRef.current !== loggedIn
+    prevLoggedInRef.current = loggedIn
+    if (!authChanged || !code) return
     if (forceViewOnlyRef.current) {
       setCanEdit(false)
       canEditRef.current = false
@@ -315,7 +335,18 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
   useEffect(() => {
     if (!code || !canEdit) return
     const sig = JSON.stringify(snapshot)
-    if (sig === snapshotSigRef.current) return
+    if (!snapshotSigRef.current) {
+      // First observation after attach or edit-rights flip: establish baseline without pushing.
+      snapshotSigRef.current = sig
+      ignoreLocalBumpRef.current = false
+      pushedGenRef.current = localGenRef.current
+      return
+    }
+    if (sig === snapshotSigRef.current) {
+      // Clear remote-hydrate marker even if normalized state matched the previous snapshot.
+      ignoreLocalBumpRef.current = false
+      return
+    }
     snapshotSigRef.current = sig
     if (ignoreLocalBumpRef.current) {
       ignoreLocalBumpRef.current = false
@@ -330,8 +361,10 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
     if (!activeCode || !canEditRef.current || pushingRef.current) return
     if (localGenRef.current === pushedGenRef.current) return
 
+    clearPushRetryTimer()
     pushingRef.current = true
     const gen = localGenRef.current
+    let succeeded = false
     try {
       let rev = revRef.current
       for (let attempt = 0; attempt < 6; attempt += 1) {
@@ -343,6 +376,8 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
           if (gen === localGenRef.current) {
             pushedGenRef.current = gen
           }
+          pushFailuresRef.current = 0
+          succeeded = true
           setError(null)
 
           // Fan-out immediately — postgres_changes alone is unreliable for viewers.
@@ -389,12 +424,25 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
         codeRef.current === activeCode &&
         localGenRef.current !== pushedGenRef.current
       ) {
-        void flushPush()
+        if (succeeded) {
+          // A newer local edit arrived while this push was in flight: send it right away.
+          void flushPush()
+        } else {
+          // Back off exponentially after a network/server error instead of tight-looping at 0ms.
+          pushFailuresRef.current += 1
+          const delay = nextPushRetryDelayMs(pushFailuresRef.current)
+          pushRetryTimerRef.current = window.setTimeout(() => {
+            pushRetryTimerRef.current = null
+            void flushPushRef.current()
+          }, delay)
+        }
       }
     }
-  }, [adoptMergedState, mergeRemoteGoals])
+  }, [adoptMergedState, clearPushRetryTimer, mergeRemoteGoals])
 
   flushPushRef.current = flushPush
+
+  useEffect(() => () => clearPushRetryTimer(), [clearPushRetryTimer])
 
   // Supabase Realtime: broadcast (primary) + postgres_changes (backup) + presence.
   // Polling below is the safety net — users should not see Realtime blips as errors.
@@ -402,6 +450,7 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
     if (!code) return
     let closed = false
     const clientId = getClientId()
+    realtimeLiveRef.current = false
     setStatus('connecting')
 
     let channel: RealtimeChannel | null = null
@@ -449,24 +498,35 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
         .subscribe(async (subStatus) => {
           if (closed) return
           if (subStatus === 'SUBSCRIBED') {
+            realtimeLiveRef.current = true
             channelRef.current = channel
             setStatus('live')
+            reschedulePollRef.current()
             await channel?.track({ clientId, at: Date.now() })
-          } else if (subStatus === 'CHANNEL_ERROR' || subStatus === 'TIMED_OUT') {
+          } else if (
+            subStatus === 'CHANNEL_ERROR' ||
+            subStatus === 'TIMED_OUT' ||
+            subStatus === 'CLOSED'
+          ) {
+            realtimeLiveRef.current = false
             channelRef.current = null
             setStatus('live')
+            reschedulePollRef.current()
             console.warn('[sync] Realtime', subStatus, '— polling continua ativo')
           }
         })
       channelRef.current = channel
     } catch (err) {
+      realtimeLiveRef.current = false
       channelRef.current = null
       setStatus('live')
+      reschedulePollRef.current()
       console.warn('[sync] Realtime indisponível — polling continua ativo', err)
     }
 
     return () => {
       closed = true
+      realtimeLiveRef.current = false
       channelRef.current = null
       if (channel) {
         void getSupabase().removeChannel(channel)
@@ -475,28 +535,85 @@ export function useRachaSync({ snapshot, onRemoteState, loggedIn }: Options) {
     }
   }, [code, ingestRemote])
 
-  // Fallback poll so viewers never depend only on Realtime delivery.
+  // Adaptive safety-net poll: 15-18s while Realtime is live, 5-6.5s fallback,
+  // paused in hidden tabs, and jittered so 200+ users don't synchronize requests.
   useEffect(() => {
     if (!code) return
     let cancelled = false
+    let pulling = false
+    let timerId: number | null = null
+
+    const clearTimer = () => {
+      if (timerId !== null) {
+        window.clearTimeout(timerId)
+        timerId = null
+      }
+    }
+
+    const scheduleNext = () => {
+      clearTimer()
+      if (cancelled) return
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        return
+      }
+      const delay = nextPollDelayMs(realtimeLiveRef.current)
+      timerId = window.setTimeout(() => {
+        timerId = null
+        void pull()
+      }, delay)
+    }
 
     const pull = async () => {
+      if (cancelled || pulling) return
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        return
+      }
+      pulling = true
       try {
         const data = await fetchRacha(code)
         if (cancelled) return
         ingestRemote(data.racha.rev, data.racha.state)
       } catch {
         // Transient network errors — next tick retries.
+      } finally {
+        pulling = false
+        scheduleNext()
       }
     }
 
-    void pull()
-    const id = window.setInterval(() => {
+    reschedulePollRef.current = scheduleNext
+
+    const onVisible = () => {
+      if (cancelled) return
+      if (document.visibilityState === 'hidden') {
+        clearTimer()
+      } else {
+        clearTimer()
+        void pull()
+      }
+    }
+
+    const onOnline = () => {
+      if (cancelled) return
+      clearTimer()
       void pull()
-    }, 2000)
+      if (canEditRef.current && localGenRef.current !== pushedGenRef.current) {
+        pushFailuresRef.current = 0
+        void flushPushRef.current()
+      }
+    }
+
+    // Initial state was just loaded by the caller that attached `code`; start on the schedule.
+    scheduleNext()
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('online', onOnline)
+
     return () => {
       cancelled = true
-      window.clearInterval(id)
+      clearTimer()
+      reschedulePollRef.current = () => {}
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('online', onOnline)
     }
   }, [code, ingestRemote])
 
